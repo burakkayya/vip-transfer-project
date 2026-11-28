@@ -16,6 +16,16 @@ Bu hesapları yalnızca şirket sahibi açabilir (kimlik, kart veya şirket bilg
 | 8 | Cloudflare | Ücretsiz | Hesap açın, alan adını ekleyin, ad sunucularını Turhost'ta Cloudflare'inkilerle değiştirin. **Zero Trust > Access**'te `admin.getawaytransfers.com` için uygulama tanımlayıp yalnızca şirket e-postalarına izin verin (50 kullanıcıya kadar ücretsiz). | DNS, kod gerekmez |
 | 9 | Hukukçu | Ücretli | Şirket unvanı, adres, TÜRSAB belge no, MERSİS no hazırlanır. | `web/lib/site.ts` içindeki `[...]` yer tutucuları |
 
+## Yerel tünel (canlı sunucu alınana kadar)
+
+PayTR test geri bildirimi ve uzaktan deneme için yerel backend geçici olarak internete açılır. Önce backend `127.0.0.1:8000`'de çalışmalı, sonra:
+
+```bash
+~/.getaway/bin/cloudflared.exe tunnel run getaway-dev
+```
+
+Adres: `https://dev-api.getawaytransfers.com`. PayTR bildirim URL'si: `https://dev-api.getawaytransfers.com/api/v1/payments/paytr/callback`. Test bitince tüneli kapatın (Ctrl+C); açıkken yerel geliştirme verisi internetten erişilebilir olur (sahte SMS sağlayıcısı, demo hesaplar). Kimlik dosyaları `~/.cloudflared/` altındadır, repoya girmez.
+
 ## Sıra önerisi
 
 1. Authenticator (admin paneline girebilmek için şart, eşleştirme ekranı planlı rezervasyonlar için gerekli).

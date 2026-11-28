@@ -4,6 +4,7 @@ En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
 ## 2026-11-28
 
+- **Yerel geliştirme tüneli (Cloudflare Tunnel).** Canlı sunucu alınana kadar PayTR test geri bildirimi ve uzaktan deneme için `cloudflared` (resmî sürüm 2026.11.2, SHA-256 doğrulandı) kullanıcı klasörüne (`~/.getaway/bin`) kuruldu; tünel `getaway-dev`, adres `https://dev-api.getawaytransfers.com` → yerel backend `127.0.0.1:8000`. Yalnızca API açılır (web ve admin açılmaz). Kimlik dosyaları repo dışında (`~/.cloudflared/`). Tünel yalnızca test sırasında çalıştırılır. Sunucu kararı canlıya yakın verilecek (Turhost VDS TR 4 ve diğer Türkiye sağlayıcıları karşılaştırılacak).
 - **Alan adı DNS'i Cloudflare'e taşındı (K-25).** Turhost'ta kayıt kalır; `getawaytransfers.com` ve `getawaytransfer.com` için ad sunucuları Cloudflare'inkilerle değiştirildi, ikisi de Cloudflare Free planında `active`. DNS kayıtları (A, CNAME) sunucu IP'si belli olunca eklenecek.
 
 ## 2026-11-24
