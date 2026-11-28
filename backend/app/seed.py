@@ -405,11 +405,11 @@ def run(db: Session) -> None:
             types[code].is_active = False
     db.flush()
 
-    # K-03, K-04: 1,10 €/km, minimum 30 €, 5'in katına yuvarlama
+    # K-03, K-04: 1,10 €/km, minimum 60 €, 5'in katına yuvarlama
     ruled = set(db.scalars(select(PricingRule.vehicle_type_id)))
     for vt in types.values():
         if vt.is_active and vt.id not in ruled:
-            db.add(PricingRule(vehicle_type_id=vt.id, base_price_per_km=D("1.10"), minimum_price=D("30"),
+            db.add(PricingRule(vehicle_type_id=vt.id, base_price_per_km=D("1.10"), minimum_price=D("60"),
                                rounding_step=D("5"), valid_from=EPOCH))
 
     # K-29 şoförlü günlük kiralama fiyatları (EUR/gün; değişiklikler admin panelinden yeni sürüm olarak girilir).

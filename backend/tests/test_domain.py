@@ -25,10 +25,10 @@ class LegQuoteTests(unittest.TestCase):
         self.assertEqual(sum(q.leg_prices), q.total)
 
     def test_minimum_applies_per_leg(self):
-        # Her bacak 5.50 -> 30, toplam 60
+        # Her bacak 5.50 -> 60, toplam 120
         q = quote_legs([D("5"), D("5")], PricingRule())
-        self.assertEqual(q.total, D("60.00"))
-        self.assertEqual(q.leg_prices, (D("30.00"), D("30.00")))
+        self.assertEqual(q.total, D("120.00"))
+        self.assertEqual(q.leg_prices, (D("60.00"), D("60.00")))
 
     def test_uneven_legs_allocation_sums_to_total(self):
         q = quote_legs([D("100"), D("37")], PricingRule())

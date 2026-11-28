@@ -70,7 +70,7 @@ class PricingRule(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     vehicle_type_id: Mapped[int] = mapped_column(ForeignKey("vehicle_types.id"), index=True)
     base_price_per_km: Mapped[Decimal] = mapped_column(Numeric(8, 2), default=Decimal("1.10"))
-    minimum_price: Mapped[Decimal] = mapped_column(Money, default=Decimal("30"))
+    minimum_price: Mapped[Decimal] = mapped_column(Money, default=Decimal("60"))
     rounding_step: Mapped[Decimal] = mapped_column(Money, default=Decimal("5"))
     valid_from: Mapped[datetime]
     valid_to: Mapped[datetime | None]
