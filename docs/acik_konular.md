@@ -144,7 +144,7 @@ Kodda geçici varsayımla çözüldü. Teyit sonrası güncellenmeli.
 
 - [ ] İlk admin kullanıcıların listesi.
 - [ ] Sürücü onboarding süreci ve belge kontrol sorumluluğu.
-- [ ] Cloudflare'e DNS taşıma zamanı.
+- [ ] Cloudflare (2026-11-28): `getawaytransfers.com` ve `getawaytransfer.com` (s'siz, ana siteye yönlendirilecek) Cloudflare Free planında, ad sunucuları `ullis.ns.cloudflare.com` ve `zahir.ns.cloudflare.com`, ikisi de `active`. Kalan: sunucu IP'si belli olunca `@`, `www`, `api`, `admin` kayıtları; Turhost park NS kayıtları (`www`, `ns1`, `test`, `track` vb. alt alan adı yönlendirmeleri, Afternic) silinmeli; SSL/TLS "Full (strict)" (sunucuda sertifika olunca); `admin.` için Zero Trust Access; `getawaytransfer.com` için 301 yönlendirme kuralı; Whois e-postası iki alan adında da şirket e-postası.
 
 - ~~`backend/requirements.txt`: `redis==8.1.0` ile `arq==0.28.0` (`redis<6` ister) çakışır~~ (2026-11-09: redis `5.3.1`'e sabitlendi, temiz `pip install -r` çalışıyor, CI'daki `--no-deps` geçici çözümü kaldırıldı).
 - Sürücüye gösterilen tutarın para birimi (2026-11-09): iş havuzu ve iş ayrıntısı sürücü payını rezervasyonun para biriminde gösteriyor (yabancı müşteride €, Türkiye'de ₺), Kazanç ekranı ise "Hakedişler TL olarak IBAN'ınıza ödenir" diyor. Sürücüye her yerde TL (o günün kuruyla tahmini) mi gösterileceği karar bekliyor.

@@ -2,6 +2,10 @@
 
 En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
+## 2026-11-28
+
+- **Alan adı DNS'i Cloudflare'e taşındı (K-25).** Turhost'ta kayıt kalır; `getawaytransfers.com` ve `getawaytransfer.com` için ad sunucuları Cloudflare'inkilerle değiştirildi, ikisi de Cloudflare Free planında `active`. DNS kayıtları (A, CNAME) sunucu IP'si belli olunca eklenecek.
+
 ## 2026-11-24
 
 - **Sürücü teklif kartında uçuş durumu (K-60).** İş teklifi (`GET /driver/jobs`, ayrıntı) artık `flight_status` ve `flight_estimated_at` döndürür; kart "Uçuş · Rötarlı · tahmini iniş 14:20" gibi gösterir (öncesi yalnızca "Uçuş var"). Uçuş numarası kabul öncesi yine verilmez. Backend ve mobil testleri eklendi.
