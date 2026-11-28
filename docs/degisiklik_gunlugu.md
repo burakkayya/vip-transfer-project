@@ -4,6 +4,7 @@ En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
 ## 2026-11-28
 
+- **Asgari yolculuk ücreti 60 € (K-03, K-76).** Bacak başına en düşük ücret 30 €'dan 60 €'ya çıkarıldı (kod varsayılanı, seed, 12 dilde SSS metni). Migration 0022 yalnızca 30 € olan mevcut fiyat kurallarını 60 €'ya günceller (admin'in elle değiştirdiklerine dokunmaz); verilmiş rezervasyon fiyatları değişmez. Gidiş-dönüşte taban 120 €. Günlük kiralama (K-82) etkilenmez.
 - **Yerel geliştirme tüneli (Cloudflare Tunnel).** Canlı sunucu alınana kadar PayTR test geri bildirimi ve uzaktan deneme için `cloudflared` (resmî sürüm 2026.11.2, SHA-256 doğrulandı) kullanıcı klasörüne (`~/.getaway/bin`) kuruldu; tünel `getaway-dev`, adres `https://dev-api.getawaytransfers.com` → yerel backend `127.0.0.1:8000`. Yalnızca API açılır (web ve admin açılmaz). Kimlik dosyaları repo dışında (`~/.cloudflared/`). Tünel yalnızca test sırasında çalıştırılır. Sunucu kararı canlıya yakın verilecek (Turhost VDS TR 4 ve diğer Türkiye sağlayıcıları karşılaştırılacak).
 - **Alan adı DNS'i Cloudflare'e taşındı (K-25).** Turhost'ta kayıt kalır; `getawaytransfers.com` ve `getawaytransfer.com` için ad sunucuları Cloudflare'inkilerle değiştirildi, ikisi de Cloudflare Free planında `active`. DNS kayıtları (A, CNAME) sunucu IP'si belli olunca eklenecek.
 

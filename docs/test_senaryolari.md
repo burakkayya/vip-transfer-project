@@ -350,8 +350,8 @@ Hazırlık: müşterinin web'den açtığı ve ödediği bir rezervasyon; sürü
 
 ## Kısa yolculuk ve on iki dil (K-76, K-77)
 
-1. Rezervasyonda "Taksim" → "Sultanahmet" (birkaç km), ülke Almanya: her araçta en az **30 €** görünür, rezervasyon devam eder (hata yok). Gidiş-dönüş seçilince toplam **60 €** olur (indirim 30 € tabanının altına indirmez). Türkiye seçilince 30 €'nun TL karşılığı görünür.
-2. Ana sayfada SSS "Fiyat nasıl hesaplanır?" cevabında kısa yolculuklarda en düşük ücretin 30 € olduğu yazar (12 dilde).
+1. Rezervasyonda "Taksim" → "Sultanahmet" (birkaç km), ülke Almanya: her araçta en az **60 €** görünür, rezervasyon devam eder (hata yok). Gidiş-dönüş seçilince toplam **60 €** olur (indirim 30 € tabanının altına indirmez). Türkiye seçilince 30 €'nun TL karşılığı görünür.
+2. Ana sayfada SSS "Fiyat nasıl hesaplanır?" cevabında kısa yolculuklarda en düşük ücretin 60 € olduğu yazar (12 dilde).
 3. Üst bardaki dil seçicide 12 dil kendi adıyla listelenir (Türkçe, English, Deutsch, Español, Русский, Français, العربية, 简体中文, 日本語, Italiano, Português, 한국어); seçilen dilde sayfa yenilenir ve seçim hatırlanır.
 4. **العربية** seçilince sayfa sağdan sola akar: logo sağda, menü solda, metinler sağa yaslı, düğmelerdeki oklar sola bakar, Latin harfli rota adları ("Antalya Havalimanı → Kemer") soldan sağa okunur; fiyat ve saatler Batı rakamıyla yazılır; telefon alanı soldan sağa kalır. Yatay kaydırma çıkmaz (telefon genişliğinde de).
 5. **日本語 / 简体中文 / 한국어** seçilince metinler sistem yazı tipiyle düzgün görünür, başlıklarda harfler üst üste binmez.

@@ -5,7 +5,7 @@ Formül (fiyatlandirma.md, K-03 / K-04):
     ham_fiyat  = mesafe_km x birim_fiyat x araç_tipi_çarpanı
     ham_fiyat  = max(ham_fiyat, minimum_ücret)
     indirimli  = ham_fiyat - gidiş_dönüş_indirimi (varsa)
-    indirimli  = max(indirimli, minimum_ücret x bacak_sayısı)   # K-76: hiçbir yolculuk 30 €'nun altına inmez
+    indirimli  = max(indirimli, minimum_ücret x bacak_sayısı)   # K-76: hiçbir yolculuk 60 €'nun altına inmez
     fiyat      = rounding_step'in katına yukarı yuvarlama(indirimli)
 
 Tüm parasal hesaplar Decimal ile yapılır; float kullanılmaz.
@@ -33,7 +33,7 @@ class PricingRule:
     """Bir araç tipi için fiyat parametreleri."""
 
     base_price_per_km: Decimal = Decimal("1.10")
-    minimum_price: Decimal = Decimal("30")
+    minimum_price: Decimal = Decimal("60")
     rounding_step: Decimal = Decimal("5")
     vehicle_multiplier: Decimal = Decimal("1.00")
 
@@ -127,7 +127,7 @@ def quote_legs(
     leg_prices = [_money(total * r / raw_total) for r in raws[:-1]]
     leg_prices.append(total - sum(leg_prices, Decimal("0")))
     if len(leg_prices) == 2:
-        # K-76: oransal dağıtımda kısa bacak 30 €'nun altına düşmesin (sürücü hakedişi bacak payından hesaplanır).
+        # K-76: oransal dağıtımda kısa bacak 60 €'nun altına düşmesin (sürücü hakedişi bacak payından hesaplanır).
         # Toplam en az 2 x minimum olduğundan fark diğer bacaktan karşılanır.
         low = min(range(2), key=lambda i: leg_prices[i])
         if leg_prices[low] < rule.minimum_price:

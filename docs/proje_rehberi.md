@@ -23,7 +23,7 @@ getawaytransfers.com: İstanbul, Ankara, İzmir, Antalya, Muğla ve Kapadokya'da
 ## 3. Nasıl çalışır (kısa)
 
 1. Müşteri istediği adresi arar (otel, cadde, marina; yalnızca Google Places, backend üzerinden). Backend adresi imzalı jetonla taşır, ilçe istemci tarafından değiştirilemez.
-2. Fiyatı backend hesaplar: seçilen gerçek noktalar arası karayolu mesafesi (K-58; yalnızca Google Routes) x 1,10 € x araç çarpanı, minimum 30 €, gidiş-dönüşte %5 indirim, 5'in katına yukarı yuvarlama. TRY için kur TCMB'den otomatik alınır. Bkz. `fiyatlandirma.md`.
+2. Fiyatı backend hesaplar: seçilen gerçek noktalar arası karayolu mesafesi (K-58; yalnızca Google Routes) x 1,10 € x araç çarpanı, minimum 60 €, gidiş-dönüşte %5 indirim, 5'in katına yukarı yuvarlama. TRY için kur TCMB'den otomatik alınır. Bkz. `fiyatlandirma.md`.
 3. Müşteri telefonla OTP girişi yapar (misafir rezervasyon yok), kart ile ön ödeme yapar (PayTR, geliştirmede sahte sağlayıcı).
 4. Planlı işte admin sürücü atar, anlık işte yakın sürücülere teklif gider. Sürücü yolculuk adımlarını işaretler, konum paylaşır, müşteri canlı izler.
 5. Yolculuk bitince sürücü hakedişi (komisyon %20 düşülür; bahşiş de toplam fiyata eklenir ve aynı oranla bölünür, K-75) oluşur, admin banka dosyası ile öder. Uçuş verisi silinmeye işaretlenir.

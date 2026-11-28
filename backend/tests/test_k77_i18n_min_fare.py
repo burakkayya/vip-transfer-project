@@ -73,18 +73,18 @@ def test_seed_backfills_new_languages_only_on_unchanged_default_steps(db):
 
 
 def test_short_trip_is_accepted_at_minimum_fare(client):
-    """K-76: Taksim → Sultanahmet birkaç km; taksimetre gibi km'den değil, 30 € en düşük ücretle fiyatlanır."""
+    """K-76: Taksim → Sultanahmet birkaç km; taksimetre gibi km'den değil, 60 € en düşük ücretle fiyatlanır."""
     taksim = {"place_token": place(client, "Taksim")["place_token"]}
     sultanahmet = {"place_token": place(client, "Sultanahmet")["place_token"]}
     q = quote(client, taksim, sultanahmet, country_code="DE")
-    assert D(q["legs"][0]["distance_km"]) * D("1.10") * D("1.30") < D("30")
-    assert (q["currency"], D(q["total"])) == ("EUR", D("30.00"))
+    assert D(q["legs"][0]["distance_km"]) * D("1.10") * D("1.30") < D("60")
+    assert (q["currency"], D(q["total"])) == ("EUR", D("60.00"))
 
 
 def test_short_round_trip_never_drops_below_minimum_per_leg(client):
     taksim = {"place_token": place(client, "Taksim")["place_token"]}
     sultanahmet = {"place_token": place(client, "Sultanahmet")["place_token"]}
     q = quote(client, taksim, sultanahmet, country_code="DE", return_pickup_at=future(76))
-    # Gidiş-dönüş indirimi (%5) 60 €'yu 57 €'ya indirirdi; taban bacak başına 30 €.
-    assert D(q["total"]) == D("60.00")
-    assert [D(leg["price"]) for leg in q["legs"]] == [D("30.00"), D("30.00")]
+    # Gidiş-dönüş indirimi (%5) 120 €'yu 114 €'ya indirirdi; taban bacak başına 60 €.
+    assert D(q["total"]) == D("120.00")
+    assert [D(leg["price"]) for leg in q["legs"]] == [D("60.00"), D("60.00")]

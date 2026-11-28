@@ -58,7 +58,7 @@ def test_same_district_uses_real_points(client):
     lara = {"place_token": place(client, "Lara Plajı")["place_token"]}
     q = quote(client, kaleici, lara)
     assert D(q["legs"][0]["distance_km"]) > 0
-    assert q["total"] == "30.00"  # minimum fiyat
+    assert q["total"] == "60.00"  # minimum fiyat
     same = client.post("/api/v1/quotes", json={"pickup": kaleici, "dropoff": kaleici, "vehicle_type_code": "minivan",
                                               "pickup_at": future(72), "passenger_count": 1})
     assert same.json()["error"]["code"] == "same_place"
@@ -150,7 +150,7 @@ def test_demo_seed_creates_bookable_drivers(client, db):
 
 
 def test_new_province_quote_uses_km_price(client):
-    """K-75: yeni illerde de fiyat km başına 1,10 € (en az 30 €, 5'in katı); komisyon %20 dondurulur."""
+    """K-75: yeni illerde de fiyat km başına 1,10 € (en az 60 €, 5'in katı); komisyon %20 dondurulur."""
     taksim = {"place_token": place(client, "Taksim")["place_token"]}
     saw = {"place_token": place(client, "Sabiha")["place_token"]}
     q = quote(client, saw, taksim)
