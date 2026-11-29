@@ -705,9 +705,10 @@ def earnings(driver: CurrentDriver, db: DbSession):
     owed_rows = list(db.scalars(select(DriverReceivable).where(
         DriverReceivable.driver_id == driver.id, DriverReceivable.status == ReceivableStatus.OPEN)
         .order_by(DriverReceivable.created_at.desc()).limit(200)))
-    owed: dict[str, Decimal] = {}
-    for r in owed_rows:
-        owed[r.currency.value] = owed.get(r.currency.value, Decimal("0")) + r.amount
+    owed = {cur.value: amount for cur, amount in db.execute(
+        select(DriverReceivable.currency, func.sum(DriverReceivable.amount))
+        .where(DriverReceivable.driver_id == driver.id, DriverReceivable.status == ReceivableStatus.OPEN)
+        .group_by(DriverReceivable.currency)).all()}
     return EarningsOut(
         owed=owed,
         owed_entries=[{"id": str(r.id), "leg_id": str(r.booking_leg_id), "collected": f"{r.collected_amount:.2f}",

@@ -91,6 +91,17 @@ export default function PayoutsPage() {
     if (ok) void receivables.reload();
   }
 
+  // Nakit alınmadıysa (yolcu ödemeden ayrıldı vb.) alacak iptal edilir; ödeme kaydı iade sayılır, fatura iptal olur.
+  async function cancelReceivable(r: Receivable) {
+    const reason = prompt(`${r.booking_code}: nakit alınmadı olarak iptal edilecek. Gerekçe:`);
+    if (!reason || reason.trim().length < 5) return;
+    const ok = await action.run(
+      () => api(`admin/receivables/${r.id}/cancel`, { body: { reason: reason.trim() } }),
+      "Kayıt iptal edildi; ödeme ve bekleyen fatura düzeltildi.",
+    );
+    if (ok) void receivables.reload();
+  }
+
   // K-57: yalnızca henüz ödeme kaydına girmemiş bekleyen hakediş iptal edilir.
   async function cancelEntry(e: Entry) {
     const reason = prompt(`Hakediş iptal edilecek (${money(e.net, e.currency)}). Gerekçe:`);
@@ -171,6 +182,7 @@ export default function PayoutsPage() {
                 <input placeholder="Dekont / makbuz no" aria-label={`${r.booking_code} dekont numarası`} style={{ width: 150 }}
                   maxLength={100} value={recRefs[r.id] ?? ""} onChange={(e) => setRecRefs({ ...recRefs, [r.id]: e.target.value })} />
                 <button className="btn small" disabled={action.busy} onClick={() => closeReceivable(r)}>Ödendi</button>
+                <button className="btn small danger" disabled={action.busy} onClick={() => cancelReceivable(r)}>Nakit alınmadı</button>
               </div>
             ) : <span className="hint">{r.reference} · {dt(r.closed_at)}</span>,
           },

@@ -41,7 +41,7 @@ from app.api.schemas import (
 from app.errors import DomainError, NotFound
 from app.localtime import LOCAL_TZ
 from app.models import Booking, Customer, Refund, Region, User, VehicleType
-from app.models.enums import BookingChannel, BookingStatus, BookingType, ManualPaymentMethod
+from app.models.enums import BookingChannel, BookingStatus, BookingType, ManualPaymentMethod, ServiceType
 from app.providers.routing import get_routing
 from app.security.crypto import blind_index, mask_email, mask_phone, normalize_email, normalize_phone
 from app.services import audit, auth, bookings, daily_rental, notifications, payments, quotes, system_settings
@@ -380,7 +380,7 @@ def create_manual_booking(body: AdminBookingIn, staff: OpsStaff, db: DbSession, 
     if req.country_code is None:
         req = dataclasses.replace(req, country_code=customer.country_code)
     q = quotes.build_quote(db, req, router=get_routing(), now=now)
-    if body.cash_by_driver and len(q.legs) != 1:
+    if body.cash_by_driver and (len(q.legs) != 1 or q.service_type is not ServiceType.TRANSFER):
         # Gidiş-dönüşte iki bacak farklı sürücüye gidebilir; kim ne kadar tahsil edecek belirsiz kalır.
         raise DomainError("sürücüye nakit yalnızca tek yön transferde seçilebilir", code="cash_by_driver_one_way")
     entry = bookings.AdminEntry(

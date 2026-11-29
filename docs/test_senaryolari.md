@@ -404,7 +404,8 @@ Hazırlık: müşterinin web'den açtığı ve ödediği bir rezervasyon; sürü
 2. Müşteri web ve mobil rezervasyon detayında toplamın altında "Ödemeyi yolculukta sürücünüze nakit yapacaksınız." yazar.
 3. Sürücü iş kartında "Nakit tahsil: €110" etiketi; kabulden sonra yolculuk ekranında "Yolcudan nakit alın".
 4. Yolculuk bitince sürücü Kazanç ekranında "Şirkete ödenecek" kartı (şirket payı) görünür; hakediş geçmişine bu iş eklenmez.
-5. Admin → Finans → **Sürücü hakedişleri** → "Sürücüden alınacak": satır açık; dekont no yazıp **Ödendi** → kapanır, sürücünün kartından düşer. Dekontsuz kapatılamaz.
+5. Admin → Finans → **Sürücü hakedişleri** → "Sürücüden alınacak": satır açık; dekont no yazıp **Ödendi** → kapanır, sürücünün kartından düşer. Dekontsuz kapatılamaz. Yolcu ödemeden ayrıldıysa **Nakit alınmadı** (gerekçe zorunlu) → kayıt iptal, ödeme "iade edildi", bekleyen fatura iptal.
+6. Nakit rezervasyonda müşteri iptal ekranında iade tutarı 0 görünür.
 
 ## K-81 iyileştirmeleri (2026-11-21)
 

@@ -1021,6 +1021,10 @@ def _on_cash_leg_finished(db: Session, leg: BookingLeg, now: datetime, *, no_sho
     booking = leg.booking
     if no_show:
         activity.record(db, booking.id, "payment.driver_cash_not_collected", actor_type="system", leg_id=leg.id)
+        # Operasyon bu işleri denetim kaydından ve sürücüden alınacak listesinin dışında takip eder.
+        audit.record(db, actor_id=None, action="payment.driver_cash_not_collected", entity_type="booking_leg",
+                     entity_id=leg.id, changes={"booking_code": booking.booking_code, "driver_id": leg.driver_id,
+                                                "total": booking.total_amount, "currency": booking.currency})
         return
     collected = booking.total_amount
     split = commission.leg_split(leg)

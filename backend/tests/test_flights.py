@@ -300,7 +300,9 @@ def test_customer_gets_soft_delay_notice_once(client, db, ops):
     assert "TK1982" not in text and "1982" not in text
     # Metin rezervasyon dilinde ve "değişebilir" uyarısıyla gelir (söz vermez).
     from app.services.trip_updates import CUSTOMER_TEXTS
-    assert any(notice["title"] == t for t, _ in CUSTOMER_TEXTS["flight_delay_customer"].values())
+    # Sürücü atanmamış: sürücü adına söz vermeyen metin.
+    assert any(notice["body"].startswith(b.split("{time}")[0]) and notice["body"].endswith(b.split("{time}")[1])
+               for _, b in CUSTOMER_TEXTS["flight_delay_customer_unassigned"].values())
 
     # Gecikme büyüse de ikinci bildirim gitmez; inişte rehber yine gider.
     fake.results["TK1982"] = [fl.FlightStatus(fl.DELAYED, sched, sched + timedelta(minutes=90))]

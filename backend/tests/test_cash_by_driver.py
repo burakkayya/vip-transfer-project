@@ -122,7 +122,7 @@ def test_driver_collects_cash_and_owes_company_share(client, db):
                     json={"reference": "DEKONT-77"})
     assert r.status_code == 200, r.text
     assert code not in {x["booking_code"] for x in
-                        client.get(f"{API}/admin/receivables", headers=finance).json()}
+                        client.get(f"{API}/admin/receivables?status=acik", headers=finance).json()}
     again = client.post(f"{API}/admin/receivables/{row['id']}/close", headers=finance,
                         json={"reference": "DEKONT-77"})
     assert again.json()["error"]["code"] == "receivable_not_open"
@@ -139,3 +139,83 @@ def test_cancelled_cash_booking_has_no_refund(client, db):
     assert r.json()["status"] == "iptal"
     from app.models import Refund
     assert db.scalar(select(Refund.id).join(Payment).where(Payment.booking_id == out["booking"]["id"])) is None
+
+
+def test_cash_booking_cancellation_preview_shows_no_refund(client, db):
+    from tests.conftest import otp_login, random_phone
+    ops = staff_headers(client, db, ["operasyon"])
+    phone = random_phone()
+    c = _new_customer(client, ops, phone=phone)
+    r = client.post(f"{API}/admin/bookings", headers=ops,
+                    json=_booking_body(client, ops, c["id"], cash_by_driver=True, send_sms=False))
+    code = r.json()["booking"]["booking_code"]
+    customer = otp_login(client, phone)
+    preview = client.get(f"{API}/me/bookings/{code}/cancellation", headers=customer).json()
+    assert D(preview["refund_amount"]) == 0  # müşteri hiç ödemedi
+
+
+def test_manual_payment_cannot_be_recorded_as_driver_cash(client, db):
+    ops = staff_headers(client, db, ["operasyon"])
+    c = _new_customer(client, ops)
+    body = _booking_body(client, ops, c["id"], send_sms=False)
+    r = client.post(f"{API}/admin/bookings", headers=ops, json={
+        **body, "payment": {"method": "surucu_nakit", "amount": body["expected_total"], "reference": "X-1"}})
+    assert r.json()["error"]["code"] == "invalid_payment_method"
+
+
+def test_no_show_on_cash_job_creates_no_records(client, db):
+    from datetime import datetime, timezone
+
+    from app.models import AuditLog, BookingLeg
+    from app.models.enums import LegStatus
+    from app.services import dispatch
+    ops = staff_headers(client, db, ["operasyon"])
+    driver, _ = onboard_driver(client, ops)
+    out = _cash_booking(client, ops, hours_ahead=2.5)
+    job = next(j for j in client.get(f"{API}/driver/jobs", headers=driver).json()
+               if j["booking_code"] == out["booking"]["booking_code"])
+    assert client.post(f"{API}/driver/jobs/{job['leg_id']}/accept", headers=driver).status_code == 200
+    leg = db.get(BookingLeg, job["leg_id"])
+    leg.status = LegStatus.COMPLETED
+    dispatch._on_leg_finished(db, leg, datetime.now(timezone.utc), no_show=True)
+    db.commit()
+    assert db.scalar(select(DriverReceivable.id).where(DriverReceivable.booking_leg_id == leg.id)) is None
+    assert db.scalar(select(Payment.id).where(Payment.booking_id == leg.booking_id)) is None
+    assert db.scalar(select(AuditLog.id).where(AuditLog.action == "payment.driver_cash_not_collected",
+                                               AuditLog.entity_id == str(leg.id))) is not None
+
+
+def test_finance_cancels_receivable_when_cash_not_collected(client, db):
+    from app.models.enums import InvoiceStatus
+    ops = staff_headers(client, db, ["operasyon"])
+    driver, _ = onboard_driver(client, ops)
+    out = _cash_booking(client, ops, hours_ahead=2.5)
+    code = out["booking"]["booking_code"]
+    job = next(j for j in client.get(f"{API}/driver/jobs", headers=driver).json() if j["booking_code"] == code)
+    assert client.post(f"{API}/driver/jobs/{job['leg_id']}/accept", headers=driver).status_code == 200
+    from datetime import datetime, timedelta, timezone
+
+    from app.models import BookingLeg
+    leg = db.get(BookingLeg, job["leg_id"])
+    leg.pickup_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+    db.commit()
+    _finish(client, db, driver, job["leg_id"])
+    finance = staff_headers(client, db, ["muhasebe"])
+    row = next(x for x in client.get(f"{API}/admin/receivables", headers=finance).json() if x["booking_code"] == code)
+    assert client.post(f"{API}/admin/receivables/{row['id']}/cancel", headers=finance,
+                       json={"reason": "x"}).status_code == 422  # gerekçe zorunlu
+    r = client.post(f"{API}/admin/receivables/{row['id']}/cancel", headers=finance,
+                    json={"reason": "yolcu ödemeden ayrıldı"})
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    rec = db.get(DriverReceivable, row["id"])
+    assert rec.status.value == "iptal"
+    b = db.scalar(select(Booking).where(Booking.booking_code == code))
+    pay = db.scalar(select(Payment).where(Payment.booking_id == b.id))
+    assert pay.status.value == "iade_edildi"
+    inv = db.scalar(select(Invoice).where(Invoice.booking_id == b.id))
+    assert inv.status is InvoiceStatus.CANCELLED
+    # "Tümü" (durum süzgeci yok) kapanan ve iptal edilen kayıtları da listeler.
+    assert any(x["id"] == row["id"] for x in client.get(f"{API}/admin/receivables", headers=finance).json())
+    assert not any(x["id"] == row["id"] for x in
+                   client.get(f"{API}/admin/receivables?status=acik", headers=finance).json())

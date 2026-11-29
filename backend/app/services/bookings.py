@@ -380,8 +380,8 @@ def lock_booking(db: Session, booking: Booking) -> None:
 def refund_quote(db: Session, booking: Booking, now: datetime) -> cancellation.RefundQuote:
     policy = db.get(CancellationPolicy, booking.cancellation_policy_id)
     tiers = [cancellation.Tier(t.hours_before_pickup, t.refund_percent) for t in policy.tiers]
-    if booking.status is BookingStatus.PENDING_PAYMENT:
-        # Ödeme alınmadıysa iade edilecek bir şey yok.
+    if booking.status is BookingStatus.PENDING_PAYMENT or booking.cash_by_driver:
+        # Ödeme alınmadıysa (ya da yolcu sürücüye nakit ödeyecekse, K-84) iade edilecek bir şey yok.
         return cancellation.RefundQuote(Decimal("0"), 0, Decimal("0.00"), False)
     if booking.is_daily:
         # K-29: her gün kendi başlangıcına göre K-14 kademesiyle iade edilir; başlamış ve biten günler iade edilmez.

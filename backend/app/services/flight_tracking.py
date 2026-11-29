@@ -189,7 +189,7 @@ def _notify_customer_delay(db: Session, leg: BookingLeg, fi: FlightInfo) -> None
     """Müşteriye yumuşak rötar bildirimi, bacak başına bir kez (K-60, 2026-11-29 kullanıcı kararı).
 
     Yalnızca gelen uçuş takip edilir; müşteri uçakta ya da yoldadır, metin "değişebilir" der ve sürücünün
-    bekleyeceğini söyler. Erken iniş bildirilmez. Sürücü atanmamış olsa da gider (sürücü atanınca uçuşu görür).
+    bekleyeceğini söyler (sürücü henüz atanmadıysa sürücü adına söz vermeyen metin). Erken iniş bildirilmez.
     """
     if fi.status not in (fl.SCHEDULED, fl.DELAYED, fl.DEPARTED) or fi.estimated_at is None             or fi.provider_scheduled_at is None:
         return
@@ -199,7 +199,8 @@ def _notify_customer_delay(db: Session, leg: BookingLeg, fi: FlightInfo) -> None
     sent = db.scalar(select(TripUpdate.id).where(TripUpdate.booking_leg_id == leg.id,
                                                  TripUpdate.code == "flight_delay_customer").limit(1))
     if sent is None:
-        trip_updates.to_customer(db, leg, "flight_delay_customer", time=_hhmm(fi.estimated_at))
+        trip_updates.to_customer(db, leg, "flight_delay_customer", time=_hhmm(fi.estimated_at),
+                                 text_key=None if leg.driver_id else "flight_delay_customer_unassigned")
 
 
 def _check(db: Session, fi: FlightInfo, leg: BookingLeg, provider: fl.FlightProvider, now: datetime,
