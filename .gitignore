@@ -94,3 +94,8 @@ admin/e2e/.auth/
 
 # Reklam ekran görüntüleri (scripts/ui-shots/promo-web.js, iOS yapıtı); büyük PNG, repoya girmez
 reklam-gorselleri/
+
+# Canlı kurulum gizli değerleri (deploy/README.md)
+deploy/.env.*
+deploy/secrets/
+deploy/certs/

@@ -4,6 +4,8 @@
     python -m app.cli create-admin --email ad@getawaytransfers.com
     python -m app.cli seed-demo          # yalnızca geliştirme: hazır demo sürücüler
     python -m app.cli cleanup-e2e [--dry-run]  # yalnızca geliştirme: e2e kurgusal numaralı kayıtları temizler
+    python -m app.cli worker-health      # işçi sağlık denetimi (konteyner sağlık kontrolü)
+    python -m app.cli ensure-app-role    # DB-01: uygulama rolü (sahip rolle, migration'dan sonra)
 """
 
 from __future__ import annotations
@@ -27,7 +29,30 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--email", required=True)
     clean = sub.add_parser("cleanup-e2e", help="geliştirme: e2e testlerinin kurgusal numaralı kayıtlarını temizle")
     clean.add_argument("--dry-run", action="store_true", help="yalnızca say, değiştirme")
+    sub.add_parser("worker-health", help="ARQ işçisi zamanlanmış işleri çalıştırıyor mu (çıkış kodu 0/1)")
+    sub.add_parser("ensure-app-role", help="DB-01: en az yetkili uygulama rolünü oluştur/güncelle (sahip rolle)")
     args = parser.parse_args(argv)
+
+    if args.command == "ensure-app-role":
+        import os
+
+        from app.db import engine
+        from app.db_roles import ensure_app_role
+
+        role = os.environ.get("GETAWAY_APP_DB_USER", "getaway_app")
+        password = os.environ.get("GETAWAY_APP_DB_PASSWORD", "")
+        with engine.begin() as conn:
+            ensure_app_role(conn, role, password)
+        print(f"uygulama rolü hazır: {role}")
+        return 0
+
+    if args.command == "worker-health":
+        from app import worker
+
+        ok, lines = worker.health()
+        for line in lines:
+            print(line)
+        return 0 if ok else 1
 
     with SessionLocal() as db:
         if args.command == "seed":

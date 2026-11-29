@@ -1,0 +1,41 @@
+# Cloudflare önde (proxy açık, SSL/TLS Full strict). Kaynak sertifikası Cloudflare Origin CA'dan alınır
+# (deploy/README.md). Doğrudan sunucu IP'sine gelen istekleri kesmek için güvenlik duvarında 80/443 yalnızca
+# Cloudflare IP aralıklarına açılır.
+{
+	auto_https disable_certs
+}
+
+(common) {
+	tls /certs/origin.pem /certs/origin.key
+	encode zstd gzip
+	header -Server
+	log {
+		output stdout
+		format json
+	}
+}
+
+getawaytransfers.com, www.getawaytransfers.com {
+	import common
+	@www host www.getawaytransfers.com
+	redir @www https://getawaytransfers.com{uri} permanent
+	reverse_proxy web:3000
+}
+
+admin.getawaytransfers.com {
+	import common
+	# Cloudflare Zero Trust Access önde (yalnızca şirket e-postaları).
+	reverse_proxy admin:3001
+}
+
+api.getawaytransfers.com {
+	import common
+	reverse_proxy api:8000
+}
+
+# getawaytransfer.com ("s"siz) ana siteye kalıcı yönlendirilir. Origin sertifikası iki alan adını da kapsamalı
+# ya da yönlendirme yalnızca Cloudflare kuralıyla yapılır (o durumda bu blok kaldırılabilir).
+getawaytransfer.com, www.getawaytransfer.com {
+	import common
+	redir https://getawaytransfers.com{uri} permanent
+}
