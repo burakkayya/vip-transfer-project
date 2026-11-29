@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 import redis
+from sqlalchemy import select
 
 from app.config import get_settings
 from app.localtime import LOCAL_TZ, local_date
@@ -19,6 +20,27 @@ API = "/api/v1"
 
 def _dt(v: str) -> datetime:
     return datetime.fromisoformat(v.replace("Z", "+00:00"))
+
+
+_UNACCEPTED: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def _cancel_unaccepted(db):
+    """Kabul edilmemiş test işleri iş havuzunda (alış saatine göre ilk 50) kalmasın; sonraki testlerin
+    işlerini havuzdan itiyordu."""
+    yield
+    from app.models import Booking, BookingLeg
+    from app.models.enums import BookingStatus, LegStatus
+    db.rollback()
+    for b in db.scalars(select(Booking).where(Booking.booking_code.in_(_UNACCEPTED))):
+        for leg in db.scalars(select(BookingLeg).where(BookingLeg.booking_id == b.id)):
+            if leg.status is LegStatus.PENDING:
+                leg.status = LegStatus.CANCELLED
+        if b.status is BookingStatus.CONFIRMED:
+            b.status = BookingStatus.CANCELLED
+    db.commit()
+    _UNACCEPTED.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -87,6 +109,8 @@ def _booking(client, ops_headers, flight_no, *, accept=True, hours_ahead=3):
     if accept:
         r = client.post(f"{API}/driver/jobs/{job['leg_id']}/accept", headers=driver)
         assert r.status_code == 200, r.text
+    else:
+        _UNACCEPTED.append(code)
     pickup = _dt(client.get(f"{API}/me/bookings/{code}", headers=customer).json()["legs"][0]["pickup_at"])
     return SimpleNamespace(driver=driver, customer=customer, code=code, leg_id=job["leg_id"], pickup=pickup)
 
