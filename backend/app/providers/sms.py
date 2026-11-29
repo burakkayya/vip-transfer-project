@@ -39,30 +39,28 @@ def _mask_phone_tail(phone: str) -> str:
 
 @dataclass
 class NetgsmSms:
-    """Netgsm HTTP GET API. Canlıya almadan önce güncel API belgesiyle doğrulanmalı,
-    uluslararası numaralara gönderim yetkisi hesapta açık olmalı (acik_konular.md)."""
+    """Netgsm REST v2 (PRIV-08, 2026-11-29): kimlik bilgisi URL'de değil, Basic Auth başlığında; ileti ve numara JSON
+    gövdede (sorgu dizesi loglara düşmez). Biçim Netgsm'in resmi istemcisiyle (@netgsm/sms) aynıdır:
+    POST /sms/rest/v2/send {msgheader, encoding, messages: [{msg, no}]} -> {code: "00", jobid}.
+    Uluslararası numaralara gönderim yetkisi hesapta açık olmalı (acik_konular.md)."""
 
     usercode: str
     password: str
     header: str
-    url: str = "https://api.netgsm.com.tr/sms/send/get"
+    url: str = "https://api.netgsm.com.tr/sms/rest/v2/send"
 
     def send(self, phone: str, text: str) -> None:
-        params = {
-            "usercode": self.usercode,
-            "password": self.password,
-            "gsmno": phone.lstrip("+"),
-            "message": text,
-            "msgheader": self.header,
-            "dil": "TR",
-        }
+        body = {"msgheader": self.header, "encoding": "TR",
+                "messages": [{"msg": text, "no": phone.lstrip("+")}]}
         try:
-            resp = httpx.get(self.url, params=params, timeout=10)
-        except httpx.HTTPError as exc:
+            resp = httpx.post(self.url, json=body, auth=(self.usercode, self.password), timeout=10)
+            data = resp.json() if resp.content else {}
+        except (httpx.HTTPError, ValueError) as exc:
             raise ServiceUnavailable("SMS gönderilemedi") from exc
-        # Başarılı yanıt "00 <bulkid>" ile başlar.
-        if not resp.text.startswith("00"):
-            log.error("Netgsm hata kodu: %s", resp.text[:20])
+        code = str(data.get("code", "")) if isinstance(data, dict) else ""
+        if resp.status_code >= 400 or code != "00":
+            # Yanıtta yalnızca kod loglanır (numara ve metin yazılmaz).
+            log.error("Netgsm hata: http %s, kod %s", resp.status_code, code[:10] or "-")
             raise ServiceUnavailable("SMS gönderilemedi")
 
 

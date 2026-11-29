@@ -16,6 +16,10 @@ Bu hesapları yalnızca şirket sahibi açabilir (kimlik, kart veya şirket bilg
 | 8 | Cloudflare | Ücretsiz | Hesap açın, alan adını ekleyin, ad sunucularını Turhost'ta Cloudflare'inkilerle değiştirin. **Zero Trust > Access**'te `admin.getawaytransfers.com` için uygulama tanımlayıp yalnızca şirket e-postalarına izin verin (50 kullanıcıya kadar ücretsiz). | DNS, kod gerekmez |
 | 9 | Hukukçu | Ücretli | Şirket unvanı, adres, TÜRSAB belge no, MERSİS no hazırlanır. | `web/lib/site.ts` içindeki `[...]` yer tutucuları |
 
+## Canlı sunucu
+
+Sunucu alındığında kurulum adımları `deploy/README.md` dosyasındadır (Docker Compose, Cloudflare Origin sertifikası, gizli değerlerin sunucuda üretilmesi, yedekleme).
+
 ## Yerel tünel (canlı sunucu alınana kadar)
 
 PayTR test geri bildirimi ve uzaktan deneme için yerel backend geçici olarak internete açılır. Önce backend `127.0.0.1:8000`'de çalışmalı, sonra:

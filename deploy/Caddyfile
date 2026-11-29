@@ -1,0 +1,62 @@
+# Cloudflare önde (proxy açık, SSL/TLS Full strict). Kaynak sunucuya yalnızca Cloudflare bağlanabilir:
+# Authenticated Origin Pulls (mTLS) açık; Cloudflare'in istemci sertifikası olmayan bağlantı TLS el sıkışmasında
+# reddedilir (doğrudan IP'ye gelen istek `Host: admin...` ile Zero Trust'ı atlayamaz, sahte cf-connecting-ip
+# gönderemez). Docker'ın açtığı portlar UFW'yi atladığı için güvenlik duvarı kuralı DOCKER-USER zincirine yazılır
+# (deploy/README.md). Sertifikalar: certs/origin/origin.pem, origin.key (Origin CA) ve
+# certs/origin/cloudflare-origin-pull-ca.pem (Cloudflare'in yayımladığı Origin Pull CA).
+{
+	auto_https disable_certs
+	# Erişim günlüğü yazılmaz (K-83: gerçek yol, sorgu dizesi ve IP loglanmaz); hatalar Caddy'nin kendi logunda.
+}
+
+(common) {
+	tls /certs/origin.pem /certs/origin.key {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /certs/cloudflare-origin-pull-ca.pem
+		}
+	}
+	encode zstd gzip
+	header {
+		-Server
+		-X-Powered-By
+	}
+}
+
+# İstemci IP'si: bağlantı yalnızca Cloudflare'den gelebildiği için cf-connecting-ip güvenilirdir; yine de Caddy
+# bu başlığı Cloudflare'in gönderdiği değerle yeniden yazar, X-Forwarded-For'u kendisi kurar.
+(upstream) {
+	header_up Cf-Connecting-Ip {http.request.header.Cf-Connecting-Ip}
+	header_up -X-Real-Ip
+}
+
+getawaytransfers.com, www.getawaytransfers.com {
+	import common
+	@www host www.getawaytransfers.com
+	redir @www https://getawaytransfers.com{uri} permanent
+	reverse_proxy web:3000 {
+		import upstream
+	}
+}
+
+admin.getawaytransfers.com {
+	import common
+	# Cloudflare Zero Trust Access önde (yalnızca şirket e-postaları); mTLS sayesinde atlanamaz.
+	reverse_proxy admin:3001 {
+		import upstream
+	}
+}
+
+api.getawaytransfers.com {
+	import common
+	reverse_proxy api:8000 {
+		import upstream
+	}
+}
+
+# getawaytransfer.com ("s"siz) ana siteye kalıcı yönlendirilir. Origin sertifikası iki alan adını da kapsamalı
+# ya da yönlendirme yalnızca Cloudflare kuralıyla yapılır (o durumda bu blok kaldırılabilir).
+getawaytransfer.com, www.getawaytransfer.com {
+	import common
+	redir https://getawaytransfers.com{uri} permanent
+}

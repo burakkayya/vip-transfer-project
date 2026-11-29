@@ -72,6 +72,38 @@ def _run(job) -> bool:
     return True
 
 
+# Sağlık denetimi: işçinin kendisi çalışıyor mu (dakikalık iş, dış sağlayıcıya bağlı değil). Son başarısı bu süreden
+# eskiyse işçi sağlıksız sayılır (`python -m app.cli worker-health`, konteyner sağlık kontrolü). Kur, uçuş gibi dış
+# sağlayıcıya bağlı işler ayrı izlenir (son başarı anahtarları, MON-14; olay e-postası).
+HEALTH_MAX_AGE = {
+    "expire_dispatch_offers": 300,
+}
+
+
+def health(now: datetime | None = None) -> tuple[bool, list[str]]:
+    """İşçinin zamanlanmış işleri çalıştırıp çalıştırmadığı (MON-14 son başarı anahtarlarından).
+    Döner: (sağlıklı mı, açıklama satırları). Redis'e ulaşılamazsa sağlıksızdır."""
+    from app.services import quotes
+
+    now = now or datetime.now(timezone.utc)
+    lines, ok = [], True
+    try:
+        r = quotes._redis()
+        for name, max_age in HEALTH_MAX_AGE.items():
+            raw = r.get(LAST_SUCCESS_KEY.format(name=name))
+            if raw is None:
+                ok = False
+                lines.append(f"{name}: hiç başarılı çalışmadı")
+                continue
+            age = (now - datetime.fromisoformat(raw.decode() if isinstance(raw, bytes) else raw)).total_seconds()
+            if age > max_age:
+                ok = False
+            lines.append(f"{name}: {int(age)} sn önce (sınır {max_age})")
+    except redis.RedisError as exc:
+        return False, [f"Redis'e ulaşılamadı: {type(exc).__name__}"]
+    return ok, lines
+
+
 async def every_minute(ctx) -> None:
     _run(jobs.expire_dispatch_offers)
     _run(jobs.cancel_unpaid_bookings)
@@ -119,8 +151,20 @@ def job_deserializer(raw: bytes) -> dict[str, Any]:
     return data
 
 
+def _redis_settings(dsn: str) -> RedisSettings:
+    """ARQ `from_dsn` sorgu parametrelerini okumaz; üretimde iç CA (`?ssl_ca_certs=/certs/ca.crt`) elle aktarılır
+    (deploy/docker-compose.prod.yml, rediss:// zorunlu)."""
+    from urllib.parse import parse_qs, urlparse
+
+    settings = RedisSettings.from_dsn(dsn)
+    ca = parse_qs(urlparse(dsn).query).get("ssl_ca_certs")
+    if ca:
+        settings.ssl_ca_certs = ca[0]
+    return settings
+
+
 class WorkerSettings:
-    redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    redis_settings = _redis_settings(get_settings().redis_url)
     # arq varsayılanı pickle'dır (arq/jobs.py). İleride create_pool çağrısı eklenirse aynı ikili verilmeli.
     job_serializer = job_serializer
     job_deserializer = job_deserializer

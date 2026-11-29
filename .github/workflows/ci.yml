@@ -133,13 +133,13 @@ jobs:
 
   # K-81: web ve admin Playwright + axe testleri. Backend test modunda sahte sağlayıcılarla (SMS konsol, ödeme sahte,
   # adres sahte, rota kuş uçuşu) çalışır; gizli anahtar gerekmez. Admin e2e hesabının parolası her koşuda rastgele
-  # üretilir ve maskelenir; TOTP sırrı ilk girişte Playwright kurulumunda alınır. İlk koşular GitHub'da görülene kadar
-  # iş bilgi amaçlıdır (continue-on-error); kararlı geçince zorunlu yapılır (docs/acik_konular.md).
+  # üretilir ve maskelenir; TOTP sırrı ilk girişte Playwright kurulumunda alınır. 2026-11-29: main'de art arda yeşil
+  # geçtiği için zorunlu (continue-on-error kaldırıldı). Ara sıra zamanlama kaynaklı düşüş için Playwright bir kez
+  # yeniden dener (retries), yeniden denemede geçen test raporda "flaky" görünür.
   e2e:
     name: Web ve admin e2e (Playwright)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    continue-on-error: true
     services:
       db:
         image: postgis/postgis:16-3.6@sha256:d07ce3f06f657b6516c7511412232e97174d7e9dcf4c9fe520109b682b44a201
@@ -232,11 +232,11 @@ jobs:
       # API'den okunur. Admin e2e, web e2e düşse de koşar.
       - name: Web e2e
         working-directory: web
-        run: npx playwright test --workers=2 --reporter=list,github
+        run: npx playwright test --workers=2 --retries=1 --reporter=list,github
       - name: Admin e2e
         if: ${{ !cancelled() }}
         working-directory: admin
-        run: npx playwright test --workers=1 --reporter=list,github
+        run: npx playwright test --workers=1 --retries=1 --reporter=list,github
       - name: Sunucu logları
         if: failure()
         run: tail -n 200 "$RUNNER_TEMP"/*.log

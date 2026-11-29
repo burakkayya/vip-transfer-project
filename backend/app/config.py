@@ -202,6 +202,14 @@ class Settings(BaseSettings):
     public_web_url: str = "http://localhost:3000"
 
     storage_dir: str = "var/storage"
+    # Belge depolama: "local" (disk, storage_dir) veya "s3" (Türkiye'de S3 uyumlu depo). İki durumda da dosyalar
+    # uygulama anahtarıyla şifrelenerek yazılır; depo sağlayıcısı içeriği göremez.
+    storage_provider: Literal["local", "s3"] = "local"
+    s3_endpoint_url: str = ""
+    s3_bucket: str = ""
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+    s3_region: str = "us-east-1"
     # API-07: belge yükleme ucunun gövde üst sınırı (10 MB dosya + multipart payı); akış sırasında uygulanır.
     document_upload_max_body_bytes: int = 12 * 1024 * 1024
     # API-07: sürücü (ve aktif araçları) başına pencere içinde yüklenebilecek belge sayısı. Onaysız sürücü
@@ -302,6 +310,13 @@ class Settings(BaseSettings):
                 raise ValueError("adres ve rota sağlayıcısı Google olmalı (GETAWAY_PLACES_PROVIDER, GETAWAY_ROUTING_PROVIDER)")
             if not self.google_maps_api_key:
                 raise ValueError("GETAWAY_GOOGLE_MAPS_API_KEY tanımlı değil (Places ve Routes API)")
+        if self.storage_provider == "s3":
+            empty = [k for k in ("s3_endpoint_url", "s3_bucket", "s3_access_key", "s3_secret_key", "s3_region")
+                     if not getattr(self, k)]
+            if empty:
+                raise ValueError(f"storage_provider=s3 için alanlar boş olamaz: {empty}")
+            if self.env == "prod" and not self.s3_endpoint_url.startswith("https://"):
+                raise ValueError("üretimde S3 adresi https:// olmalı (GETAWAY_S3_ENDPOINT_URL)")
         if self.push_provider == "fcm" and not Path(self.fcm_credentials_file or "").is_file():
             raise ValueError("push_provider=fcm için GETAWAY_FCM_CREDENTIALS_FILE geçerli bir dosya olmalı")
         return self
