@@ -130,7 +130,7 @@ def mark_no_show(db: Session, driver: Driver, leg: BookingLeg, at: Point, now: d
                      latitude=at.lat, longitude=at.lng))
     activity.record(db, leg.booking_id, "leg.no_show", leg_id=leg.id, latitude=at.lat, longitude=at.lng,
                     data={"distance_m": distance, "waited_min": int((now - leg.arrived_at).total_seconds() // 60)})
-    dispatch._on_leg_finished(db, leg, now)
+    dispatch._on_leg_finished(db, leg, now, no_show=True)
     if fi is not None:
         fi.purge_at = now + NO_SHOW_FLIGHT_KEEP  # itiraz incelemesi için uçuş kanıtı bir süre kalır
     trip_updates.to_customer(db, leg, "no_show")

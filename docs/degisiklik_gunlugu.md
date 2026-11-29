@@ -2,6 +2,15 @@
 
 En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
+## 2026-11-29
+
+- **Sürücüye nakit ödeme (K-84).** Manuel rezervasyonda "Yolcu sürücüye nakit öder" (yalnız tek yön). Rezervasyon hemen onaylanır; sürücü iş kartında ve yolculuk ekranında tahsil edeceği tutarı görür; bitişte ödeme kaydı ve fatura kuyruğu açılır, şirket payı "sürücüden alınacak" olur (hakedişten düşülmez). Finans > Sürücü hakedişleri > "Sürücüden alınacak" listesinden dekont numarasıyla kapatılır; sürücü Kazanç ekranında "Şirkete ödenecek" kartını görür. Müşteriye web, mobil ve paylaşım metninde 12 dilde "ödemeyi sürücüye nakit yapacaksınız". Migration 0023 (`bookings.cash_by_driver`, `driver_receivables`).
+- **İnceleme (K-84):** `code-reviewer` 9 bulgu (0 kritik, 3 önemli) verdi; hepsi ele alındı. Nakit alınmadıysa finans alacağı gerekçeyle iptal eder (ödeme iade sayılır, bekleyen fatura iptal); nakit rezervasyonda iptal önizlemesi 0 iade gösterir; nakit işte "yolcu gelmedi" denetim kaydına yazılır; nakit seçeneği arka uçta da yalnız transfer; sürücünün borç toplamı SQL toplamıyla; "Sürücüden alınacak" listesinde "Tümü" kapananları da gösterir; sürücü atanmamışken rötar metni sürücü adına söz vermez. Kalanlar açık konularda.
+- **Müşteriye yumuşak rötar bildirimi (K-84).** Gelen uçuşta tahmini iniş 30 dk ve üzeri geç görünürse bacak başına bir kez, 12 dilde "değişebilir, sürücünüz bekleyecek" metniyle; uçuş numarası yazılmaz.
+- **Yerel ortam Python 3.12.** `backend/.venv` CI ile aynı sürüme alındı (3.10'da "Z" sonekli tarih okunmadığı için iki test düşüyordu); eski ortam `backend/.venv310` olarak duruyor.
+- **CI düzeltmeleri.** Backend: iş havuzu alış saatine göre ilk 50 işi gösterdiği için kabul edilmeden bırakılan test işleri sonraki testlerin işlerini havuzdan itiyordu; nakit ve uçuş testleri açık bıraktıkları işleri iptal eder. yolculuk geçmişi testi "532"yi rastgele kimlikte (UUID) bulup ara sıra düşüyordu, mesaj metnine özgü denetime geçti. Web e2e: JavaScript'siz ana sayfa testi DOM hazır olunca denetler (dış kaynak yüklemesi CI'de 30 sn'yi aşıyordu); ödeme sayfasında art arda 3 başarısız yoklamadan sonra "durdu" durumu ekrana gelene kadar bir istek daha gidebiliyordu, eşik dolunca istek gönderilmez ("Durumu yenile" sayacı sıfırlar).
+- **Kontrol:** sürücü fotoğrafı moderasyonu (K-81, 2026-11-21), devirde sohbet görünürlüğü (RT-07) ve mobil durum çubuğu şeridi (2026-11-20) zaten uygulanmıştı; açık konular listesi güncel.
+
 ## 2026-11-28
 
 - **Asgari yolculuk ücreti 60 € (K-03, K-76).** Bacak başına en düşük ücret 30 €'dan 60 €'ya çıkarıldı (kod varsayılanı, seed, 12 dilde SSS metni). Migration 0022 yalnızca 30 € olan mevcut fiyat kurallarını 60 €'ya günceller (admin'in elle değiştirdiklerine dokunmaz); verilmiş rezervasyon fiyatları değişmez. Gidiş-dönüşte taban 120 €. Günlük kiralama (K-82) etkilenmez.

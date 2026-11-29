@@ -22,6 +22,22 @@ interface Entry {
   in_payout: boolean;
 }
 interface Payout { id: string; driver_id: string; total_try: string; status: string; paid_at: string | null; created_at: string }
+/** Sürücüye nakit işlerde şirket payı (sürücü şirkete öder, dekontla kapatılır). */
+interface Receivable {
+  id: string;
+  driver_id: string;
+  driver_name: string;
+  booking_id: string;
+  booking_code: string;
+  collected: string;
+  amount: string;
+  currency: string;
+  status: string;
+  reference: string | null;
+  created_at: string;
+  closed_at: string | null;
+}
+const RECEIVABLE_STATUS: Record<string, string> = { acik: "Açık", kapandi: "Kapandı", iptal: "İptal" };
 
 /**
  * Ekran 12: sürücü hakedişleri ve ödeme dosyaları. Otomatik aktarım (split) açılana kadar
@@ -32,6 +48,9 @@ export default function PayoutsPage() {
   const { limit, offset, setOffset, pager } = usePager();
   const ledger = useData<Entry[]>(withQuery("admin/ledger", { status: ledgerStatus, limit, offset }));
   const payouts = useData<Payout[]>("admin/payouts");
+  const [recStatus, setRecStatus] = useState("acik");
+  const receivables = useData<Receivable[]>(withQuery("admin/receivables", { status: recStatus }));
+  const [recRefs, setRecRefs] = useState<Record<string, string>>({});
   const action = useAction();
   const [refs, setRefs] = useState<Record<string, string>>({});
   const short = (id: string) => id.slice(0, 8);
@@ -57,6 +76,30 @@ export default function PayoutsPage() {
       void payouts.reload();
       void ledger.reload();
     }
+  }
+
+  async function closeReceivable(r: Receivable) {
+    const reference = (recRefs[r.id] ?? "").trim();
+    if (!reference) {
+      action.setMessage({ ok: false, text: "Dekont veya makbuz numarası yazın." });
+      return;
+    }
+    const ok = await action.run(
+      () => api(`admin/receivables/${r.id}/close`, { body: { reference } }),
+      "Sürücüden alınacak kaydı kapatıldı.",
+    );
+    if (ok) void receivables.reload();
+  }
+
+  // Nakit alınmadıysa (yolcu ödemeden ayrıldı vb.) alacak iptal edilir; ödeme kaydı iade sayılır, fatura iptal olur.
+  async function cancelReceivable(r: Receivable) {
+    const reason = prompt(`${r.booking_code}: nakit alınmadı olarak iptal edilecek. Gerekçe:`);
+    if (!reason || reason.trim().length < 5) return;
+    const ok = await action.run(
+      () => api(`admin/receivables/${r.id}/cancel`, { body: { reason: reason.trim() } }),
+      "Kayıt iptal edildi; ödeme ve bekleyen fatura düzeltildi.",
+    );
+    if (ok) void receivables.reload();
   }
 
   // K-57: yalnızca henüz ödeme kaydına girmemiş bekleyen hakediş iptal edilir.
@@ -108,6 +151,40 @@ export default function PayoutsPage() {
                 <button className="btn small" disabled={action.busy} onClick={() => markPaid(p.id)}>Ödendi</button>
               </div>
             ),
+          },
+        ]}
+      />
+
+      <h2>Sürücüden alınacak (nakit işler)</h2>
+      <p className="hint">Yolcunun sürücüye nakit ödediği işlerde şirket payı. Hakedişten düşülmez; sürücü öder, dekont numarasıyla kapatılır.</p>
+      <div className="card row end">
+        <Field label="Durum">
+          <Select value={recStatus} onChange={setRecStatus} options={RECEIVABLE_STATUS} empty="Tümü" />
+        </Field>
+      </div>
+      <ErrorBox error={receivables.error} />
+      <Table
+        rows={receivables.data}
+        rowKey={(r) => r.id}
+        empty="Kayıt yok."
+        columns={[
+          { key: "created", title: "Tarih", render: (r) => dt(r.created_at) },
+          { key: "driver", title: "Sürücü", render: (r) => <a href={`/drivers/${r.driver_id}`}>{r.driver_name}</a> },
+          { key: "booking", title: "Rezervasyon", render: (r) => <a href={`/bookings/${r.booking_id}`} className="mono">{r.booking_code}</a> },
+          { key: "collected", title: "Tahsil edilen", align: "right", render: (r) => money(r.collected, r.currency) },
+          { key: "amount", title: "Şirket payı", align: "right", render: (r) => money(r.amount, r.currency) },
+          { key: "status", title: "Durum", render: (r) => <Badge value={r.status} labels={RECEIVABLE_STATUS} /> },
+          {
+            key: "act",
+            title: "",
+            render: (r) => r.status === "acik" ? (
+              <div className="row">
+                <input placeholder="Dekont / makbuz no" aria-label={`${r.booking_code} dekont numarası`} style={{ width: 150 }}
+                  maxLength={100} value={recRefs[r.id] ?? ""} onChange={(e) => setRecRefs({ ...recRefs, [r.id]: e.target.value })} />
+                <button className="btn small" disabled={action.busy} onClick={() => closeReceivable(r)}>Ödendi</button>
+                <button className="btn small danger" disabled={action.busy} onClick={() => cancelReceivable(r)}>Nakit alınmadı</button>
+              </div>
+            ) : <span className="hint">{r.reference} · {dt(r.closed_at)}</span>,
           },
         ]}
       />

@@ -16,7 +16,7 @@ import {
   DAILY_PACKAGE,
   LEDGER_STATUS,
   LEG_STATUS,
-  MANUAL_PAYMENT_METHOD,
+  PAYMENT_METHOD_LABEL,
   OFFER_STATUS,
   PAYMENT_PROVIDER,
   PAYMENT_STATUS,
@@ -330,7 +330,7 @@ export default function BookingDetail({ id }: { id: string }) {
               <>
                 {p.purpose === "tip" && <Badge value="tip" labels={{ tip: "Bahşiş" }} />}{" "}
                 {PAYMENT_PROVIDER[p.provider] ?? p.provider}
-                {p.manual_method && ` · ${MANUAL_PAYMENT_METHOD[p.manual_method] ?? p.manual_method}`}
+                {p.manual_method && ` · ${PAYMENT_METHOD_LABEL[p.manual_method] ?? p.manual_method}`}
                 {(p.provider_ref || p.note) && (
                   <div className="hint">{[p.provider_ref, p.note].filter(Boolean).join(" · ")}</div>
                 )}

@@ -17,7 +17,8 @@ Her uçuş ayrı işlemde (commit) yazılır: bir uçuştaki beklenmeyen hata ö
 kaydını (checked_at) geri almaz.
 
 Sürücüye bildirim: tahmini iniş `flight_notify_shift_minutes` kadar kayınca, uçuş inince, iptal veya
-yönlendirmede. Alış saati otomatik değişmez; sürücü ve operasyon tahmini inişi görür.
+yönlendirmede. Müşteriye: tahmini iniş planlanandan `flight_customer_delay_minutes` geç görünürse bir kez
+yumuşak bildirim ("değişebilir, sürücünüz bekleyecek"). Alış saati otomatik değişmez; sürücü ve operasyon tahmini inişi görür.
 Log'da uçuş numarası ve bacak kimliği birlikte yazılır (2026-11-11 kullanıcı kararı; KVKK kapsamında
 görülürse yeniden değerlendirilecek, docs/acik_konular.md).
 """
@@ -34,7 +35,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.errors import ServiceUnavailable
 from app.localtime import LOCAL_TZ, local_date
-from app.models import Booking, BookingLeg, FlightInfo
+from app.models import Booking, BookingLeg, FlightInfo, TripUpdate
 from app.models.enums import BookingStatus, FlightDirection, LegStatus
 from app.providers import flights as fl
 from app.services import activity, api_cache, incidents, meeting, trip_updates
@@ -173,6 +174,7 @@ def _notify(db: Session, leg: BookingLeg, fi: FlightInfo, previous: str | None) 
                 # K-62: inişte müşteriye buluşma rehberi (bir kez).
                 meeting.maybe_send_guide(db, leg, fi.checked_at or fi.estimated_at)
         return
+    _notify_customer_delay(db, leg, fi)
     reference = fi.notified_at or fi.provider_scheduled_at
     if fi.estimated_at is None or reference is None:
         return
@@ -181,6 +183,24 @@ def _notify(db: Session, leg: BookingLeg, fi: FlightInfo, previous: str | None) 
         # Sürücü henüz atanmadıysa bildirim gitmez; atanınca ilk sorguda gider.
         if trip_updates.to_driver(db, leg, "flight_delayed", **params) is not None:
             fi.notified_at = fi.estimated_at
+
+
+def _notify_customer_delay(db: Session, leg: BookingLeg, fi: FlightInfo) -> None:
+    """Müşteriye yumuşak rötar bildirimi, bacak başına bir kez (K-60, 2026-11-29 kullanıcı kararı).
+
+    Yalnızca gelen uçuş takip edilir; müşteri uçakta ya da yoldadır, metin "değişebilir" der ve sürücünün
+    bekleyeceğini söyler (sürücü henüz atanmadıysa sürücü adına söz vermeyen metin). Erken iniş bildirilmez.
+    """
+    if fi.status not in (fl.SCHEDULED, fl.DELAYED, fl.DEPARTED) or fi.estimated_at is None             or fi.provider_scheduled_at is None:
+        return
+    late = (fi.estimated_at - fi.provider_scheduled_at).total_seconds() / 60
+    if late < get_settings().flight_customer_delay_minutes:
+        return
+    sent = db.scalar(select(TripUpdate.id).where(TripUpdate.booking_leg_id == leg.id,
+                                                 TripUpdate.code == "flight_delay_customer").limit(1))
+    if sent is None:
+        trip_updates.to_customer(db, leg, "flight_delay_customer", time=_hhmm(fi.estimated_at),
+                                 text_key=None if leg.driver_id else "flight_delay_customer_unassigned")
 
 
 def _check(db: Session, fi: FlightInfo, leg: BookingLeg, provider: fl.FlightProvider, now: datetime,

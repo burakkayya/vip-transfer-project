@@ -14,6 +14,8 @@ export interface ManualInfo {
   payment_due_at: string | null;
   system_total_amount: string | null;
   price_override_reason: string | null;
+  /** Yolcu yolculukta sürücüye nakit öder. */
+  cash_by_driver?: boolean;
   booking_url: string;
   pay_url: string;
   share_text: string;
@@ -73,6 +75,9 @@ export default function ManualBookingPanel(props: {
       <dl className="kv">
         <dt>Kaynak</dt>
         <dd>{BOOKING_SOURCE[m.source] ?? m.source}{m.channel ? ` · ${BOOKING_CHANNEL[m.channel] ?? m.channel}` : ""}</dd>
+        {m.cash_by_driver && (
+          <><dt>Ödeme</dt><dd>Yolcu sürücüye nakit öder<div className="hint">Şirket payı yolculuk bitince Finans &gt; Sürücü hakedişleri &gt; Sürücüden alınacak listesine düşer.</div></dd></>
+        )}
         {pending && (<><dt>Son ödeme</dt><dd>{m.payment_due_at ? dt(m.payment_due_at) : "Genel süre (30 dk)"}</dd></>)}
         {m.system_total_amount && (
           <>

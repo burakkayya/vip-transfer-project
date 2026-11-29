@@ -202,6 +202,8 @@ class ManualPaymentMethod(str, Enum):
     BANK_TRANSFER = "havale"
     CASH = "nakit"
     POS = "pos"
+    # Yolcu yolculukta sürücüye nakit öder; ödeme kaydı yolculuk bitince oluşur (2026-11-29).
+    DRIVER_CASH = "surucu_nakit"
 
 
 class PaymentStatus(str, Enum):
@@ -224,6 +226,12 @@ class RefundStatus(str, Enum):
 class LedgerStatus(str, Enum):
     PENDING = "beklemede"
     PAID = "odendi"
+    CANCELLED = "iptal"
+
+
+class ReceivableStatus(str, Enum):
+    OPEN = "acik"
+    CLOSED = "kapandi"
     CANCELLED = "iptal"
 
 

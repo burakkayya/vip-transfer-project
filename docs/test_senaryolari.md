@@ -396,6 +396,16 @@ Hazırlık: müşterinin web'den açtığı ve ödediği bir rezervasyon; sürü
 5. Yanlış uçuş numarasında üç sorgudan sonra sürücüde ve admin'de "Uçuş bulunamadı" görünür, sorgu durur.
 6. Tahmini iniş 15 dk ve üzeri kayarsa sürücüye "Uçuş saati değişti" bildirimi, inişte "Uçuş indi" bildirimi gelir.
 7. Başka bir sürücünün **iş teklifi** kartında (kabul öncesi) uçuş etiketi "Uçuş · Rötarlı · tahmini iniş HH:MM" görünür; uçuş numarası yazmaz. Uçuş henüz sorgulanmadıysa yalnızca "Uçuş var".
+8. Gelen uçuşun tahmini inişi planlanandan 30 dk ve üzeri geç görünürse **müşteriye** bir kez "Uçuşunuzu takip ediyoruz … bu saat değişebilir. Sürücünüz … sizi bekleyecek." bildirimi gelir (rezervasyon dilinde, uçuş numarasız). 20 dk gecikmede, erken inişte veya iptalde gelmez.
+
+## Sürücüye nakit ödeme (K-84)
+
+1. Admin → **Yeni rezervasyon** → tek yön transfer → 5. Ödeme: **Yolcu sürücüye nakit öder** → oluştur. Rezervasyon "Onaylandı"; paylaşım metninde "Ödemeyi yolculukta sürücünüze nakit olarak yapacaksınız". Gidiş-dönüş veya günlükte seçenek pasif.
+2. Müşteri web ve mobil rezervasyon detayında toplamın altında "Ödemeyi yolculukta sürücünüze nakit yapacaksınız." yazar.
+3. Sürücü iş kartında "Nakit tahsil: €110" etiketi; kabulden sonra yolculuk ekranında "Yolcudan nakit alın".
+4. Yolculuk bitince sürücü Kazanç ekranında "Şirkete ödenecek" kartı (şirket payı) görünür; hakediş geçmişine bu iş eklenmez.
+5. Admin → Finans → **Sürücü hakedişleri** → "Sürücüden alınacak": satır açık; dekont no yazıp **Ödendi** → kapanır, sürücünün kartından düşer. Dekontsuz kapatılamaz. Yolcu ödemeden ayrıldıysa **Nakit alınmadı** (gerekçe zorunlu) → kayıt iptal, ödeme "iade edildi", bekleyen fatura iptal.
+6. Nakit rezervasyonda müşteri iptal ekranında iade tutarı 0 görünür.
 
 ## K-81 iyileştirmeleri (2026-11-21)
 

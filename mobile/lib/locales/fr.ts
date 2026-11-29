@@ -42,6 +42,7 @@ const fr: Dict = {
   "bookings.driver": "Chauffeur",
   "bookings.driverPending": "Aucun chauffeur attribué pour l'instant",
   "bookings.passenger": "Passager",
+  "bookings.cashToDriver": "Vous paierez votre chauffeur en espèces pendant le trajet.",
   "bookings.flight": "Vol",
   "bookings.flightEta": "Atterrissage prévu {time}",
   "bookings.flightLanded": "Atterri · {time}",

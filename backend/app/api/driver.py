@@ -27,6 +27,7 @@ from app.models import (
     Document,
     Driver,
     DriverLedger,
+    DriverReceivable,
     DriverVehicleAssignment,
     User,
     Vehicle,
@@ -40,6 +41,7 @@ from app.models.enums import (
     LedgerStatus,
     LegStatus,
     OfferStatus,
+    ReceivableStatus,
     TripEventType,
     VehicleStatus,
 )
@@ -434,6 +436,8 @@ class TripOut(BaseModel):
     no_show: bool = False
     flight_no: str | None
     driver_amount: MoneyStr
+    # Sürücüye nakit işte yolcudan alınacak tutar (rezervasyon para biriminde); değilse None.
+    cash_to_collect: MoneyStr | None = None
     # K-60: uçuş takibi (geliş uçuşunda tahmini iniş; takip kapalıysa None)
     flight_status: str | None = None
     flight_scheduled_at: datetime | None = None
@@ -482,6 +486,7 @@ def _trip_out(leg: BookingLeg, *, with_route: bool = False) -> TripOut:
         flight_scheduled_at=(leg.flight.provider_scheduled_at or leg.flight.scheduled_at) if leg.flight else None,
         flight_estimated_at=leg.flight.estimated_at if leg.flight else None,
         driver_amount=commission.leg_split(leg).net,
+        cash_to_collect=b.total_amount if b.cash_by_driver else None,
         currency=b.currency.value,
         route_polyline=route_line.route_polyline(leg) if with_route else None,
         booking_type=b.booking_type.value,
@@ -679,6 +684,9 @@ class EarningsOut(BaseModel):
     pending_try: MoneyStr
     paid_try: MoneyStr
     entries: list[dict]
+    # Sürücüye nakit işler: şirkete ödenecek açık tutarlar (para birimine göre) ve kayıtlar.
+    owed: dict[str, MoneyStr] = {}
+    owed_entries: list[dict] = []
 
 
 @router.get("/earnings", response_model=EarningsOut)
@@ -694,7 +702,18 @@ def earnings(driver: CurrentDriver, db: DbSession):
             .group_by(DriverLedger.status)
         ).all()
     )
+    owed_rows = list(db.scalars(select(DriverReceivable).where(
+        DriverReceivable.driver_id == driver.id, DriverReceivable.status == ReceivableStatus.OPEN)
+        .order_by(DriverReceivable.created_at.desc()).limit(200)))
+    owed = {cur.value: amount for cur, amount in db.execute(
+        select(DriverReceivable.currency, func.sum(DriverReceivable.amount))
+        .where(DriverReceivable.driver_id == driver.id, DriverReceivable.status == ReceivableStatus.OPEN)
+        .group_by(DriverReceivable.currency)).all()}
     return EarningsOut(
+        owed=owed,
+        owed_entries=[{"id": str(r.id), "leg_id": str(r.booking_leg_id), "collected": f"{r.collected_amount:.2f}",
+                       "amount": f"{r.amount:.2f}", "currency": r.currency.value,
+                       "created_at": r.created_at.isoformat()} for r in owed_rows],
         pending_try=Decimal(totals.get(LedgerStatus.PENDING, 0)),
         paid_try=Decimal(totals.get(LedgerStatus.PAID, 0)),
         entries=[

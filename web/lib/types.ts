@@ -155,6 +155,8 @@ export interface Booking {
   quoted_price: string;
   guarantee_fee: string;
   total_amount: string;
+  /** Manuel rezervasyon: ödeme yolculukta sürücüye nakit. */
+  cash_by_driver?: boolean;
   currency: Currency;
   created_at: string;
   cancelled_at: string | null;

@@ -307,6 +307,7 @@
     "loading": "Rezervasyon bilgileri yükleniyor…",
     "notFoundTitle": "Rezervasyon bulunamadı",
     "notFoundHint": "Rezervasyon kodu GA ile başlar ve 8 karakterdir; onay SMS'inizde yazar. Rezervasyonu başka bir telefon numarasıyla yaptıysanız o numarayla giriş yapın.",
+    "cashToDriver": "Ödemeyi yolculukta sürücünüze nakit yapacaksınız.",
     "total": "Toplam tutar",
     "progress": "Yolculuk durumu",
     "address": "Adres",

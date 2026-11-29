@@ -42,7 +42,7 @@ const DAY_COUNTS: Record<string, string> = Object.fromEntries(
 
 interface Created {
   booking: { id: string; booking_code: string; status: string; total_amount: string; currency: string };
-  manual: { pay_url: string; share_text: string; payment_due_at: string | null };
+  manual: { pay_url: string; share_text: string; payment_due_at: string | null; cash_by_driver?: boolean };
 }
 
 const PAYMENT_HOURS: Record<string, string> = { "2": "2 saat", "6": "6 saat", "12": "12 saat", "24": "24 saat", "48": "48 saat", "72": "72 saat" };
@@ -85,7 +85,7 @@ export default function NewBookingPage() {
   const [note, setNote] = useState("");
   const [locale, setLocale] = useState("tr");
   const [channel, setChannel] = useState("whatsapp");
-  const [payMode, setPayMode] = useState<"link" | "paid">("link");
+  const [payMode, setPayMode] = useState<"link" | "paid" | "cash">("link");
   const [hours, setHours] = useState("24");
   const [sms, setSms] = useState(true);
   const [method, setMethod] = useState("havale");
@@ -207,6 +207,7 @@ export default function NewBookingPage() {
             payment_hours: Number(hours),
             send_sms: sms,
             payment: payMode === "paid" ? { method, amount: total, reference: reference.trim() } : null,
+            cash_by_driver: payMode === "cash",
           },
         });
       } catch (e) {
@@ -247,7 +248,9 @@ export default function NewBookingPage() {
             Tutar <strong>{money(c.booking.total_amount, c.booking.currency)}</strong>.{" "}
             {c.booking.status === "odeme_bekliyor"
               ? <>Ödeme bekleniyor; son ödeme {dt(c.manual.payment_due_at)}. Süre dolarsa rezervasyon kendiliğinden iptal olur.</>
-              : <>Ödeme kaydedildi, rezervasyon onaylandı. Müşteriye onay SMS&apos;i gönderildi.</>}
+              : c.manual.cash_by_driver
+                ? <>Rezervasyon onaylandı; yolcu sürücüye nakit ödeyecek. Müşteriye onay SMS&apos;i gönderildi.</>
+                : <>Ödeme kaydedildi, rezervasyon onaylandı. Müşteriye onay SMS&apos;i gönderildi.</>}
           </p>
           {c.booking.status === "odeme_bekliyor" && (
             <Field label="Ödeme bağlantısı" hint="Müşteri açınca telefonuna gelen SMS koduyla girer ve kartla öder">
@@ -280,10 +283,12 @@ export default function NewBookingPage() {
   const overrideOutOfRange = Boolean(overrideActive && limits && !isAdmin &&
     (Number(overrideTotal) < Number(limits.min) || Number(overrideTotal) > Number(limits.max)));
   const paidBlocked = overrideActive && payMode === "paid" && !isAdmin;
+  // Sürücüye nakit yalnızca tek yön transferde (gidiş-dönüşte iki bacak farklı sürücüye gidebilir).
+  const cashAllowed = !daily && (instant || !returnAt);
   const canSubmit = Boolean(
     customer && selected && !stale && passenger.trim().length >= 2 && consent &&
     (!override || (overrideTotal && overrideReason.trim().length >= 3)) && !overrideOutOfRange && !paidBlocked &&
-    (payMode !== "paid" || reference.trim()),
+    (payMode !== "paid" || reference.trim()) && (payMode !== "cash" || cashAllowed),
   );
 
   return (
@@ -495,14 +500,24 @@ export default function NewBookingPage() {
             <input type="radio" checked={payMode === "paid"} onChange={() => setPayMode("paid")} />
             Ödeme alındı (havale, nakit, POS)
           </label>
+          <label className="check">
+            <input type="radio" checked={payMode === "cash"} disabled={!cashAllowed} onChange={() => setPayMode("cash")} />
+            Yolcu sürücüye nakit öder {cashAllowed ? "" : "(yalnızca tek yön transferde)"}
+          </label>
         </div>
+        {payMode === "cash" && (
+          <p className="hint">
+            Rezervasyon hemen onaylanır. Sürücü tutarın tamamını yolcudan alır; şirket payı yolculuk bitince
+            Finans &gt; Sürücü hakedişleri &gt; Sürücüden alınacak listesine düşer, sürücü ödeyince dekont numarasıyla kapatılır.
+          </p>
+        )}
         {paidBlocked && (
           <p className="alert error" role="alert">
             Fiyatı değiştirdiğiniz rezervasyonda &quot;ödeme alındı&quot; kaydını siz giremezsiniz. Ödeme bağlantısı gönderin
             ya da rezervasyonu oluşturup tahsilatı başka bir personele kaydettirin.
           </p>
         )}
-        {payMode === "link" ? (
+        {payMode === "cash" ? null : payMode === "link" ? (
           <div className="row end">
             <Field label="Ödeme süresi" hint="Alıştan en geç 1 saat öncesine kısalır; süre dolarsa iptal">
               <Select value={hours} onChange={setHours} options={PAYMENT_HOURS} />
@@ -536,7 +551,7 @@ export default function NewBookingPage() {
         <Msg message={submitAction.message} />
         <div className="row">
           <button className="btn" type="button" disabled={!canSubmit || submitAction.busy} onClick={() => void submit()}>
-            {payMode === "paid" ? "Rezervasyonu oluştur ve onayla" : "Rezervasyonu oluştur"}
+            {payMode === "link" ? "Rezervasyonu oluştur" : "Rezervasyonu oluştur ve onayla"}
           </button>
           {total && selected && <span className="muted">Toplam {money(total, selected.currency)}</span>}
           {(overrideOutOfRange || paidBlocked) && (

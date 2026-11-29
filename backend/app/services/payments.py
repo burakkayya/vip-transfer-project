@@ -335,10 +335,12 @@ def _tip_callback(db: Session, payment: Payment, provider: PaymentProvider, resu
     ratings.on_tip_result(db, payment, provider, paid=True, now=now)
 
 
-def confirm_paid_booking(db: Session, booking: Booking, now: datetime) -> None:
-    """Ödemesi alınan rezervasyonu onaylar: fatura kuyruğu, müşteri SMS'i, anlık işte sürücü teklifi."""
+def confirm_paid_booking(db: Session, booking: Booking, now: datetime, *, invoice: bool = True) -> None:
+    """Ödemesi alınan rezervasyonu onaylar: fatura kuyruğu, müşteri SMS'i, anlık işte sürücü teklifi.
+    `invoice=False`: sürücüye nakit işte fatura kuyruğu tahsilatta (yolculuk bitince) açılır."""
     booking.status = BookingStatus.CONFIRMED
-    db.add(Invoice(booking_id=booking.id))
+    if invoice:
+        db.add(Invoice(booking_id=booking.id))
     notifications.notify_customer(db, booking, "booking_confirmed")
     if booking.booking_type is BookingType.INSTANT:
         dispatch.offer_leg(db, booking.legs[0], now=now)
@@ -365,6 +367,9 @@ def record_manual_payment(
         raise Conflict("elle tahsilat yalnızca admin girişli rezervasyonda kaydedilir", code="manual_payment_not_allowed")
     if booking.status is not BookingStatus.PENDING_PAYMENT:
         raise Conflict("bu rezervasyon için ödeme beklenmiyor", code="payment_not_expected")
+    if method is ManualPaymentMethod.DRIVER_CASH:
+        # Sürücüye nakit kaydı yolculuk bitince sistemce oluşur; elle girilmez.
+        raise DomainError("sürücüye nakit, rezervasyon oluşturulurken seçilir", code="invalid_payment_method")
     if not (reference and reference.strip()):
         # BIZ-04: dekont, makbuz ya da POS slip numarası olmadan tahsilat kaydedilmez.
         raise DomainError("tahsilat için dekont, makbuz veya slip numarası yazılmalı", code="payment_reference_required")

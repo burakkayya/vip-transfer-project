@@ -92,7 +92,9 @@ test("reduced motion shows all sections", async ({ page }) => {
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
   test("server render shows all sections", async ({ page }) => {
-    await page.goto("/tr");
+    // JS kapalıyken tüm dış kaynakların (harita, yazı tipi) "load" olayını beklemek CI'de 30 sn'yi aşabiliyordu;
+    // sunucu çıktısı DOM hazır olunca denetlenir.
+    await page.goto("/tr", { waitUntil: "domcontentloaded" });
     // Giriş sahnesi saf CSS'tir (JS olmadan da oynar, ~1,6 sn); bittikten sonra hiçbir bölüm gizli kalmaz.
     await page.waitForTimeout(2000);
     expect(await hiddenContent(page)).toEqual([]);

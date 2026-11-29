@@ -307,6 +307,7 @@
     "loading": "Caricamento della prenotazione…",
     "notFoundTitle": "Prenotazione non trovata",
     "notFoundHint": "I codici di prenotazione iniziano con GA e hanno 8 caratteri; trova il suo nell'SMS di conferma. Se ha prenotato con un altro numero, acceda con quel numero.",
+    "cashToDriver": "Pagherà l'autista in contanti durante il tragitto.",
     "total": "Totale",
     "progress": "Stato del viaggio",
     "address": "Indirizzo",

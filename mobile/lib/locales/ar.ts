@@ -42,6 +42,7 @@ const ar: Dict = {
   "bookings.driver": "السائق",
   "bookings.driverPending": "لم يُعيَّن سائق بعد",
   "bookings.passenger": "الراكب",
+  "bookings.cashToDriver": "ستدفع للسائق نقدًا أثناء الرحلة.",
   "bookings.flight": "الرحلة",
   "bookings.flightEta": "الهبوط المتوقع {time}",
   "bookings.flightLanded": "هبطت · {time}",

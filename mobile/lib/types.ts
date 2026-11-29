@@ -60,6 +60,8 @@ export interface Booking {
   child_seat_count?: number;
   market_stop?: boolean;
   total_amount: string;
+  /** Manuel rezervasyon: ödeme yolculukta sürücüye nakit. */
+  cash_by_driver?: boolean;
   currency: Currency;
   created_at: string;
   legs: BookingLeg[];
@@ -165,6 +167,8 @@ export interface Trip {
   flight_status?: string | null;
   flight_estimated_at?: string | null;
   driver_amount: string;
+  /** Sürücüye nakit işte yolcudan alınacak tutar (rezervasyon para biriminde). */
+  cash_to_collect?: string | null;
   currency: Currency;
   /** Rota çizgisi (Google encoded polyline). Tekil yolculuk, teklif kabulü ve olaylarda dolu; listelerde null. */
   route_polyline?: string | null;
@@ -211,6 +215,9 @@ export interface Earnings {
   pending_try: string;
   paid_try: string;
   entries: { id: string; net_amount: string; currency: Currency; net_amount_try: string | null; status: string; created_at: string }[];
+  /** Sürücüye nakit işler: şirkete ödenecek açık tutarlar (para birimine göre). */
+  owed?: Partial<Record<Currency, string>>;
+  owed_entries?: { id: string; leg_id: string; collected: string; amount: string; currency: Currency; created_at: string }[];
 }
 
 // --- Adres -------------------------------------------------------------------
@@ -260,6 +267,8 @@ export interface Job {
   distance_km: string;
   duration_minutes: number | null;
   driver_amount: string;
+  /** Sürücüye nakit işte yolcudan alınacak tutar (rezervasyon para biriminde). */
+  cash_to_collect?: string | null;
   currency: Currency;
   pickup_distance_km: string | null;
   offer_expires_at: string | null;

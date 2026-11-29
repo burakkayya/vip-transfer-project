@@ -307,6 +307,7 @@
     "loading": "Loading your booking…",
     "notFoundTitle": "Booking not found",
     "notFoundHint": "Booking codes start with GA and have 8 characters; you will find yours in the confirmation SMS. If you booked with another phone number, sign in with that number.",
+    "cashToDriver": "You will pay your driver in cash during the trip.",
     "total": "Total",
     "progress": "Trip status",
     "address": "Address",

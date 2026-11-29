@@ -19,12 +19,24 @@ from app.api.admin.common import Page, page
 from app.api.deps import AdminOnly, ClientIp, DbSession, FinanceStaff, Now
 from app.csv_safe import csv_safe
 from app.errors import Conflict, NotFound, ServiceUnavailable
-from app.models import Booking, BookingLeg, Driver, DriverLedger, DriverPayout, Invoice, Payment, Refund
+from app.models import (
+    Booking,
+    BookingLeg,
+    Driver,
+    DriverLedger,
+    DriverPayout,
+    DriverReceivable,
+    Invoice,
+    Payment,
+    Refund,
+)
 from app.models.enums import (
     InvoiceStatus,
     LedgerStatus,
+    ManualPaymentMethod,
     PaymentStatus,
     PayoutStatus,
+    ReceivableStatus,
     RefundStatus,
     RoleCode,
 )
@@ -249,6 +261,87 @@ def mark_payout_paid(payout_id: uuid.UUID, staff: FinanceStaff, db: DbSession, i
         e.status = LedgerStatus.PAID
     audit.record(db, actor_id=staff.id, action="payout.paid", entity_type="driver_payout",
                  entity_id=payout.id, changes={"provider_ref": provider_ref}, ip=ip)
+    db.commit()
+    return {"ok": True}
+
+
+# --- Sürücüden alınacaklar (sürücüye nakit işler, 2026-11-29) ----------------------
+
+
+@router.get("/receivables")
+def list_receivables(staff: FinanceStaff, db: DbSession, p: Annotated[Page, Depends(page)],
+                     status: ReceivableStatus | None = None, driver_id: uuid.UUID | None = None):
+    """Nakit tahsil edilen işlerde sürücünün şirkete ödeyeceği pay. Hakedişten düşülmez."""
+    q = select(DriverReceivable, Driver, BookingLeg).join(Driver, Driver.id == DriverReceivable.driver_id)         .join(BookingLeg, BookingLeg.id == DriverReceivable.booking_leg_id).options(joinedload(BookingLeg.booking))
+    if status:
+        q = q.where(DriverReceivable.status == status)
+    if driver_id:
+        q = q.where(DriverReceivable.driver_id == driver_id)
+    rows = db.execute(q.order_by(DriverReceivable.created_at.desc()).limit(p.limit).offset(p.offset)).all()
+    return [
+        {"id": str(r.id), "driver_id": str(d.id), "driver_name": d.full_name,
+         "booking_id": str(leg.booking_id), "booking_code": leg.booking.booking_code,
+         "collected": f"{r.collected_amount:.2f}", "amount": f"{r.amount:.2f}", "currency": r.currency.value,
+         "status": r.status.value, "reference": r.reference, "created_at": r.created_at, "closed_at": r.closed_at}
+        for r, d, leg in rows
+    ]
+
+
+class ReceivableCloseIn(BaseModel):
+    # Dekont, makbuz numarası (BIZ-04 ile aynı ilke: kanıtsız kapatılmaz).
+    reference: str = Field(min_length=1, max_length=100)
+
+
+@router.post("/receivables/{receivable_id}/close")
+def close_receivable(receivable_id: uuid.UUID, body: ReceivableCloseIn, staff: FinanceStaff, db: DbSession,
+                     ip: ClientIp, now: Now):
+    r = db.get(DriverReceivable, receivable_id, with_for_update=True)
+    if r is None:
+        raise NotFound("kayıt bulunamadı")
+    if r.status is not ReceivableStatus.OPEN:
+        raise Conflict("bu kayıt açık değil", code="receivable_not_open")
+    if not body.reference.strip():
+        raise Conflict("dekont veya makbuz numarası yazılmalı", code="payment_reference_required")
+    r.status = ReceivableStatus.CLOSED
+    r.reference = body.reference.strip()[:100]
+    r.closed_at = now
+    r.closed_by_id = staff.id
+    audit.record(db, actor_id=staff.id, action="receivable.close", entity_type="driver_receivable", entity_id=r.id,
+                 changes={"amount": r.amount, "currency": r.currency, "reference": r.reference}, ip=ip)
+    db.commit()
+    return {"ok": True}
+
+
+class ReceivableCancelIn(BaseModel):
+    reason: str = Field(min_length=5, max_length=500)
+
+
+@router.post("/receivables/{receivable_id}/cancel")
+def cancel_receivable(receivable_id: uuid.UUID, body: ReceivableCancelIn, staff: FinanceStaff, db: DbSession,
+                      ip: ClientIp, now: Now):
+    """Nakit alınmadıysa (yolcu ödemeden ayrıldı, kısmi ödeme vb.) alacak gerekçeyle iptal edilir; bitişte açılan
+    sürücüye nakit ödeme kaydı iade edildi sayılır ve bekleyen fatura iptal edilir (muhasebe gerekirse elle düzeltir)."""
+    r = db.get(DriverReceivable, receivable_id, with_for_update=True)
+    if r is None:
+        raise NotFound("kayıt bulunamadı")
+    if r.status is not ReceivableStatus.OPEN:
+        raise Conflict("bu kayıt açık değil", code="receivable_not_open")
+    leg = db.get(BookingLeg, r.booking_leg_id)
+    payment = db.scalar(select(Payment).where(Payment.booking_id == leg.booking_id,
+                                              Payment.manual_method == ManualPaymentMethod.DRIVER_CASH,
+                                              Payment.status == PaymentStatus.PAID).with_for_update())
+    if payment is not None:
+        payment.status = PaymentStatus.REFUNDED
+        payment.note = f"nakit alınmadı: {body.reason.strip()}"[:500]
+    for inv in db.scalars(select(Invoice).where(Invoice.booking_id == leg.booking_id,
+                                                Invoice.status == InvoiceStatus.PENDING)):
+        inv.status = InvoiceStatus.CANCELLED
+    r.status = ReceivableStatus.CANCELLED
+    r.reference = body.reason.strip()[:100]
+    r.closed_at = now
+    r.closed_by_id = staff.id
+    audit.record(db, actor_id=staff.id, action="receivable.cancel", entity_type="driver_receivable", entity_id=r.id,
+                 changes={"amount": r.amount, "currency": r.currency, "reason": body.reason.strip()}, ip=ip)
     db.commit()
     return {"ok": True}
 

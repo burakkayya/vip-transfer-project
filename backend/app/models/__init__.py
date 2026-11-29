@@ -16,6 +16,7 @@ from app.models.customer import Consent, Customer, DataRequest
 from app.models.finance import (
     DriverLedger,
     DriverPayout,
+    DriverReceivable,
     Invoice,
     Payment,
     PaymentWebhook,
@@ -62,6 +63,7 @@ __all__ = [
     "DocumentReview",
     "Driver",
     "DriverLedger",
+    "DriverReceivable",
     "DriverPayout",
     "DriverVehicleAssignment",
     "Incident",
