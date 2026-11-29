@@ -7,7 +7,7 @@ import { Alert, Badge, Card, H2, Hero, IconBubble, Loading, Row, Screen, Skeleto
 import { api } from "@/lib/api";
 import { dateTime, money } from "@/lib/format";
 import { errorTextTr } from "@/lib/i18n";
-import type { Earnings } from "@/lib/types";
+import type { Currency, Earnings } from "@/lib/types";
 
 const LEDGER: Record<string, string> = { beklemede: "Ödeme bekliyor", odendi: "Ödendi", iptal: "İptal" };
 const DAYS = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
@@ -95,6 +95,26 @@ export default function EarningsScreen() {
               <T style={{ color: "#fff", fontWeight: "700", fontSize: 17 }}>{money(data.paid_try, "TRY")}</T>
             </Row>
           </Animated.View>
+          {data.owed_entries && data.owed_entries.length > 0 ? (
+            <Card delay={80}>
+              <Row gap={12} style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
+                <IconBubble name="cash-outline" size={38} bg={colors.warnSoft} color={colors.warn} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <T style={{ fontWeight: "700" }}>Şirkete ödenecek</T>
+                  <T style={{ fontSize: 22, fontWeight: "800" }}>
+                    {Object.entries(data.owed ?? {}).map(([cur, amount]) => money(amount as string, cur as Currency)).join(" + ")}
+                  </T>
+                  <T style={s.hint}>Nakit tahsil ettiğiniz işlerde şirket payı. Ödemeyi yapınca operasyona dekont numarasını iletin; kayıt kapatılınca buradan düşer.</T>
+                  {data.owed_entries.map((e) => (
+                    <Row key={e.id} spread style={{ flexWrap: "nowrap" }}>
+                      <T style={[s.hint, { flex: 1 }]}>{dateTime(e.created_at)} · tahsil {money(e.collected, e.currency)}</T>
+                      <T style={{ fontWeight: "700" }}>{money(e.amount, e.currency)}</T>
+                    </Row>
+                  ))}
+                </View>
+              </Row>
+            </Card>
+          ) : null}
           <WeekChart data={data} />
           <T style={s.hint}>EUR işlerin TL karşılığı ödeme kaydı oluşturulurken o günün kuruyla hesaplanır.</T>
           <H2>Hakediş geçmişi</H2>

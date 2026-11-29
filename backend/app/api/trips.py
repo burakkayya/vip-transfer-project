@@ -56,6 +56,8 @@ class JobOut(BaseModel):
     distance_km: Decimal
     duration_minutes: int | None
     driver_amount: MoneyStr
+    # Sürücüye nakit işte yolcudan alınacak tutar; değilse None.
+    cash_to_collect: MoneyStr | None = None
     currency: str
     # Sürücünün konumu verildiyse alış bölgesine kuş uçuşu uzaklık (km, 0.1 hassasiyet).
     pickup_distance_km: Decimal | None = None
@@ -104,6 +106,7 @@ def _job_out(db, leg: BookingLeg, driver, *, at: Point | None, detail: bool, now
         distance_km=leg.distance_km,
         duration_minutes=leg.duration_minutes,
         driver_amount=commission.leg_split(leg).net,
+        cash_to_collect=b.total_amount if b.cash_by_driver else None,
         currency=b.currency.value,
         pickup_distance_km=distance,
         offer_expires_at=offer.expires_at if offer else None,

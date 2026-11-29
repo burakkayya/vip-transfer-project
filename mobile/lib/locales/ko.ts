@@ -42,6 +42,7 @@ const ko: Dict = {
   "bookings.driver": "기사",
   "bookings.driverPending": "아직 배정된 기사가 없습니다",
   "bookings.passenger": "승객",
+  "bookings.cashToDriver": "요금은 이동 중 기사님께 현금으로 지불하시면 됩니다.",
   "bookings.flight": "항공편",
   "bookings.flightEta": "예상 착륙 {time}",
   "bookings.flightLanded": "착륙 · {time}",

@@ -42,6 +42,7 @@ const zh: Dict = {
   "bookings.driver": "司机",
   "bookings.driverPending": "尚未分配司机",
   "bookings.passenger": "乘客",
+  "bookings.cashToDriver": "您将在行程中以现金向司机付款。",
   "bookings.flight": "航班",
   "bookings.flightEta": "预计落地 {time}",
   "bookings.flightLanded": "已落地 · {time}",

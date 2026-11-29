@@ -18,6 +18,7 @@ from app.models.enums import (
     PaymentProviderCode,
     PaymentStatus,
     PayoutStatus,
+    ReceivableStatus,
     RefundStatus,
 )
 
@@ -110,6 +111,28 @@ class DriverLedger(Base):
     )
     payout_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("driver_payouts.id"))
     kind: Mapped[str] = mapped_column(String(10), default="trip", server_default="trip")
+    created_at: Mapped[datetime] = created_at()
+
+
+class DriverReceivable(Base):
+    """Sürücüden alınacak: nakit tahsil edilen işte şirket payı (tahsil edilen - sürücü hakedişi).
+
+    Hakedişten düşülmez; sürücü şirkete öder, finans dekont numarasıyla kapatır (2026-11-29 kullanıcı kararı).
+    """
+
+    __tablename__ = "driver_receivables"
+    __table_args__ = (UniqueConstraint("booking_leg_id", name="uq_driver_receivable_leg"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    driver_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("drivers.id"), index=True)
+    booking_leg_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("booking_legs.id"))
+    collected_amount: Mapped[Decimal] = mapped_column(Money)
+    amount: Mapped[Decimal] = mapped_column(Money)
+    currency: Mapped[Currency] = mapped_column(str_enum(Currency))
+    status: Mapped[ReceivableStatus] = mapped_column(str_enum(ReceivableStatus), default=ReceivableStatus.OPEN)
+    reference: Mapped[str | None] = mapped_column(String(100))
+    closed_at: Mapped[datetime | None]
+    closed_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = created_at()
 
 

@@ -42,6 +42,7 @@ const es: Dict = {
   "bookings.driver": "Conductor",
   "bookings.driverPending": "Aún no hay conductor asignado",
   "bookings.passenger": "Pasajero",
+  "bookings.cashToDriver": "Pagará a su conductor en efectivo durante el trayecto.",
   "bookings.flight": "Vuelo",
   "bookings.flightEta": "Aterrizaje previsto {time}",
   "bookings.flightLanded": "Aterrizó · {time}",

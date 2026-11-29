@@ -328,6 +328,7 @@ export default function BookingDetail(props: { code: string; justPaid?: boolean 
           <div className="booking-total-box">
             <span className="booking-total-label">{t("total")}</span>
             <p className="price booking-total">{fmt(booking.total_amount)}</p>
+            {booking.cash_by_driver && <p className="hint">{t("cashToDriver")}</p>}
           </div>
         </div>
       </section>

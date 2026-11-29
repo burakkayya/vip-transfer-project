@@ -136,6 +136,9 @@ export default function PaymentPanel(props: { code: string; result?: "ok" | "fai
   // sayılır). Art arda hatada durur. Oturum düşerse: ödeme sayfası açıksa engellemeyen not, değilse giriş.
   const poll = usePoll(
     async ({ signal, current }) => {
+      // Eşik dolduysa "durdu" durumu ekrana yansıyana kadar araya giren zamanlayıcı yeni istek göndermez
+      // (yalnızca "Durumu yenile" sayacı sıfırlayıp yeniden dener).
+      if (pollFailures.current >= MAX_POLL_FAILURES) return;
       try {
         const b = await api<Booking>(`me/bookings/${props.code}`, { signal });
         if (!current()) return;
@@ -163,7 +166,10 @@ export default function PaymentPanel(props: { code: string; result?: "ok" | "fai
   );
 
   /** Durumu hemen yeniden okur; başarılıysa duran otomatik güncelleme yeniden başlar. */
-  const refresh = useCallback(() => void poll(), [poll]);
+  const refresh = useCallback(() => {
+    pollFailures.current = 0;
+    void poll();
+  }, [poll]);
 
   /** Giriş müşterinin eylemiyle açılır (ör. ödemeyi bitirdikten sonra); iFrame ancak o zaman kalkar. */
   function loginAgain() {

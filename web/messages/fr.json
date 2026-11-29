@@ -307,6 +307,7 @@
     "loading": "Chargement de votre réservation…",
     "notFoundTitle": "Réservation introuvable",
     "notFoundHint": "Les codes de réservation commencent par GA et comptent 8 caractères ; vous trouverez le vôtre dans le SMS de confirmation. Si vous avez réservé avec un autre numéro, connectez-vous avec ce numéro.",
+    "cashToDriver": "Vous paierez votre chauffeur en espèces pendant le trajet.",
     "total": "Total",
     "progress": "Statut du trajet",
     "address": "Adresse",

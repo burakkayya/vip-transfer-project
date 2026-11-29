@@ -9,6 +9,7 @@ Admin her zaman manuel atayabilir. Sürücü yalnızca geçerli belgeleri varken
 from __future__ import annotations
 
 import logging
+import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -26,7 +27,10 @@ from app.models import (
     Document,
     Driver,
     DriverLedger,
+    DriverReceivable,
     DriverVehicleAssignment,
+    Invoice,
+    Payment,
     TripEvent,
     Vehicle,
 )
@@ -39,7 +43,10 @@ from app.models.enums import (
     DriverStatus,
     FlightDirection,
     LegStatus,
+    ManualPaymentMethod,
     OfferStatus,
+    PaymentProviderCode,
+    PaymentStatus,
     ServiceType,
     TripEventType,
     VehicleStatus,
@@ -974,12 +981,15 @@ def release_driver(
     return len(legs)
 
 
-def _on_leg_finished(db: Session, leg: BookingLeg, now: datetime) -> None:
+def _on_leg_finished(db: Session, leg: BookingLeg, now: datetime, *, no_show: bool = False) -> None:
     booking = leg.booking
     if leg.flight is not None:
         # K-18 (K-31 ile güncel): yolculuk tamamlanınca silinir. Kuruma bildirim zorunluluğu
         # doğrulanırsa silme, bildirim kaydedildikten sonra yapılacak (docs/acik_konular.md).
         leg.flight.purge_at = now
+    if booking.cash_by_driver:
+        _on_cash_leg_finished(db, leg, now, no_show=no_show)
+        return
     split = commission.leg_split(leg)
     if booking.currency is Currency.TRY:
         net_try = split.net
@@ -999,6 +1009,41 @@ def _on_leg_finished(db: Session, leg: BookingLeg, now: datetime) -> None:
             net_amount_try=net_try,
         )
     )
+
+
+def _on_cash_leg_finished(db: Session, leg: BookingLeg, now: datetime, *, no_show: bool) -> None:
+    """Sürücüye nakit işi (2026-11-29): sürücü tutarın tamamını yolcudan alır, hakediş kaydı oluşmaz.
+
+    Ödeme kaydı (sürücü nakit) ve fatura kuyruğu bitişte açılır; şirket payı (tahsil edilen - sürücü
+    hakedişi) sürücüden alınacak olarak yazılır, finans dekontla kapatır. "Yolcu gelmedi"de para
+    alınmadığından kayıt oluşmaz; operasyon karar verir (docs/acik_konular.md).
+    """
+    booking = leg.booking
+    if no_show:
+        activity.record(db, booking.id, "payment.driver_cash_not_collected", actor_type="system", leg_id=leg.id)
+        return
+    collected = booking.total_amount
+    split = commission.leg_split(leg)
+    owed = max(collected - split.net, Decimal("0"))
+    payment = Payment(
+        booking_id=booking.id,
+        provider=PaymentProviderCode.MANUAL,
+        merchant_oid=f"{booking.booking_code}D{secrets.token_hex(4).upper()}",
+        amount=collected,
+        currency=booking.currency,
+        status=PaymentStatus.PAID,
+        paid_at=now,
+        manual_method=ManualPaymentMethod.DRIVER_CASH,
+        note="sürücü yolcudan nakit tahsil etti",
+    )
+    db.add(payment)
+    db.add(Invoice(booking_id=booking.id))
+    db.add(DriverReceivable(driver_id=leg.driver_id, booking_leg_id=leg.id, collected_amount=collected,
+                            amount=owed, currency=booking.currency))
+    db.flush()
+    audit.record(db, actor_id=None, action="payment.driver_cash", entity_type="payment", entity_id=payment.id,
+                 changes={"booking_code": booking.booking_code, "collected": collected, "owed": owed,
+                          "currency": booking.currency, "driver_id": leg.driver_id})
 
 
 def expire_offers(db: Session, now: datetime) -> int:

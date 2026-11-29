@@ -307,6 +307,7 @@
     "loading": "Cargando su reserva…",
     "notFoundTitle": "Reserva no encontrada",
     "notFoundHint": "Los códigos de reserva empiezan por GA y tienen 8 caracteres; encontrará el suyo en el SMS de confirmación. Si reservó con otro número, inicie sesión con ese número.",
+    "cashToDriver": "Pagará a su conductor en efectivo durante el trayecto.",
     "total": "Total",
     "progress": "Estado del trayecto",
     "address": "Dirección",

@@ -307,6 +307,7 @@
     "loading": "Buchungsdaten werden geladen…",
     "notFoundTitle": "Buchung nicht gefunden",
     "notFoundHint": "Buchungscodes beginnen mit GA und haben 8 Zeichen; Ihren Code finden Sie in der Bestätigungs-SMS. Haben Sie mit einer anderen Telefonnummer gebucht, melden Sie sich mit dieser Nummer an.",
+    "cashToDriver": "Sie bezahlen Ihren Fahrer während der Fahrt in bar.",
     "total": "Gesamtbetrag",
     "progress": "Fahrtstatus",
     "address": "Adresse",

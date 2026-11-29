@@ -307,6 +307,7 @@
     "loading": "正在加载您的预订…",
     "notFoundTitle": "未找到预订",
     "notFoundHint": "预订码以 GA 开头，共 8 位，可在确认短信中找到。如果您使用其他手机号预订，请用该号码登录。",
+    "cashToDriver": "您将在行程中以现金向司机付款。",
     "total": "总计",
     "progress": "行程状态",
     "address": "地址",

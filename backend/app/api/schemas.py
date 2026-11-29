@@ -386,6 +386,8 @@ class BookingOut(BaseModel):
     # K-29: hizmet türü ve günlük kiralama koşulları (transferde None).
     service_type: ServiceType = ServiceType.TRANSFER
     daily: DailyInfoOut | None = None
+    # Manuel rezervasyon: ödeme yolculukta sürücüye nakit (2026-11-29).
+    cash_by_driver: bool = False
 
     @classmethod
     def build(cls, b: Booking, with_route: bool = False, pending_minutes: int | None = None) -> "BookingOut":
@@ -397,6 +399,7 @@ class BookingOut(BaseModel):
                 due = b.created_at + timedelta(minutes=pending_minutes)
         return cls(
             payment_due_at=due,
+            cash_by_driver=b.cash_by_driver,
             service_type=b.service_type,
             daily=DailyInfoOut.of(b),
             id=b.id,

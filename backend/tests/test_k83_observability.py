@@ -271,7 +271,9 @@ def test_timeline_covers_customer_and_driver_steps_with_reason(client, db, ops):
     assert by_event["leg.departed"]["location"] is None
     chat = by_event["chat.message_sent"]
     assert chat["actor_type"] == "customer" and chat["platform"] == "android"
-    assert "532" not in json.dumps(items, default=str)  # mesaj metni geçmişe girmez
+    # Mesaj metni geçmişe girmez. Yalnız "532" aranırsa rastgele kimliklerde (UUID) denk gelip testi bozuyordu.
+    dumped = json.dumps(items, default=str, ensure_ascii=False)
+    assert "Kapıdayım" not in dumped and "532 000 00 00" not in dumped
     # Açılış denetim kaydında.
     db.expire_all()
     viewed = db.scalar(select(AuditLog).where(AuditLog.action == "booking.timeline_view",

@@ -471,6 +471,7 @@ function BookingDetail({ code }: { code: string }) {
             <P muted>{t("book.total")}</P>
             <T style={{ fontWeight: "800", fontSize: 20, letterSpacing: -0.4 }}>{fmt(booking.total_amount)}</T>
           </Row>
+          {booking.cash_by_driver ? <View style={{ marginTop: 6 }}><P muted small>{t("bookings.cashToDriver")}</P></View> : null}
         </View>
       </Card>
 

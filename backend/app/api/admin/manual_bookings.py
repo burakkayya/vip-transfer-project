@@ -241,6 +241,9 @@ class AdminBookingIn(BookingCreateIn):
     payment_hours: int = Field(default=DEFAULT_PAYMENT_HOURS, ge=MIN_PAYMENT_HOURS, le=MAX_PAYMENT_HOURS)
     # Ödeme alındıysa (havale, nakit, POS) rezervasyon hemen onaylanır.
     payment: ManualPaymentIn | None = None
+    # Yolcu yolculukta sürücüye nakit öder (yalnızca tek yön transfer). Rezervasyon hemen onaylanır;
+    # şirket payını sürücü sonra öder (2026-11-29).
+    cash_by_driver: bool = False
     send_sms: bool = True
     # Müşteri formundaki onay alanları admin girişinde `consent_confirmed` ile karşılanır.
     accept_disclosure: bool = True
@@ -250,6 +253,8 @@ class AdminBookingIn(BookingCreateIn):
     def _reason(self) -> "AdminBookingIn":
         if self.override_total is not None and not (self.override_reason and self.override_reason.strip()):
             raise ValueError("fiyat değiştirildiyse gerekçe yazılmalı")
+        if self.cash_by_driver and self.payment is not None:
+            raise ValueError("sürücüye nakit seçildiyse tahsilat kaydı girilmez")
         return self
 
 
@@ -296,6 +301,22 @@ _PAY = {
     "ko": ('결제하기(휴대폰으로 받은 SMS 코드로 로그인하세요): {url}\n결제 기한: {due}', '결제가 완료되어 예약이 확정되었습니다. 상세: {url}'),
 }
 
+# Sürücüye nakit: ödeme yolculukta yapılır (2026-11-29).
+_PAY_CASH = {
+    "tr": "Ödemeyi yolculukta sürücünüze nakit olarak yapacaksınız. Detay: {url}",
+    "en": "You will pay your driver in cash during the trip. Details: {url}",
+    "de": "Sie bezahlen Ihren Fahrer während der Fahrt in bar. Details: {url}",
+    "ru": "Оплата наличными водителю во время поездки. Подробности: {url}",
+    "es": "Pagará a su conductor en efectivo durante el trayecto. Detalles: {url}",
+    "fr": "Vous paierez votre chauffeur en espèces pendant le trajet. Détails : {url}",
+    "it": "Pagherà l'autista in contanti durante il tragitto. Dettagli: {url}",
+    "pt": "Você pagará o motorista em dinheiro durante a viagem. Detalhes: {url}",
+    "ar": "ستدفع للسائق نقدًا أثناء الرحلة. التفاصيل: {url}",
+    "zh": "您将在行程中以现金向司机付款。详情：{url}",
+    "ja": "お支払いは乗車中にドライバーへ現金でお願いします。詳細：{url}",
+    "ko": "요금은 이동 중 기사님께 현금으로 지불하시면 됩니다. 상세: {url}",
+}
+
 
 def share_text(b: Booking) -> str:
     """WhatsApp vb. kanala yapıştırılacak özet (rezervasyon dilinde; desteklenmeyen dilde İngilizce)."""
@@ -318,6 +339,8 @@ def share_text(b: Booking) -> str:
     if b.status is BookingStatus.PENDING_PAYMENT:
         due = b.payment_due_at.astimezone(LOCAL_TZ).strftime(fmt) if b.payment_due_at else "-"
         pay = _PAY[loc][0].format(url=url + "/pay", due=due)
+    elif b.cash_by_driver:
+        pay = _PAY_CASH[loc].format(url=url)
     else:
         pay = _PAY[loc][1].format(url=url)
     return _SHARE[loc].format(
@@ -336,6 +359,7 @@ def manual_info(b: Booking) -> dict:
         "payment_due_at": b.payment_due_at,
         "system_total_amount": f"{b.system_total_amount:.2f}" if b.system_total_amount is not None else None,
         "price_override_reason": b.price_override_reason,
+        "cash_by_driver": b.cash_by_driver,
         "booking_url": notifications.booking_url(b),
         "pay_url": notifications.booking_url(b) + "/pay",
         "share_text": share_text(b),
@@ -356,6 +380,9 @@ def create_manual_booking(body: AdminBookingIn, staff: OpsStaff, db: DbSession, 
     if req.country_code is None:
         req = dataclasses.replace(req, country_code=customer.country_code)
     q = quotes.build_quote(db, req, router=get_routing(), now=now)
+    if body.cash_by_driver and len(q.legs) != 1:
+        # Gidiş-dönüşte iki bacak farklı sürücüye gidebilir; kim ne kadar tahsil edecek belirsiz kalır.
+        raise DomainError("sürücüye nakit yalnızca tek yön transferde seçilebilir", code="cash_by_driver_one_way")
     entry = bookings.AdminEntry(
         staff_id=staff.id,
         channel=body.channel,
@@ -388,6 +415,14 @@ def create_manual_booking(body: AdminBookingIn, staff: OpsStaff, db: DbSession, 
             db, booking, staff_id=staff.id, method=body.payment.method, amount=body.payment.amount,
             reference=body.payment.reference, note=body.payment.note, now=now, ip=ip, staff_is_admin=is_admin(staff),
         )
+    elif body.cash_by_driver:
+        # Ödeme yolculukta sürücüye yapılır: rezervasyon hemen onaylanır (onay SMS'i), fatura tahsilatta açılır.
+        booking.cash_by_driver = True
+        payments.confirm_paid_booking(db, booking, now, invoice=False)
+        audit.record(db, actor_id=staff.id, action="booking.cash_by_driver", entity_type="booking",
+                     entity_id=booking.id, changes={"booking_code": booking.booking_code,
+                                                    "total": booking.total_amount, "currency": booking.currency},
+                     ip=ip)
     elif body.send_sms:
         notifications.notify_customer(db, booking, "booking_created_admin")
     db.commit()

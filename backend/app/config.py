@@ -156,6 +156,9 @@ class Settings(BaseSettings):
     flight_max_misses: int = 3
     # Tahmini iniş bu kadar dakika değişince sürücüye bildirim gider.
     flight_notify_shift_minutes: int = 15
+    # Müşteriye yumuşak rötar bildirimi: tahmini iniş planlanandan bu kadar dakika geç görünürse bir kez gider.
+    # Yalnızca gelen uçuş takip edildiği için müşteri zaten yoldadır; metin "değişebilir" der, söz vermez.
+    flight_customer_delay_minutes: int = 30
 
     # K-62 sohbet çevirisi: "google" (Cloud Translation Basic), "fake" (yalnızca testler), "off" (kapalı).
     translation_provider: Literal["google", "fake", "off"] = "off"

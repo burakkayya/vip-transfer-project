@@ -196,6 +196,22 @@ CUSTOMER_TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "ja": ("ようこそ！ドライバーとの待ち合わせ", "到着出口から待ち合わせ場所までの道順を確認するにはタップしてください。"),
         "ko": ("환영합니다! 기사님과 만나기", "도착 출구에서 만남 장소까지 단계별 안내를 보려면 탭하세요."),
     },
+    # K-60 müşteriye yumuşak rötar bildirimi (bir kez). Saat havalimanının yerel saatidir; metin söz vermez.
+    # PRIV-04: uçuş numarası yazılmaz.
+    "flight_delay_customer": {
+        "tr": ("Uçuşunuzu takip ediyoruz", "Havayolu verisine göre inişiniz yaklaşık {time} (yerel saat) görünüyor; bu saat değişebilir. Sürücünüz uçuşunuzu takip ediyor ve sizi bekleyecek."),
+        "en": ("We're tracking your flight", "Airline data shows your landing at about {time} local time; this may change. Your driver is tracking your flight and will wait for you."),
+        "de": ("Wir verfolgen Ihren Flug", "Laut Airline-Daten landen Sie voraussichtlich gegen {time} Ortszeit; das kann sich ändern. Ihr Fahrer verfolgt Ihren Flug und wartet auf Sie."),
+        "ru": ("Мы следим за вашим рейсом", "По данным авиакомпании посадка ожидается около {time} по местному времени; время может измениться. Водитель следит за рейсом и дождётся вас."),
+        "es": ("Seguimos su vuelo", "Según la aerolínea, su aterrizaje está previsto hacia las {time}, hora local; puede cambiar. Su conductor sigue su vuelo y le esperará."),
+        "fr": ("Nous suivons votre vol", "D'après la compagnie, votre atterrissage est prévu vers {time}, heure locale ; cela peut changer. Votre chauffeur suit votre vol et vous attendra."),
+        "it": ("Stiamo seguendo il suo volo", "Secondo la compagnia aerea l'atterraggio è previsto verso le {time}, ora locale; può cambiare. Il suo autista segue il volo e la aspetterà."),
+        "pt": ("Estamos acompanhando seu voo", "Segundo a companhia aérea, o pouso está previsto para cerca de {time}, horário local; isso pode mudar. Seu motorista acompanha o voo e vai esperar por você."),
+        "ar": ("نتابع رحلتك", "تشير بيانات شركة الطيران إلى أن هبوطك متوقع نحو الساعة {time} بالتوقيت المحلي، وقد يتغير ذلك. سائقك يتابع رحلتك وسينتظرك."),
+        "zh": ("我们正在跟踪您的航班", "根据航空公司数据，您的航班预计于当地时间 {time} 左右降落，时间可能变化。司机正在跟踪您的航班，会等候您。"),
+        "ja": ("フライトを追跡しています", "航空会社の情報では、着陸は現地時間 {time} ごろの見込みです（変更の可能性があります）。ドライバーはフライトを追跡し、お待ちしています。"),
+        "ko": ("항공편을 확인하고 있습니다", "항공사 정보에 따르면 현지 시간 {time}경 착륙 예정이며, 변경될 수 있습니다. 기사님이 항공편을 확인하며 기다리겠습니다."),
+    },
     "driver_card": {
         "tr": ("Sizi karşılayacak sürücü: {driver}", "{color}{vehicle} · {plate}. Konuştuğu diller: {languages}."),
         "en": ("Your driver: {driver}", "{color}{vehicle} · {plate}. Speaks: {languages}."),

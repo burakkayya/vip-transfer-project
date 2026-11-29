@@ -163,6 +163,8 @@ export const BOOKING_CHANNEL: Record<string, string> = {
   diger: "Diğer",
 };
 export const MANUAL_PAYMENT_METHOD: Record<string, string> = { havale: "Havale / EFT", nakit: "Nakit", pos: "Fiziki POS" };
+/** Ödeme kaydında yöntem etiketi (seçilemeyen "sürücüye nakit" dahil; o kayıt yolculuk bitince oluşur). */
+export const PAYMENT_METHOD_LABEL: Record<string, string> = { ...MANUAL_PAYMENT_METHOD, surucu_nakit: "Sürücüye nakit" };
 export const PAYMENT_PROVIDER: Record<string, string> = { paytr: "PayTR", iyzico: "iyzico", fake: "Test", elle: "Elle tahsilat" };
 // K-77: müşteri dili (SMS ve paylaşım metni bu dilde gider).
 export const LOCALE: Record<string, string> = {

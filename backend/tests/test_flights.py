@@ -278,3 +278,42 @@ def test_offer_card_shows_flight_status_without_number(client, db, ops):
         assert job["flight_status"] == fl.DELAYED
         assert _dt(job["flight_estimated_at"]) == sched + timedelta(minutes=40)
         assert "flight_no" not in job and "TK1981" not in str(job)
+
+
+def _customer_updates(client, b, code):
+    return [u for u in client.get(f"{API}/me/updates", headers=b.customer).json() if u["code"] == code]
+
+
+def test_customer_gets_soft_delay_notice_once(client, db, ops):
+    """Müşteriye yumuşak rötar bildirimi: 30 dk ve üzeri gecikmede bir kez, uçuş numarasız, söz vermeyen metin."""
+    now = datetime.now(timezone.utc)
+    b = _booking(client, ops, "tk 1982", accept=False)  # sürücü atanmamış olsa da gider
+    sched = b.pickup - timedelta(minutes=30)
+    fake = fl.FakeFlights({"TK1982": [fl.FlightStatus(fl.DELAYED, sched, sched + timedelta(minutes=20))]})
+    flight_tracking.refresh_flights(db, now, fake)
+    assert _customer_updates(client, b, "flight_delay_customer") == []  # 20 dk: eşik altı
+
+    fake.results["TK1982"] = [fl.FlightStatus(fl.DELAYED, sched, sched + timedelta(minutes=45))]
+    flight_tracking.refresh_flights(db, now + timedelta(hours=1), fake)
+    [notice] = _customer_updates(client, b, "flight_delay_customer")
+    text = notice["title"] + " " + notice["body"]
+    assert "TK1982" not in text and "1982" not in text
+    # Metin rezervasyon dilinde ve "değişebilir" uyarısıyla gelir (söz vermez).
+    from app.services.trip_updates import CUSTOMER_TEXTS
+    assert any(notice["title"] == t for t, _ in CUSTOMER_TEXTS["flight_delay_customer"].values())
+
+    # Gecikme büyüse de ikinci bildirim gitmez; inişte rehber yine gider.
+    fake.results["TK1982"] = [fl.FlightStatus(fl.DELAYED, sched, sched + timedelta(minutes=90))]
+    flight_tracking.refresh_flights(db, now + timedelta(hours=2), fake)
+    assert len(_customer_updates(client, b, "flight_delay_customer")) == 1
+
+
+def test_customer_not_notified_for_early_or_cancelled(client, db, ops):
+    now = datetime.now(timezone.utc)
+    b = _booking(client, ops, "tk 1983", accept=False)
+    sched = b.pickup - timedelta(minutes=30)
+    fake = fl.FakeFlights({"TK1983": [fl.FlightStatus(fl.SCHEDULED, sched, sched - timedelta(minutes=40))]})
+    flight_tracking.refresh_flights(db, now, fake)
+    fake.results["TK1983"] = [fl.FlightStatus(fl.CANCELLED, sched, sched + timedelta(minutes=60))]
+    flight_tracking.refresh_flights(db, now + timedelta(hours=1), fake)
+    assert _customer_updates(client, b, "flight_delay_customer") == []

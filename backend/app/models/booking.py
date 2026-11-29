@@ -102,6 +102,9 @@ class Booking(Base):
     payment_due_at: Mapped[datetime | None]
     system_total_amount: Mapped[Decimal | None] = mapped_column(Money)
     price_override_reason: Mapped[str | None] = mapped_column(String(500))
+    # Manuel rezervasyon: yolcu yolculukta sürücüye nakit öder; şirket payını sürücü sonra şirkete öder
+    # (driver_receivables, 2026-11-29 kullanıcı kararı). Yalnızca tek yön transfer.
+    cash_by_driver: Mapped[bool] = mapped_column(default=False, server_default="false")
 
     customer: Mapped[Customer] = relationship(lazy="joined")
     vehicle_type: Mapped[VehicleType] = relationship(lazy="joined")

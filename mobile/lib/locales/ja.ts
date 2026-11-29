@@ -42,6 +42,7 @@ const ja: Dict = {
   "bookings.driver": "ドライバー",
   "bookings.driverPending": "ドライバーはまだ決まっていません",
   "bookings.passenger": "乗客",
+  "bookings.cashToDriver": "お支払いは乗車中にドライバーへ現金でお願いします。",
   "bookings.flight": "フライト",
   "bookings.flightEta": "着陸予定 {time}",
   "bookings.flightLanded": "着陸 · {time}",

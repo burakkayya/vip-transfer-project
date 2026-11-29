@@ -358,9 +358,13 @@ function TripDetail({ legId }: { legId: string }) {
               ? "Konumunuz paylaşılıyor. Arka planda da sürmesi için konum iznini \"Her zaman\" yapın."
               : "Konumunuz paylaşılıyor. Bu önizlemede uygulama açıkken paylaşılır."} />
         ) : null}
-        {status === "bitti" && <Alert tone="ok" text={trip.no_show
-          ? "Yolcu gelmedi olarak kaydedildi. Bekleme kanıtınız saklandı, hakedişiniz Kazanç sekmesine eklendi."
-          : "Yolculuk tamamlandı. Hakedişiniz Kazanç sekmesine eklendi."} />}
+        {status === "bitti" && <Alert tone="ok" text={trip.cash_to_collect
+          ? (trip.no_show
+            ? "Yolcu gelmedi olarak kaydedildi. Nakit tahsil edilmediği için hakediş oluşmadı; operasyon sizinle görüşecek."
+            : "Yolculuk tamamlandı. Nakit tahsilat kaydedildi; şirket payı Kazanç sekmesinde \"Şirkete ödenecek\" altında.")
+          : trip.no_show
+            ? "Yolcu gelmedi olarak kaydedildi. Bekleme kanıtınız saklandı, hakedişiniz Kazanç sekmesine eklendi."
+            : "Yolculuk tamamlandı. Hakedişiniz Kazanç sekmesine eklendi."} />}
         {status === "atandi" ? <DepartureCard trip={trip} position={position} /> : null}
         {status === "vardi" ? <WaitCard trip={trip} position={position} onDone={setTrip} /> : null}
         {daily && (status === "basladi" || status === "bitti") ? <DayReportCard trip={trip} onDone={setTrip} /> : null}
@@ -444,6 +448,15 @@ function TripDetail({ legId }: { legId: string }) {
               <T style={s.hint}>Kazancınız</T>
               <T style={{ fontWeight: "800", fontSize: 20 }}>{money(trip.driver_amount, trip.currency)}</T>
             </Row>
+            {trip.cash_to_collect ? (
+              <View style={{ marginTop: 8, gap: 2 }}>
+                <Row spread>
+                  <T style={s.hint}>Yolcudan nakit alın</T>
+                  <T style={{ fontWeight: "800", fontSize: 20 }}>{money(trip.cash_to_collect, trip.currency)}</T>
+                </Row>
+                <T style={s.hint}>{"Kazancınız sizde kalır; aradaki şirket payını Kazanç sekmesindeki \"Şirkete ödenecek\" bölümünden takip edin."}</T>
+              </View>
+            ) : null}
           </View>
         </Card>
 
