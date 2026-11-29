@@ -16,8 +16,8 @@ için güvenlik açığı bildirme süreci. English summary below.
 - **Herkese açık GitHub issue, PR veya tartışma AÇMAYIN.**
 - Tercih edilen yol: GitHub'ın özel bildirim özelliği. Depo sayfasında
   **Security -> Report a vulnerability** (Private vulnerability reporting).
-- Alternatif: `<GUVENLIK_ILETISIM_EPOSTASI>` adresine e-posta.
-  <!-- Yer tutucu: depo sahibi gerçek ve izlenen bir güvenlik adresiyle değiştirmelidir. -->
+- Alternatif: `ebkaya.0637@gmail.com` adresine e-posta.
+  <!-- Geçici (2026-11-29, depo sahibi kararı): şirket güvenlik adresi (ör. security@getawaytransfers.com) açılınca değiştirilecek. -->
 
 Bildirimde mümkünse şunlar olsun:
 

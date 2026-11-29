@@ -184,7 +184,7 @@ Karar bekleyenler:
 
 Canlıya çıkmadan yapılacaklar (dış işlem):
 - [ ] GitHub ayarları: secret scanning ve push protection, Dependabot uyarıları, private vulnerability reporting, CodeQL, "Require review from Code Owners".
-- [ ] `SECURITY.md` içindeki güvenlik iletişim e-postası yer tutucusu: adresi şirket belirleyecek (ör. Cloudflare Email Routing ile yönlendirilen bir adres).
+- [ ] `SECURITY.md` güvenlik iletişim e-postası 2026-11-29'da geçici olarak depo sahibinin kişisel adresi yapıldı (kullanıcı kararı); şirket güvenlik adresi (ör. security@getawaytransfers.com, Cloudflare Email Routing ile yönlendirilebilir) açılınca değiştirilecek.
 - [ ] Üretim ortam değişkenleri: web ve admin için `ALLOWED_ORIGINS` (tanımsızsa tüm yazma istekleri 403; yerelde `npm run start` için de `.env.local`'a yazılmalı); `GETAWAY_TRUSTED_PROXIES`, `BFF_CLIENT_IP_SOURCE`, `BFF_TRUSTED_HOPS` (K-65); Redis `rediss://` ve parola; veritabanı `sslmode`; PayTR test modu kapalı.
 - [ ] Yerelde Docker konteynerleri yeniden oluşturulmalı (`docker compose up -d --force-recreate`); çalışan eski konteynerler hâlâ tüm arayüzlere bağlı olabilir.
 - [ ] Android ve iOS E2E iş akışları değişiklikten sonra bir kez elle tetiklenip doğrulanmalı (Maestro sabit sürüm, Android veritabanı PG16-3.4).

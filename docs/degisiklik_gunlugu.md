@@ -4,6 +4,7 @@ En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
 ## 2026-11-29
 
+- `SECURITY.md` güvenlik iletişim adresi geçici olarak depo sahibinin e-postası (sonra şirket adresiyle değişecek).
 - **Canlı kurulum hazırlığı (K-85).** `deploy/`: üretim/staging Docker Compose (Caddy, web, admin, api, worker, migrate, PostgreSQL + PostGIS ve Redis iç TLS ile), Caddyfile (Cloudflare Origin sertifikası, `getawaytransfer.com` yönlendirmesi), ortam şablonları, `init-secrets.sh` (parola ve anahtarlar sunucuda üretilir), `gen-internal-certs.sh`, `backup.sh` / `restore.sh` ve kurulum rehberi (`deploy/README.md`). Backend, web ve admin için Dockerfile (root olmayan kullanıcı); backend ve web imajları yerelde derlenip denendi.
 - **ARQ işçisi sağlık denetimi.** `python -m app.cli worker-health`: dakikalık ve saatlik işlerin son başarı zamanına bakar (konteyner sağlık kontrolü). İşçi iç CA'lı `rediss://` adresini doğru kullanır.
 - **CI e2e zorunlu.** Web ve admin Playwright işi artık zorunlu, bir yeniden deneme hakkıyla.
