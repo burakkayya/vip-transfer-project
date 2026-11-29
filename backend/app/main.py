@@ -40,6 +40,16 @@ def _route_template(request: Request) -> str | None:
     return template
 
 
+def check_db_role() -> None:
+    """DB-01: üretimde uygulama superuser ya da tablo sahibi rolle açılmaz (uygulama rolü:
+    `python -m app.cli ensure-app-role`). Testler üretim ayarıyla uygulama kurarken bunu etkisizleştirir."""
+    from app.db import engine
+    from app.db_roles import assert_not_superuser
+
+    with engine.connect() as conn:
+        assert_not_superuser(conn)
+
+
 def create_app() -> FastAPI:
     s = get_settings()
     logging_setup.configure(s.log_format)
@@ -52,12 +62,7 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json" if dev_tools else None,
     )
     if s.env == "prod":
-        # DB-01: üretimde superuser ya da tablo sahibi rolle açılmaz (uygulama rolü: python -m app.cli ensure-app-role).
-        from app.db import engine
-        from app.db_roles import assert_not_superuser
-
-        with engine.connect() as conn:
-            assert_not_superuser(conn)
+        check_db_role()
     # API-07: yükleme gövdesi sınırı akış sırasında (en içteki middleware; güvenlik başlıkları 413'e de eklenir).
     app.add_middleware(UploadBodyLimit)
 

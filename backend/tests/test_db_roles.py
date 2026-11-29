@@ -23,6 +23,10 @@ def app_engine(db_app):
     eng = create_engine(url)
     yield eng
     eng.dispose()
+    # Test veritabanında kalıcı iz bırakmasın: rolün yetkileri, varsayılan yetkileri ve kendisi silinir.
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f'DROP OWNED BY "{ROLE}"')
+        conn.exec_driver_sql(f'DROP ROLE IF EXISTS "{ROLE}"')
 
 
 def test_app_role_can_use_data_but_not_change_schema(app_engine):
@@ -41,6 +45,38 @@ def test_app_role_can_use_data_but_not_change_schema(app_engine):
         with pytest.raises(ProgrammingError):
             c.execute(text("TRUNCATE trip_messages"))
         c.rollback()
+        # Bayrak açılsa da uygulama rolü denetim kaydını ve geçmişi silemez (yetki yok).
+        c.execute(text("SET LOCAL getaway.retention_purge = 'on'"))
+        with pytest.raises(ProgrammingError):
+            c.execute(text("DELETE FROM audit_logs WHERE false"))
+        c.rollback()
+        with pytest.raises(ProgrammingError):
+            c.execute(text("DELETE FROM booking_activities WHERE false"))
+        c.rollback()
+
+
+def test_retention_runs_with_app_role_and_keeps_minimum_age(app_engine):
+    """Saklama görevi uygulama rolüyle çalışır; eski denetim kaydını siler, yenisini silemez."""
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy.exc import InternalError
+    from sqlalchemy.orm import Session
+
+    from app import retention
+    from app.models import AuditLog
+
+    now = datetime.now(timezone.utc)
+    with engine.begin() as conn:  # sahip rolle eski kayıt (ekleme serbest)
+        conn.execute(text("INSERT INTO audit_logs (id, action, entity_type, created_at) "
+                          "VALUES (gen_random_uuid(), 'test.old', 'x', :t)"), {"t": now - timedelta(days=retention.AUDIT_DAYS + 5)})
+    with Session(app_engine) as db:
+        assert retention.purge(db, now) >= 1
+        db.commit()
+    with Session(app_engine) as db:
+        assert db.query(AuditLog).filter(AuditLog.action == "test.old").count() == 0
+        # Fonksiyon en kısa süreyi kendisi uygular: "şimdi" sınırıyla her şeyi silme denemesi reddedilir.
+        with pytest.raises((InternalError, ProgrammingError)):
+            db.execute(text("SELECT * FROM retention_purge_protected(now(), now(), now())"))
 
 
 def test_owner_connection_fails_production_check():

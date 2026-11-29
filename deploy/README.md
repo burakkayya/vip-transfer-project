@@ -19,17 +19,25 @@ Bu klasör sunucuya kurulum için gereken her şeyi içerir. Gizli değerler hi�
 ## İlk kurulum
 
 1. **Sunucu:** Türkiye'de bir VPS/VDS, Ubuntu 24.04, en az 4 vCPU / 8 GB. Docker Engine ve Compose eklentisi kurulur.
-   Güvenlik duvarı: SSH yalnızca sizin IP'nizden; 80/443 yalnızca [Cloudflare IP aralıklarından](https://www.cloudflare.com/ips/).
+   Güvenlik duvarı: SSH yalnızca sizin IP'nizden. **Docker'ın açtığı portlar UFW kurallarını atlar**; 80/443 kısıtı
+   `DOCKER-USER` zincirine yazılır (yalnızca [Cloudflare IP aralıkları](https://www.cloudflare.com/ips/)), ör.
+   `iptables -I DOCKER-USER -i eth0 -p tcp -m multiport --dports 80,443 -j DROP` ve her Cloudflare aralığı için önüne
+   `-s <aralık> -j RETURN`. Asıl koruma 5. adımdaki Authenticated Origin Pulls'tur (güvenlik duvarı ek katman).
 2. **Kod:** `git clone` ile `/opt/getaway` altına alınır.
 3. **Gizli değerler:** `cd deploy && sh init-secrets.sh` (veritabanı/Redis parolaları ve uygulama anahtarları
    rastgele üretilir; ekrana yazılmaz). API ve işçi en az yetkili `getaway_app` rolüyle bağlanır; tablo sahibi rolün
    adresi yalnızca `.env.migrate` içindedir (DB-01). Uygulama üretimde sahip ya da superuser rolle açılmayı reddeder. Ardından `.env.prod` içindeki boş sağlayıcı alanlarını (PayTR, Netgsm, Google,
    AeroDataBox, SMTP, olay e-postası) doldurun. `cp env.web.example .env.web`, `cp env.admin.example .env.admin`.
 4. **İç TLS:** `sudo sh gen-internal-certs.sh` (veritabanı ve Redis sertifikaları).
-5. **Cloudflare Origin sertifikası:** Cloudflare > SSL/TLS > Origin Server > Create Certificate
-   (`getawaytransfers.com`, `*.getawaytransfers.com`, `getawaytransfer.com`, `*.getawaytransfer.com`).
-   Sertifika `certs/origin/origin.pem`, anahtar `certs/origin/origin.key` olarak kaydedilir. SSL/TLS modu **Full (strict)**.
-6. **FCM:** Firebase servis hesabı JSON'u `secrets/app/firebase-service-account.json`.
+5. **Cloudflare Origin sertifikası ve Authenticated Origin Pulls:** Cloudflare > SSL/TLS > Origin Server > Create
+   Certificate (`getawaytransfers.com`, `*.getawaytransfers.com`, `getawaytransfer.com`, `*.getawaytransfer.com`).
+   Sertifika `certs/origin/origin.pem`, anahtar `certs/origin/origin.key`. SSL/TLS modu **Full (strict)**.
+   SSL/TLS > Origin Server > **Authenticated Origin Pulls: Açık**; Cloudflare'in yayımladığı Origin Pull CA
+   sertifikası `certs/origin/cloudflare-origin-pull-ca.pem` olarak kaydedilir. Caddy yalnızca Cloudflare'in istemci
+   sertifikasıyla gelen bağlantıyı kabul eder: sunucu IP'sine doğrudan gelen istek Zero Trust'ı atlayamaz ve sahte
+   `cf-connecting-ip` gönderemez.
+6. **FCM:** Firebase servis hesabı JSON'u `secrets/app/firebase-service-account.json`; konteyner kullanıcısı (uid 10001)
+   okuyabilmeli: `chown 10001 secrets/app/firebase-service-account.json && chmod 400 ...`.
 7. **DNS (Cloudflare, proxy açık):** `@`, `www`, `admin`, `api` → sunucu IP'si (A kaydı). `getawaytransfer.com` için de
    aynı ya da Cloudflare yönlendirme kuralı. Turhost'tan gelen park NS kayıtları (`www`, `ns1`, `test`, `track` vb.) silinir.
 8. **Başlat:** `docker compose -f docker-compose.prod.yml up -d --build`. `migrate` şemayı günceller, sonra `api` ve
@@ -49,17 +57,26 @@ tek yönlü olabilir; veritabanı değişikliği içeren sürümden önce yedek 
 
 ## Yedekleme ve geri yükleme
 
-- `backup.sh`: veritabanı dökümü (`pg_dump -Fc`) ve belge deposu; `KEEP_DAYS` (14) günden eskiler silinir.
-  `AGE_RECIPIENT` ile şifreleme ve `OFFSITE_CMD` ile sunucu dışı kopya (Türkiye'de S3 uyumlu depo) önerilir.
-  Cron: `15 3 * * * /opt/getaway/deploy/backup.sh >> /var/log/getaway-backup.log 2>&1`.
-- `restore.sh <db-dökümü> [depo-arşivi]`: onay ister, api/worker'ı durdurur, geri yükler, yeniden başlatır.
+- `backup.sh`: veritabanı dökümü (`pg_dump -Fc`) ve belge deposu, **age ile şifreli** (`AGE_RECIPIENT` zorunlu; döküm
+  diske düz yazılmaz). `KEEP_DAYS` (14) günden eskiler silinir; `OFFSITE_CMD` ile sunucu dışı kopya (Türkiye'de S3
+  uyumlu depo). Cron: `15 3 * * * AGE_RECIPIENT=age1... /opt/getaway/deploy/backup.sh >> /var/log/getaway-backup.log 2>&1`.
+  age özel anahtarı sunucuda tutulmaz (şirket parola kasası).
+- **Anahtarların yedeği:** `.env.prod` (özellikle `GETAWAY_FIELD_ENCRYPTION_KEYS`, `GETAWAY_BLIND_INDEX_KEY`,
+  `GETAWAY_JWT_SECRET`), `.env.migrate` ve `secrets/` olmadan şifreli alanlar ve belgeler **geri getirilemez**.
+  Kurulumdan hemen sonra bunların bir kopyası şirket parola kasasına (sunucu dışına) konur.
+- `GETAWAY_STORAGE_PROVIDER=s3` ise belgeler sağlayıcıda durur; o depoda nesne sürümleme açılır (yerel tar boş kalır).
+- `restore.sh <db-dökümü.age> [depo-arşivi.age]` (`AGE_IDENTITY` ile): onay ister, api/worker'ı durdurur, geri
+  yükler, hata olsa da servisleri yeniden başlatır.
 - Ayda bir geri yükleme staging'de denenir.
 
 ## İzleme
 
 - `docker compose -f docker-compose.prod.yml ps`: `api` ve `worker` sağlık durumu (`healthy`).
-- İşçi: `docker compose -f docker-compose.prod.yml exec worker python -m app.cli worker-health` dakikalık ve saatlik
-  işlerin son başarı zamanını yazar; eşik aşılırsa çıkış kodu 1 ve konteyner `unhealthy` olur. Dışarıdan bir uptime
+- İşçi: `docker compose -f docker-compose.prod.yml exec worker python -m app.cli worker-health` dakikalık işin son
+  başarı zamanını yazar; 5 dakikayı aşarsa çıkış kodu 1 ve konteyner `unhealthy` olur. Kur ve uçuş gibi dış sağlayıcıya
+  bağlı işler ayrı izlenir (son başarı anahtarları; hatalar olay e-postasıyla).
+- Loglar: konteyner logları boyut sınırlı döner (20 MB x 5); Caddy erişim günlüğü yazmaz (K-83: gerçek yol ve IP
+  loglanmaz). Dışarıdan bir uptime
   izleyici (ör. UptimeRobot) `https://api.getawaytransfers.com/health` adresini yoklar.
 - Olaylar: backend hataları admin "Olaylar" ekranına düşer ve `GETAWAY_INCIDENT_ALERT_EMAILS` adreslerine e-posta gider.
 

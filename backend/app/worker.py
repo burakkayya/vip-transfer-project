@@ -72,11 +72,11 @@ def _run(job) -> bool:
     return True
 
 
-# Sağlık denetimi: bu işlerin son başarısı belirtilen süreden eskiyse işçi sağlıksız sayılır
-# (`python -m app.cli worker-health`, üretimde konteyner sağlık kontrolü). Günlük işler kapsam dışı.
+# Sağlık denetimi: işçinin kendisi çalışıyor mu (dakikalık iş, dış sağlayıcıya bağlı değil). Son başarısı bu süreden
+# eskiyse işçi sağlıksız sayılır (`python -m app.cli worker-health`, konteyner sağlık kontrolü). Kur, uçuş gibi dış
+# sağlayıcıya bağlı işler ayrı izlenir (son başarı anahtarları, MON-14; olay e-postası).
 HEALTH_MAX_AGE = {
-    "expire_dispatch_offers": 300,   # dakikalık
-    "refresh_exchange_rate": 2 * 3600 + 600,  # saatlik
+    "expire_dispatch_offers": 300,
 }
 
 

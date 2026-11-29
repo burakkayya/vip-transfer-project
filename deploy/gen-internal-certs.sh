@@ -32,12 +32,20 @@ chown 999:999 "$OUT/db/server.key" "$OUT/db/server.crt" 2>/dev/null || echo "uya
 chown 999:999 "$OUT/redis/server.key" 2>/dev/null || true
 chmod 640 "$OUT/redis/server.key"
 
+# Redis ayrıcalık düşürerek (redis kullanıcısı, imajın kendi setpriv yöntemi) çalışır; parola yapılandırma
+# dosyasından okunur, süreç argümanlarında görünmez.
 cat > "$OUT/redis/start-redis.sh" <<'SH'
-exec redis-server --port 0 --tls-port 6380 \
+set -eu
+umask 077
+printf 'requirepass "%s"\n' "$(cat /run/secrets/redis_password)" > /data/redis-auth.conf
+chown redis:redis /data /data/redis-auth.conf
+exec setpriv --reuid redis --regid redis --clear-groups redis-server /data/redis-auth.conf \
+  --port 0 --tls-port 6380 --dir /data --appendonly yes \
   --tls-cert-file /certs/server.crt --tls-key-file /certs/server.key --tls-ca-cert-file /certs/ca.crt \
-  --tls-auth-clients no --appendonly yes --requirepass "$(cat /run/secrets/redis_password)"
+  --tls-auth-clients no
 SH
+# Sağlık denetimi parolayı ortam değişkeniyle verir (`-a` ps çıktısında görünürdü).
 cat > "$OUT/redis/ping-redis.sh" <<'SH'
-redis-cli --tls --cacert /certs/ca.crt -h localhost -p 6380 -a "$(cat /run/secrets/redis_password)" --no-auth-warning ping | grep -q PONG
+REDISCLI_AUTH="$(cat /run/secrets/redis_password)" redis-cli --tls --cacert /certs/ca.crt -h localhost -p 6380 ping | grep -q PONG
 SH
 echo "iç sertifikalar hazır: $OUT"

@@ -14,6 +14,14 @@ from pydantic import ValidationError
 from app.config import Settings
 
 
+@pytest.fixture(autouse=True)
+def _skip_db_role_check(monkeypatch):
+    """Üretim ayarıyla kurulan uygulama test veritabanının (superuser) rolünü denetlemesin; denetimin kendisi
+    tests/test_db_roles.py'de."""
+    import app.main
+    monkeypatch.setattr(app.main, "check_db_role", lambda: None)
+
+
 @pytest.fixture
 def fcm_file(tmp_path):
     path = tmp_path / "sa.json"

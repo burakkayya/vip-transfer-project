@@ -13,7 +13,8 @@ export function reportRenderError(error: Error & { digest?: string }, source: "w
     body: JSON.stringify({
       source,
       code: name ? `fatal_${name}` : "fatal",
-      message: (error.message || "bilinmeyen hata").slice(0, 500) + (error.digest ? ` (digest ${error.digest})` : ""),
+      // Backend ileti sınırı 500 karakter: digest eki dahil kesilir.
+      message: ((error.message || "bilinmeyen hata") + (error.digest ? ` (digest ${error.digest})` : "")).slice(0, 500),
       stack: error.stack?.slice(0, 4000),
       screen,
     }),

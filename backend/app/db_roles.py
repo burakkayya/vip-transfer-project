@@ -2,8 +2,8 @@
 
 Migration'lar tablo sahibi rolle (GETAWAY_DATABASE_URL, `migrate` hizmeti) çalışır. API ve işçi ayrı bir giriş
 rolüyle bağlanır: tablo sahibi değildir, superuser değildir, şema değiştiremez (DDL yok, TRUNCATE yok, tetikleyici
-kapatamaz). `audit_logs` üzerinde UPDATE yetkisi yoktur (DELETE yalnızca saklama görevinin bayrağıyla, tetikleyici
-denetler; K-83). Bu işlev her migration'dan sonra çalışır, yeni tablolar varsayılan yetkilerle de kapsanır.
+kapatamaz). `audit_logs` ve `booking_activities` üzerinde UPDATE/DELETE yetkisi yoktur; saklama silmesi sahip rolüne ait
+`retention_purge_protected` fonksiyonuyla yapılır (en kısa süreleri fonksiyon uygular). Bu işlev her migration'dan sonra çalışır, yeni tablolar varsayılan yetkilerle de kapsanır.
 
     python -m app.cli ensure-app-role   (GETAWAY_APP_DB_USER, GETAWAY_APP_DB_PASSWORD)
 """
@@ -16,8 +16,9 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 _ROLE_RE = re.compile(r"^[a-z_][a-z0-9_]{2,62}$")
-# Uygulamanın değiştirmemesi gereken tablolar (yalnızca okuma ve ekleme).
-APPEND_ONLY = ("audit_logs",)
+# Uygulamanın değiştirmemesi gereken tablolar (yalnızca okuma ve ekleme). Saklama silmesi sahip rolüne ait
+# `retention_purge_protected` fonksiyonuyla (SECURITY DEFINER, migration 0024).
+APPEND_ONLY = ("audit_logs", "booking_activities")
 
 
 def ensure_app_role(conn: Connection, role: str, password: str) -> None:
@@ -42,7 +43,9 @@ def ensure_app_role(conn: Connection, role: str, password: str) -> None:
     q(f'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "{role}"')
     q(f'REVOKE TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM "{role}"')
     for table in APPEND_ONLY:
-        q(f'REVOKE UPDATE ON {table} FROM "{role}"')
+        q(f'REVOKE UPDATE, DELETE ON {table} FROM "{role}"')
+    if conn.execute(text("SELECT to_regprocedure('retention_purge_protected(timestamptz,timestamptz,timestamptz)')")).scalar():
+        q(f'GRANT EXECUTE ON FUNCTION retention_purge_protected(timestamptz, timestamptz, timestamptz) TO "{role}"')
     q(f'ALTER DEFAULT PRIVILEGES FOR ROLE "{owner}" IN SCHEMA public '
       f'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "{role}"')
     q(f'ALTER DEFAULT PRIVILEGES FOR ROLE "{owner}" IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO "{role}"')

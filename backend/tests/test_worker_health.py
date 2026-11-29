@@ -24,6 +24,6 @@ def test_health_ok_when_recent_and_fails_when_stale():
 
 
 def test_health_fails_when_never_ran():
-    redis.Redis.from_url(get_settings().redis_url).delete(worker.LAST_SUCCESS_KEY.format(name="refresh_exchange_rate"))
+    redis.Redis.from_url(get_settings().redis_url).delete(worker.LAST_SUCCESS_KEY.format(name="expire_dispatch_offers"))
     ok, lines = worker.health()
     assert not ok and any("hiç" in line for line in lines)

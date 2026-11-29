@@ -6,7 +6,15 @@
 # denetimi: sslmode=require ve rediss://). İç sertifikalar `deploy/gen-internal-certs.sh` ile üretilir.
 name: getaway
 
+# Konteyner logları boyut sınırlı döner (disk dolmasın, IP/iz içeren loglar süresiz birikmesin; K-83).
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 x-backend: &backend
+  logging: *logging
   build: ../backend
   image: getaway-backend:latest
   env_file: .env.prod
@@ -21,6 +29,7 @@ x-backend: &backend
 
 services:
   db:
+    logging: *logging
     image: postgis/postgis:16-3.6@sha256:d07ce3f06f657b6516c7511412232e97174d7e9dcf4c9fe520109b682b44a201
     restart: unless-stopped
     environment:
@@ -40,6 +49,7 @@ services:
       retries: 20
 
   redis:
+    logging: *logging
     image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     # Yalnızca TLS portu (6380); düz port kapalı. Parola dosyadan okunur, kalıcılık AOF ile.
@@ -49,6 +59,7 @@ services:
       - redisdata:/data
       - ./certs/internal/redis:/certs:ro
     healthcheck:
+      # Parola komut satırında değil, ortam değişkeninde (ps çıktısında görünmez).
       test: ["CMD", "sh", "/certs/ping-redis.sh"]
       interval: 5s
       retries: 20
@@ -85,6 +96,7 @@ services:
       retries: 3
 
   web:
+    logging: *logging
     build:
       context: ../web
       args:
@@ -96,6 +108,7 @@ services:
       api: { condition: service_healthy }
 
   admin:
+    logging: *logging
     build: ../admin
     image: getaway-admin:latest
     restart: unless-stopped
@@ -104,6 +117,7 @@ services:
       api: { condition: service_healthy }
 
   caddy:
+    logging: *logging
     image: caddy:2.10.2-alpine
     restart: unless-stopped
     ports:

@@ -311,7 +311,8 @@ class Settings(BaseSettings):
             if not self.google_maps_api_key:
                 raise ValueError("GETAWAY_GOOGLE_MAPS_API_KEY tanımlı değil (Places ve Routes API)")
         if self.storage_provider == "s3":
-            empty = [k for k in ("s3_endpoint_url", "s3_bucket", "s3_access_key", "s3_secret_key") if not getattr(self, k)]
+            empty = [k for k in ("s3_endpoint_url", "s3_bucket", "s3_access_key", "s3_secret_key", "s3_region")
+                     if not getattr(self, k)]
             if empty:
                 raise ValueError(f"storage_provider=s3 için alanlar boş olamaz: {empty}")
             if self.env == "prod" and not self.s3_endpoint_url.startswith("https://"):

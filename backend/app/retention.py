@@ -4,8 +4,9 @@ Tek kaynak budur; `docs/yasal_ve_guvenlik.md` tablosu bununla aynı tutulur. Sü
 bekler. Diğer modüllerdeki mevcut süreler (uçuş K-31, sohbet K-50, SMS kodu) burada yalnızca listelenir; kendi
 görevleri onları uygular.
 
-`purge()` günlük çalışır. Değiştirilemez tablolarda (audit_logs, booking_activities) silme, veritabanı
-tetikleyicisini yalnızca bu işlemin içinde açılan bayrakla geçer (`SET LOCAL getaway.retention_purge = 'on'`).
+`purge()` günlük çalışır. Değiştirilemez tablolarda (audit_logs, booking_activities) silme ve konum boşaltma
+sahip rolüne ait `retention_purge_protected` fonksiyonuyla yapılır (SECURITY DEFINER, en kısa süreleri kendisi
+uygular; migration 0024). Uygulama rolünün bu tablolarda UPDATE/DELETE yetkisi yoktur (DB-01).
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, text, update
 from sqlalchemy.orm import Session
 
-from app.models import AuditLog, AuthSession, BookingActivity, Incident, IncidentOccurrence, TripEvent
+from app.models import AuthSession, Incident, IncidentOccurrence, TripEvent
 
 log = logging.getLogger(__name__)
 
@@ -69,19 +70,19 @@ SESSION_DAYS = _days("Biten oturumlar")
 
 def purge(db: Session, now: datetime) -> int:
     """Süresi dolan kayıtları siler ya da konumu boşaltır; etkilenen satır toplamını döner."""
-    db.execute(text("SET LOCAL getaway.retention_purge = 'on'"))
+    # Değiştirilemez tablolar (geçmiş, denetim kaydı) yalnızca sahip rolüne ait fonksiyonla silinir (migration 0024);
+    # uygulama rolünün bu tablolarda UPDATE/DELETE yetkisi yoktur (DB-01).
+    protected = db.execute(text("SELECT * FROM retention_purge_protected(:a, :l, :au)"), {
+        "a": now - timedelta(days=ACTIVITY_DAYS), "l": now - timedelta(days=LOCATION_DAYS),
+        "au": now - timedelta(days=AUDIT_DAYS)}).one()
     counts = {
-        "booking_activities": db.execute(delete(BookingActivity).where(
-            BookingActivity.occurred_at < now - timedelta(days=ACTIVITY_DAYS))).rowcount,
-        "activity_location": db.execute(update(BookingActivity).where(
-            BookingActivity.location.is_not(None),
-            BookingActivity.occurred_at < now - timedelta(days=LOCATION_DAYS)).values(location=None)).rowcount,
+        "booking_activities": protected.activities,
+        "activity_location": protected.activity_locations,
         "trip_event_location": db.execute(update(TripEvent).where(
             TripEvent.latitude.is_not(None),
             TripEvent.occurred_at < now - timedelta(days=LOCATION_DAYS)).values(latitude=None, longitude=None)
         ).rowcount,
-        "audit_logs": db.execute(delete(AuditLog).where(
-            AuditLog.created_at < now - timedelta(days=AUDIT_DAYS))).rowcount,
+        "audit_logs": protected.audits,
         "incident_occurrences": db.execute(delete(IncidentOccurrence).where(
             IncidentOccurrence.occurred_at < now - timedelta(days=OCCURRENCE_DAYS))).rowcount,
         "incidents": db.execute(delete(Incident).where(
