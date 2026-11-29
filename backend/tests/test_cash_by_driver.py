@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
+import pytest
 from sqlalchemy import select
 
 from app.models import Booking, DriverLedger, DriverReceivable, Invoice, Payment
@@ -16,6 +17,25 @@ from tests.test_admin_manual_booking import _booking_body, _new_customer
 from tests.test_api_driver_admin import onboard_driver
 
 API = "/api/v1"
+_CREATED: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def _cleanup_open_jobs(db):
+    """Test veritabanı oturum boyunca birikir; iş havuzu alış saatine göre ilk 50 işi gösterir (POOL_LIMIT).
+    Bu dosyanın açık bıraktığı onaylı nakit işler sonraki testlerin işlerini havuzdan itmesin."""
+    yield
+    from app.models import BookingLeg
+    from app.models.enums import BookingStatus, LegStatus
+    db.rollback()
+    for b in db.scalars(select(Booking).where(Booking.booking_code.in_(_CREATED))):
+        for leg in db.scalars(select(BookingLeg).where(BookingLeg.booking_id == b.id)):
+            if leg.status in (LegStatus.PENDING, LegStatus.ASSIGNED):
+                leg.status = LegStatus.CANCELLED
+        if b.status in (BookingStatus.CONFIRMED, BookingStatus.ASSIGNED):
+            b.status = BookingStatus.CANCELLED
+    db.commit()
+    _CREATED.clear()
 
 
 def _cash_booking(client, ops, hours_ahead: float = 72) -> dict:
@@ -23,6 +43,7 @@ def _cash_booking(client, ops, hours_ahead: float = 72) -> dict:
     r = client.post(f"{API}/admin/bookings", headers=ops, json=_booking_body(
         client, ops, c["id"], hours_ahead=hours_ahead, cash_by_driver=True, send_sms=False))
     assert r.status_code == 201, r.text
+    _CREATED.append(r.json()["booking"]["booking_code"])
     return r.json()
 
 
@@ -149,6 +170,7 @@ def test_cash_booking_cancellation_preview_shows_no_refund(client, db):
     r = client.post(f"{API}/admin/bookings", headers=ops,
                     json=_booking_body(client, ops, c["id"], cash_by_driver=True, send_sms=False))
     code = r.json()["booking"]["booking_code"]
+    _CREATED.append(code)
     customer = otp_login(client, phone)
     preview = client.get(f"{API}/me/bookings/{code}/cancellation", headers=customer).json()
     assert D(preview["refund_amount"]) == 0  # müşteri hiç ödemedi
