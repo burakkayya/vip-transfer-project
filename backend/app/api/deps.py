@@ -138,6 +138,10 @@ _SUSPENDED_ALLOWED_ROUTES = frozenset({
     ("POST", "/api/v1/driver/documents"),
     ("GET", "/api/v1/driver/document-alerts"),
     ("GET", "/api/v1/driver/vehicles"),
+    # K-89: askıdaki/pasif sürücü de kendi hakedişini ve dökümünü görür (muhasebe).
+    ("GET", "/api/v1/driver/earnings"),
+    ("GET", "/api/v1/driver/statement"),
+    ("GET", "/api/v1/driver/statement.xlsx"),
 })
 
 

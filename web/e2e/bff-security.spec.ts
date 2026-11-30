@@ -129,7 +129,13 @@ test.describe("clientIp (saf)", () => {
 
   test("bff routes use clientIp lib and do not read ip headers directly", () => {
     for (const app of ["web", "admin"]) {
-      const src = readFileSync(join(__dirname, "..", "..", app, "app", "bff", "[...path]", "route.ts"), "utf8");
+      // Web'de katmanlar ortak çekirdekte (lib/bffProxy.ts, K-89); müşteri ve sürücü vekilleri onu kullanır.
+      const route = readFileSync(join(__dirname, "..", "..", app, "app", "bff", "[...path]", "route.ts"), "utf8");
+      const src = app === "web" ? readFileSync(join(__dirname, "..", "lib", "bffProxy.ts"), "utf8") : route;
+      if (app === "web") {
+        expect(route).toContain("@/lib/bffProxy");
+        expect(readFileSync(join(__dirname, "..", "app", "bff", "driver", "[...path]", "route.ts"), "utf8")).toContain("@/lib/bffProxy");
+      }
       expect(src, app).toContain("@/lib/clientIp");
       expect(src, app).not.toMatch(/headers\.get\(\s*["'](cf-connecting-ip|x-forwarded-for|x-real-ip|forwarded)["']/);
     }

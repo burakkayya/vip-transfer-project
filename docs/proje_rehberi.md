@@ -60,6 +60,7 @@ Tam liste: `kararlar.md` (K-01 ... K-55). Son eklenenler (2026-10-31, 2026-11-02
 | K-85 | Canlı kurulum mimarisi (tek sunucu, Docker Compose, Cloudflare) | 2026-11-29 dosyalar hazır (`deploy/`), sunucu bekleniyor |
 | K-35 | VIP Minibüs ayrı araç tipi | Uygulandı (çarpan 2,40 kesin, K-88) |
 | K-88 | Kur (müşteri efektif satış, hakediş alış), kesin araç çarpanları, nakit işte yolcu gelmedi kararı | Uygulandı 2026-11-30 (migration 0027) |
+| K-89 | Sürücü web paneli: web'den başvuru, hakediş dökümü (Excel/PDF), belgeler, hesap ve araçlar (`/surucu`) | Uygulandı 2026-11-30 |
 | K-36 | Arayüz dilleri fr, es, it, zh, ja, ar; yasal metinler taslak çeviri | Bekliyor (K-34'ün uygulaması) |
 | K-37 | Mobil gerçek harita; backend `route_polyline` | Uygulandı: backend (rezervasyon detayı ve sürücü yolculuğu), mobil `MapCanvas` native gerçek harita (web SVG), iki ekrana bağlandı (D7); Android emülatörde doğrulandı; iOS simülatörde Apple Maps 2026-11-10 doğrulandı |
 | K-38 | Renk tokenlarının tek kaynağı kök `DESIGN.md` | Üretici hazır (`scripts/sync-tokens.mjs`); web ve admin bağlı, mobil `ui.tsx` bağlantısı bekliyor |
