@@ -21,7 +21,7 @@ const ALLOWED: RegExp[] = [
   /^meeting-guides\/\d+\/photos\/\d+$/,
 ];
 
-const handle = createBffHandler({ cookieBase: "ga", cookiePath: "/bff", allowed: ALLOWED, clientApp: "web" });
+const handle = createBffHandler({ cookieBase: "ga", cookiePath: "/bff", allowed: ALLOWED, clientApp: "web", driverHost: false });
 
 export const GET = handle;
 export const POST = handle;

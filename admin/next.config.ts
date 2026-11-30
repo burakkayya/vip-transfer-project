@@ -5,6 +5,10 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "no-referrer" },
   { key: "X-Frame-Options", value: "DENY" },
+  // K-90: yönetim paneli başka kökenle pencere ya da kaynak paylaşmaz (Spectre sınıfı sızıntılara ve pencere
+  // referansı saldırılarına karşı yalıtım).
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
   // Panel arama motorlarına kapalıdır.
   { key: "X-Robots-Tag", value: "noindex, nofollow" },

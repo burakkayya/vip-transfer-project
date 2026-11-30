@@ -17,10 +17,10 @@ export function useDriver(): Ctx {
 }
 
 const NAV: { href: string; label: string; icon: IconName }[] = [
-  { href: "/surucu/panel", label: "Özet", icon: "grid" },
-  { href: "/surucu/hakedis", label: "Hakediş", icon: "wallet" },
-  { href: "/surucu/belgeler", label: "Belgeler", icon: "file" },
-  { href: "/surucu/hesap", label: "Hesap ve araçlar", icon: "user" },
+  { href: "/panel", label: "Özet", icon: "grid" },
+  { href: "/hakedis", label: "Hakediş", icon: "wallet" },
+  { href: "/belgeler", label: "Belgeler", icon: "file" },
+  { href: "/hesap", label: "Hesap ve araçlar", icon: "user" },
 ];
 
 export async function logout() {
@@ -42,8 +42,8 @@ export default function DriverFrame(props: { title: string; intro?: React.ReactN
       setMe(await dapi<DriverMe>("driver/me"));
       setError(null);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) router.replace("/surucu");
-      else if (e instanceof ApiError && e.code === "driver_profile_missing") router.replace("/surucu/basvuru");
+      if (e instanceof ApiError && e.status === 401) router.replace("/");
+      else if (e instanceof ApiError && e.code === "driver_profile_missing") router.replace("/basvuru");
       else setError(errorText(e));
     }
   }, [router]);
@@ -54,7 +54,7 @@ export default function DriverFrame(props: { title: string; intro?: React.ReactN
 
   async function signOut() {
     await logout();
-    router.replace("/surucu");
+    router.replace("/");
   }
 
   return (
@@ -62,7 +62,8 @@ export default function DriverFrame(props: { title: string; intro?: React.ReactN
       <nav className="dp-nav" aria-label="Sürücü paneli">
         <div className="container dp-nav-inner">
           {NAV.map((n) => {
-            const active = pathname === n.href || pathname.startsWith(n.href + "/");
+            const visible = pathname.replace(/^\/surucu/, "") || "/";
+            const active = visible === n.href || visible.startsWith(n.href + "/");
             return (
               <Link key={n.href} href={n.href} className={`dp-tab${active ? " on" : ""}`} aria-current={active ? "page" : undefined}>
                 <Icon name={n.icon} size={18} /> {n.label}

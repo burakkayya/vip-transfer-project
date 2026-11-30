@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     jwt_secret: str = _DEV_JWT_SECRET
     jwt_access_minutes: int = 30
     jwt_refresh_days: int = 30
+    # K-90: sürücü web panelinin oturumu (mutlak ömür; yenileme uzatmaz). Mobil sürücü uygulaması jwt_refresh_days.
+    driver_web_session_days: int = 14
     jwt_mfa_minutes: int = 5
     # AUTH-08: personel oturumunun mutlak ömrü (yenileme uzatmaz). Müşteri ve sürücüde jwt_refresh_days.
     staff_session_hours: int = 12

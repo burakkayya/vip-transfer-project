@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildCsp, createNonce } from "./lib/csp";
+import { requestHostAllowed } from "./lib/hosts";
 
 // İstek başına CSP nonce'ı (WEB-04). Next, istek başlığındaki CSP'den nonce'ı okuyup kendi script'lerine ekler.
 export function middleware(req: NextRequest) {
+  // K-90: panel yalnızca kendi alan adında sunulur (ADMIN_HOST); başka Host'ta sayfa yoktur.
+  if (!requestHostAllowed(req.headers)) return new NextResponse("Not found", { status: 404 });
   const csp = buildCsp(createNonce());
   const headers = new Headers(req.headers);
   headers.set("content-security-policy", csp);

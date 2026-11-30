@@ -28,7 +28,12 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 - [ ] (K-77) Mobilde dil telefonun dilinden seçilir; cihaz dili Arapça değilken bölgeden Arapça seçilirse sağdan sola düzen bir sonraki açılışta uygulanır. Gerçek cihazda Arapça düzen gözden geçirilecek.
 
 - [x] Araç tipleri ve çarpanları (minivan, VIP van, minibüs, VIP minibüs): 2026-11-30 kesinleşti (K-88).
-- [x] Sürücü web paneli (K-89, 2026-11-30): `/surucu` başvuru, hakediş dökümü, belgeler, hesap.
+- [x] Sürücü web paneli (K-89, 2026-11-30): başvuru, hakediş dökümü, belgeler, hesap. K-90: `driver.` alan adına taşındı.
+- [ ] (K-90) Canlıya çıkışta: Cloudflare DNS'e `driver` kaydı, Authenticated Origin Pulls'a `driver.` ana bilgisayarı, `.env.web` içine `DRIVER_HOST` ve izinli köken, `.env.admin` içine `ADMIN_HOST` (deploy/README adım 9).
+- [ ] (K-90) Yeni cihaz SMS'i her yeni cihaz için bir SMS maliyeti getirir (Netgsm). Sürücü sayısı artarsa maliyet izlenir; gerekirse günlük üst sınır eklenir.
+- [ ] (K-90) Cihaz etiketi User-Agent'tan türetilir (bilgilendirme); atlatılabilir. Asıl koruma SMS kodu ve IBAN'ın web'den değiştirilememesi. İleride güvenilir cihaz çerezi eklenebilir.
+- [ ] (K-90) Tek oturumu kapatmak push jetonunu bırakmaz (jeton hesap başına tek, oturuma bağlı değil); yalnızca "Tüm cihazlardan çıkış" bırakır. Jeton oturuma bağlanırsa tek oturum kapatma da bırakabilir.
+- [ ] (K-90) Müşteri hesabı için de oturum listesi ve tüm cihazlardan çıkış uçları açık (API); müşteri sitesinde ekranı yok.
 - [ ] (K-89) Sürücü web panelinde IBAN değişikliği yok (destek üzerinden). İleride doğrulamalı (SMS kodu + admin onayı) değişiklik eklenebilir.
 - [ ] (K-89) Hakediş dökümünün PDF'i tarayıcının yazdır > PDF olarak kaydet özelliğiyle alınır; sunucuda imzalı/logolu PDF gerekirse (muhasebeci isterse) ayrıca eklenir. Muhasebeciye sorulacak: `docs/muhasebeci_sorulari.md` madde 14.
 - [ ] (K-89) Web sitesinde sürücü paneline bağlantı yok (adres doğrudan paylaşılır). Alt bilgiye "Sürücü olun" bağlantısı eklenmesi pazarlama kararı.

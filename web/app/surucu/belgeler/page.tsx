@@ -70,7 +70,7 @@ function Documents() {
     <div className="stack dp-stack">
       {welcome && (
         <div className="alert ok">
-          Başvurunuz alındı. Şimdi kişisel belgelerinizi yükleyin, ardından <Link className="text-link" href="/surucu/hesap#araclar">aracınızı ekleyip</Link> araç belgelerini ve fotoğraflarını yükleyin.
+          Başvurunuz alındı. Şimdi kişisel belgelerinizi yükleyin, ardından <Link className="text-link" href="/hesap#araclar">aracınızı ekleyip</Link> araç belgelerini ve fotoğraflarını yükleyin.
         </div>
       )}
       {alerts.map((a) => (
@@ -104,7 +104,7 @@ function Documents() {
           <section className="card">
             <h2>Önce aracınızı ekleyin</h2>
             <p className="muted">Araç belgeleri ve fotoğrafları araca bağlı yüklenir.</p>
-            <Link className="btn" href="/surucu/hesap#araclar">Araç ekle</Link>
+            <Link className="btn" href="/hesap#araclar">Araç ekle</Link>
           </section>
         ) : (
           <>

@@ -1,17 +1,21 @@
 from __future__ import annotations
 
+import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header
 from pydantic import BaseModel, EmailStr, Field
 
+from app import request_context
 from app.api.deps import ClientIp, CurrentPrincipal, DbSession
 from app.api.schemas import PhoneIn, _locale
 from app.config import get_settings
-from app.errors import Unauthorized
+from app.errors import Forbidden, NotFound, Unauthorized
+from app.models import AuthSession
 from app.models.enums import OtpPurpose, UserKind
 from app.providers.sms import get_sms_sender
-from app.services import auth, notifications, otp
+from app.services import audit, auth, devices, notifications, otp
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -119,8 +123,15 @@ def verify_otp(
         user = customer.user
     else:
         user = auth.get_or_create_driver_user(db, body.phone)
-    pair = auth.issue_session(db, user, device_info=user_agent, ip=ip)
+    # K-90: sürücü web paneli oturumu daha kısa (14 gün); mobil uygulama oturumu jwt_refresh_days.
+    web_driver = user.kind is UserKind.DRIVER and request_context.current().app == "web-driver"
+    new_device = user.kind is UserKind.DRIVER and devices.is_new_device(db, user, user_agent)
+    pair = auth.issue_session(db, user, device_info=user_agent, ip=ip,
+                              lifetime_days=get_settings().driver_web_session_days if web_driver else None)
     db.commit()
+    if new_device:
+        # Giriş zaten tamamlandı; SMS hatası girişi bozmaz.
+        devices.alert_new_device(db, get_sms_sender(), user, user_agent, ip)
     return _tokens(pair)
 
 
@@ -145,6 +156,50 @@ def logout(principal: CurrentPrincipal, db: DbSession, body: LogoutIn | None = N
     auth.revoke_session(db, principal.session_id)
     if body and body.push_token:
         notifications.release_push_token(db, principal.id, body.push_token)
+    db.commit()
+
+
+class SessionOut(BaseModel):
+    id: str
+    device: str
+    created_at: datetime
+    expires_at: datetime
+    current: bool
+
+
+def _own_sessions_only(principal) -> None:
+    # Personel oturumu 12 saatlik mutlak ömürlüdür ve ayrı akışlarla yönetilir (parola/2FA sıfırlama).
+    if principal.user.kind is UserKind.STAFF:
+        raise Forbidden("bu uç müşteri ve sürücü hesapları içindir")
+
+
+@router.get("/sessions", response_model=list[SessionOut])
+def list_sessions(principal: CurrentPrincipal, db: DbSession):
+    """K-90: hesabın açık oturumları (cihaz etiketi, açılış ve bitiş zamanı)."""
+    _own_sessions_only(principal)
+    return devices.list_sessions(db, principal.user, current=principal.session_id)
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+def revoke_one_session(session_id: uuid.UUID, principal: CurrentPrincipal, db: DbSession, ip: ClientIp):
+    _own_sessions_only(principal)
+    session = db.get(AuthSession, session_id)
+    if session is None or session.user_id != principal.id or session.revoked_at is not None:
+        raise NotFound("oturum bulunamadı")
+    auth.revoke_session(db, session.id)
+    audit.record(db, actor_id=principal.id, action="auth.session_revoked", entity_type="session",
+                 entity_id=session.id, ip=ip)
+    db.commit()
+
+
+@router.post("/logout-all", status_code=204)
+def logout_all(principal: CurrentPrincipal, db: DbSession, ip: ClientIp):
+    """K-90: tüm cihazlardan çıkış (bu oturum dahil); açık yenileme jetonlarının hepsi iptal edilir."""
+    _own_sessions_only(principal)
+    n = auth.revoke_all_sessions(db, principal.id)
+    notifications.release_all_push_tokens(db, principal.id)
+    audit.record(db, actor_id=principal.id, action="auth.logout_all", entity_type="user", entity_id=principal.id,
+                 changes={"revoked": n}, ip=ip)
     db.commit()
 
 

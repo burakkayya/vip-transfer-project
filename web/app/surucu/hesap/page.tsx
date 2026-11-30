@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import DriverFrame, { useDriver } from "@/components/driver/DriverFrame";
+import { useRouter } from "next/navigation";
 import {
-  LANGUAGES, VEHICLE_STATUS, dapi, dupload, errorText, tone, type DriverMe, type DriverVehicle, type VehicleType,
+  LANGUAGES, VEHICLE_STATUS, dapi, dupload, errorText, tone, trDateTime, type DriverMe, type DriverVehicle, type SessionRow,
+  type VehicleType,
 } from "@/lib/driver";
 import { PROVINCE } from "@/lib/regions";
 
@@ -293,17 +295,121 @@ function Vehicles() {
   );
 }
 
+type Device = { device: string; sessions: SessionRow[]; current: boolean; latest: string };
+
+/** Aynı cihaz etiketli oturumlar tek satırda toplanır (her girişte yeni oturum açılır; liste uzamasın). */
+function groupDevices(rows: SessionRow[]): Device[] {
+  const groups = new Map<string, Device>();
+  for (const r of rows) {
+    const g = groups.get(r.device) ?? { device: r.device, sessions: [], current: false, latest: r.created_at };
+    g.sessions.push(r);
+    g.current = g.current || r.current;
+    if (r.created_at > g.latest) g.latest = r.created_at;
+    groups.set(r.device, g);
+  }
+  return [...groups.values()].sort((a, b) => Number(b.current) - Number(a.current) || b.latest.localeCompare(a.latest));
+}
+
+function Sessions() {
+  const router = useRouter();
+  const [rows, setRows] = useState<SessionRow[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setRows(await dapi<SessionRow[]>("auth/sessions"));
+    } catch (err) {
+      setMsg({ ok: false, text: errorText(err) });
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function revoke(ids: string[]) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      for (const id of ids) await dapi(`auth/sessions/${id}`, { method: "DELETE" });
+      setMsg({ ok: true, text: "Oturum kapatıldı." });
+      await load();
+    } catch (err) {
+      setMsg({ ok: false, text: errorText(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revokeAll() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await dapi("auth/logout-all", { method: "POST" });
+      router.replace("/");
+    } catch (err) {
+      setMsg({ ok: false, text: errorText(err) });
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card stack" aria-labelledby="ss-title">
+      <h2 id="ss-title">Giriş yapılan cihazlar</h2>
+      <p className="muted">
+        Hesabınıza bu cihazlardan girildi. Yeni bir cihazdan girişte telefonunuza SMS ile haber verilir. Tanımadığınız bir
+        cihaz görürseniz oturumunu kapatın ve destekle görüşün.
+      </p>
+      {rows && (
+        <ul className="dp-vehicles">
+          {groupDevices(rows).map((g) => {
+            const others = g.sessions.filter((s) => !s.current);
+            return (
+              <li key={g.device}>
+                <div className="row spread">
+                  <div>
+                    <strong>{g.device}</strong>{g.current && <span className="badge ok dp-now">Bu cihaz</span>}
+                    <span className="hint">
+                      Son giriş: {trDateTime(g.latest)}{g.sessions.length > 1 ? ` · ${g.sessions.length} açık oturum` : ""}
+                    </span>
+                  </div>
+                  {others.length > 0 && (
+                    <button className="btn small secondary" type="button" disabled={busy} onClick={() => revoke(others.map((s) => s.id))}>
+                      {g.current ? `Eski oturumları kapat (${others.length})` : "Oturumu kapat"}
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Note msg={msg} />
+      <div>
+        <button className="btn secondary" type="button" disabled={busy} onClick={revokeAll}>Tüm cihazlardan çıkış yap</button>
+      </div>
+    </section>
+  );
+}
+
 function Account() {
   const { me } = useDriver();
   // AUTH-06: askıdaki/pasif sürücü hesap bilgilerini değiştiremez (backend `driver_suspended`).
   if (me.status === "askida" || me.status === "pasif") {
-    return <p className="alert error">Hesabınız {me.status === "askida" ? "askıda" : "pasif"}; hesap ve araç bilgileri değiştirilemez. Destekle görüşün.</p>;
+    return (
+      <div className="stack dp-stack">
+        <p className="alert error">Hesabınız {me.status === "askida" ? "askıda" : "pasif"}; hesap ve araç bilgileri değiştirilemez. Destekle görüşün.</p>
+        <Sessions />
+      </div>
+    );
   }
   return (
     <div className="stack dp-stack">
       <Contact />
       <Profile />
       <Vehicles />
+      <Sessions />
     </div>
   );
 }

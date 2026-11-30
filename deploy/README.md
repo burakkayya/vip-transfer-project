@@ -35,19 +35,27 @@ Bu klasör sunucuya kurulum için gereken her şeyi içerir. Gizli değerler hi�
    SSL/TLS > Origin Server > **Authenticated Origin Pulls: Açık** ve **alan adı başına (per-hostname) kendi istemci
    sertifikamızla** (SEC-INF-2): Cloudflare'in ortak sertifikası her Cloudflare hesabında aynıdır, başka bir zone
    üzerinden gelen bağlantıyı ayırt etmez. Kendi CA'mızla bir istemci sertifikası üretilir, Cloudflare'e yüklenip
-   dört alan adına bağlanır; CA sertifikası `certs/origin/cloudflare-origin-pull-ca.pem` adıyla kaydedilir (Caddy
+   dört alan adına bağlanır (K-90: `driver.` beşinci ana bilgisayar olarak aynı şekilde bağlanır); CA sertifikası `certs/origin/cloudflare-origin-pull-ca.pem` adıyla kaydedilir (Caddy
    yalnızca ona güvenir). Böylece sunucu IP'sine doğrudan ya da başka bir Cloudflare hesabından gelen istek Zero
    Trust'ı atlayamaz ve sahte `cf-connecting-ip` gönderemez. Ek katman: admin BFF'nin önünde Access JWT
    (`Cf-Access-Jwt-Assertion`) doğrulaması planlanmıştır (docs/acik_konular.md).
    Admin ve personel API uçları `api.` alan adından dışarıya kapalıdır (Caddy 404); admin paneli backend'e iç ağdan gider.
 6. **FCM:** Firebase servis hesabı JSON'u `secrets/app/firebase-service-account.json`; konteyner kullanıcısı (uid 10001)
    okuyabilmeli: `chown 10001 secrets/app/firebase-service-account.json && chmod 400 ...`.
-7. **DNS (Cloudflare, proxy açık):** `@`, `www`, `admin`, `api` → sunucu IP'si (A kaydı). `getawaytransfer.com` için de
+7. **DNS (Cloudflare, proxy açık):** `@`, `www`, `admin`, `driver`, `api` → sunucu IP'si (A kaydı). `getawaytransfer.com` için de
    aynı ya da Cloudflare yönlendirme kuralı. Turhost'tan gelen park NS kayıtları (`www`, `ns1`, `test`, `track` vb.) silinir.
 8. **Başlat:** `docker compose -f docker-compose.prod.yml up -d --build`. `migrate` şemayı günceller, sonra `api` ve
    `worker` açılır. İlk admin: `docker compose -f docker-compose.prod.yml run --rm api python -m app.cli seed` ve
    `... python -m app.cli create-admin --email <şirket e-postası>`.
-9. **Zero Trust:** Cloudflare > Zero Trust > Access > Applications: `admin.getawaytransfers.com`, yalnızca şirket e-postaları.
+9. **Sürücü paneli alan adı (K-90):** `driver.getawaytransfers.com` aynı `web` konteynerine gider; ayrı derleme yoktur.
+   `.env.web` içinde `DRIVER_HOST=driver.getawaytransfers.com` ve `ALLOWED_ORIGINS` listesinde `https://driver.getawaytransfers.com`
+   olmalıdır; `.env.admin` içinde `ADMIN_HOST=admin.getawaytransfers.com`. İkisi de üretimde tanımsızsa ilgili panel
+   hiçbir adreste açılmaz (kapalı başarısızlık). Sürücü çerezleri yalnızca `driver.` ana bilgisayarına yazılır
+   (`Domain` yok); müşteri ve admin oturumlarıyla paylaşılmaz. Origin sertifikası `*.getawaytransfers.com` kapsadığı için
+   yeni sertifika gerekmez; Authenticated Origin Pulls yalnızca `driver.` ana bilgisayarına da bağlanmalıdır.
+   `DRIVER_HOST` ve `ADMIN_HOST` çalışma anında (`env_file`) okunur; imajın derlemesinde tanımlı olmaları gerekmez.
+   Yayından önce bir kez doğrulayın: `curl -H 'Host: admin.getawaytransfers.com' …` 200, yabancı `Host` 404 vermeli.
+10. **Zero Trust:** Cloudflare > Zero Trust > Access > Applications: `admin.getawaytransfers.com`, yalnızca şirket e-postaları.
 
 ## Güncelleme
 

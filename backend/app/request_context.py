@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 _VERSION_RE = re.compile(r"^[0-9A-Za-z.+-]{1,30}$")
 PLATFORMS = frozenset({"web", "admin", "ios", "android"})
-APPS = frozenset({"customer", "driver", "admin", "web"})
+APPS = frozenset({"customer", "driver", "admin", "web", "web-driver"})
 
 
 @dataclass

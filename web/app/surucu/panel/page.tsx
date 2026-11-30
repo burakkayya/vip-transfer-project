@@ -32,10 +32,10 @@ function Overview() {
   const list = vehicles ?? [];
   const vehicleMissing = list.reduce((n, v) => n + v.missing_documents.length, 0);
   const todo: { text: string; href: string }[] = [];
-  if (me.missing_documents.length) todo.push({ text: `${me.missing_documents.length} kişisel belge eksik veya onay bekliyor`, href: "/surucu/belgeler" });
-  if (vehicles && list.length === 0) todo.push({ text: "Aracınızı ekleyin", href: "/surucu/hesap#araclar" });
-  else if (vehicleMissing) todo.push({ text: `${vehicleMissing} araç belgesi veya fotoğrafı eksik ya da onay bekliyor`, href: "/surucu/belgeler?arac=1" });
-  if (!me.has_photo) todo.push({ text: "Profil fotoğrafı yükleyin (yolcu sizi tanısın)", href: "/surucu/hesap" });
+  if (me.missing_documents.length) todo.push({ text: `${me.missing_documents.length} kişisel belge eksik veya onay bekliyor`, href: "/belgeler" });
+  if (vehicles && list.length === 0) todo.push({ text: "Aracınızı ekleyin", href: "/hesap#araclar" });
+  else if (vehicleMissing) todo.push({ text: `${vehicleMissing} araç belgesi veya fotoğrafı eksik ya da onay bekliyor`, href: "/belgeler?arac=1" });
+  if (!me.has_photo) todo.push({ text: "Profil fotoğrafı yükleyin (yolcu sizi tanısın)", href: "/hesap" });
   const owed = Object.entries(earnings?.owed ?? {}).filter(([, v]) => Number(v) > 0);
 
   return (
@@ -70,8 +70,8 @@ function Overview() {
         </div>
       </section>
       <div className="row">
-        <Link className="btn" href="/surucu/hakedis"><Icon name="wallet" size={18} /> Hakediş dökümü</Link>
-        <Link className="btn secondary" href="/surucu/belgeler"><Icon name="file" size={18} /> Belgeler</Link>
+        <Link className="btn" href="/hakedis"><Icon name="wallet" size={18} /> Hakediş dökümü</Link>
+        <Link className="btn secondary" href="/belgeler"><Icon name="file" size={18} /> Belgeler</Link>
       </div>
 
       <div className="dp-columns">
@@ -85,7 +85,7 @@ function Overview() {
                 <li key={a.id} className={a.days_left < 0 ? "danger" : "warn"}>
                   <Icon name="alert" size={18} />
                   <span>
-                    <Link href="/surucu/belgeler">{DOC_LABEL[a.doc_type] ?? a.doc_type}</Link>:{" "}
+                    <Link href="/belgeler">{DOC_LABEL[a.doc_type] ?? a.doc_type}</Link>:{" "}
                     {a.days_left < 0 ? "süresi doldu" : `${a.days_left} gün kaldı`} ({trDate(a.valid_until)}). Yenisini yükleyin.
                   </span>
                 </li>
@@ -99,7 +99,7 @@ function Overview() {
         <section className="card" aria-labelledby="vehicles-title">
           <h2 id="vehicles-title">Araçlarım</h2>
           {list.length === 0 ? (
-            <p className="muted">Henüz araç eklemediniz. <Link className="text-link" href="/surucu/hesap#araclar">Araç ekle</Link></p>
+            <p className="muted">Henüz araç eklemediniz. <Link className="text-link" href="/hesap#araclar">Araç ekle</Link></p>
           ) : (
             <ul className="dp-list">
               {list.map((v) => (

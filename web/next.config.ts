@@ -25,6 +25,8 @@ const NON_PAGE_SOURCE = "/:path((?:bff|_next|_vercel)(?:/.*)?|.*\\.(?:svg|png|jp
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // K-90: yerel geliştirmede sürücü paneli driver.localhost adresinde açılır.
+  allowedDevOrigins: ["driver.localhost"],
   // Geliştirme göstergesi ("N" dairesi) ekran görüntülerine ve testlere karışmasın; yalnızca `next dev`'i etkiler.
   devIndicators: false,
   async headers() {

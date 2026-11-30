@@ -31,7 +31,7 @@ export default function DriverLayout({ children }: { children: React.ReactNode }
         <ErrorReporter />
         <header className="header dp-header">
           <div className="container header-inner">
-            <Link href="/surucu" className="brand-link" aria-label="Getaway Transfers sürücü paneli">
+            <Link href="/" className="brand-link" aria-label="Getaway Transfers sürücü paneli">
               <Logo />
             </Link>
             <span className="dp-badge">Sürücü paneli</span>
