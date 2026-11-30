@@ -6,8 +6,12 @@ import { api, download, withQuery } from "@/lib/api";
 import { dt, money } from "@/lib/format";
 import { LEDGER_STATUS, PAYOUT_STATUS } from "@/lib/labels";
 
+// Hakediş türü: yolculuk, bahşiş (K-75), nakit işte yolcu gelmedi ödemesi (K-88).
+const LEDGER_KIND: Record<string, string> = { trip: "Yolculuk", tip: "Bahşiş", no_show: "Yolcu gelmedi" };
+
 interface Entry {
   id: string;
+  kind: string;
   driver_id: string;
   leg_id: string;
   gross: string;
@@ -202,6 +206,7 @@ export default function PayoutsPage() {
         empty="Kayıt yok."
         columns={[
           { key: "created", title: "Tarih", render: (e) => dt(e.created_at) },
+          { key: "kind", title: "Tür", render: (e) => LEDGER_KIND[e.kind] ?? e.kind },
           { key: "driver", title: "Sürücü", render: (e) => <a href={`/drivers/${e.driver_id}`}>{short(e.driver_id)}</a> },
           {
             key: "booking",

@@ -170,7 +170,7 @@ def list_ledger(staff: FinanceStaff, db: DbSession, p: Annotated[Page, Depends(p
          "gross": f"{r.gross_amount:.2f}", "commission": f"{r.commission_amount:.2f}",
          "net": f"{r.net_amount:.2f}", "currency": r.currency.value,
          "net_try": f"{r.net_amount_try:.2f}" if r.net_amount_try is not None else None,
-         "status": r.status.value, "created_at": r.created_at}
+         "status": r.status.value, "created_at": r.created_at, "kind": r.kind}
         for r in rows
     ]
 
@@ -194,7 +194,7 @@ def create_payouts(staff: FinanceStaff, db: DbSession, ip: ClientIp, now: Now):
             raise ServiceUnavailable("EUR hakedişleri için TRY kuru girilmeli")
         for e in entries:
             if e.net_amount_try is None:
-                e.net_amount_try = (e.net_amount * rate.rate).quantize(Decimal("0.01"))
+                e.net_amount_try = (e.net_amount * rate.payout_rate).quantize(Decimal("0.01"))  # K-88
     by_driver: dict[uuid.UUID, list[DriverLedger]] = defaultdict(list)
     for e in entries:
         by_driver[e.driver_id].append(e)

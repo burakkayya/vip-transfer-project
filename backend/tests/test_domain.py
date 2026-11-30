@@ -122,5 +122,6 @@ def test_tcmb_eur_try_parse():
     from app.providers.fx import parse_tcmb_eur_try
 
     xml = ('<Tarih_Date><Currency CurrencyCode="USD"><ForexSelling>40.1</ForexSelling></Currency>'
-           '<Currency CurrencyCode="EUR"><ForexSelling>47.3250</ForexSelling></Currency></Tarih_Date>')
+           '<Currency CurrencyCode="EUR"><ForexBuying>47.1000</ForexBuying><ForexSelling>47.3250</ForexSelling>'
+           '<BanknoteSelling></BanknoteSelling></Currency></Tarih_Date>')
     assert parse_tcmb_eur_try(xml) == D("47.3250")

@@ -194,7 +194,7 @@ def earnings(db: Session, legs: list[BookingLeg], now: datetime) -> tuple[dict[s
     by_currency: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
     done_ids = [leg.id for leg in legs if leg.status is LegStatus.COMPLETED]
     ledgers = {e.booking_leg_id: e for e in db.scalars(select(DriverLedger).where(
-        DriverLedger.booking_leg_id.in_(done_ids), DriverLedger.kind == "trip"))} if done_ids else {}
+        DriverLedger.booking_leg_id.in_(done_ids), DriverLedger.kind.in_(("trip", "no_show"))))} if done_ids else {}
     fixed_try = Decimal("0")
     to_convert = Decimal("0")  # TL karşılığı güncel kurla hesaplanacak EUR
     for leg in legs:
@@ -220,7 +220,7 @@ def earnings(db: Session, legs: list[BookingLeg], now: datetime) -> tuple[dict[s
         rate = latest_exchange_rate(db, now)
         if rate is None:
             return dict(by_currency), None
-        fixed_try += (to_convert * rate.rate).quantize(Decimal("0.01"))
+        fixed_try += (to_convert * rate.payout_rate).quantize(Decimal("0.01"))  # K-88: hakediş alış kuruyla
     return dict(by_currency), fixed_try
 
 

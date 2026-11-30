@@ -436,3 +436,10 @@ Admin ve operasyon rolüyle (destek ve muhasebe bu ekranları görmez).
 6. **Yolculuk geçmişi:** Rezervasyonlar > bir rezervasyon > "Yolculuk geçmişi". Gerekçe 5 karakterden kısayken "Geçmişi göster" pasif. Açınca: rezervasyon oluşturma (platformuyla), ödeme sayfası ve sonucu, sürücü teklifleri, atama, sürücü adımları (varış ve bitişte koordinat; harita servisine gönderilmez), mesaj gönderimi (metin yok), bildirimler, varsa olaylar; zaman sırasıyla. Açılış Denetim kayıtları'nda `booking.timeline_view` olarak görünür.
 7. **Uygulama hatası:** web, admin ya da mobil uygulamada yakalanmamış bir JavaScript hatası Olaylar'da "Uygulama/tarayıcı hatası" olarak, uyarı seviyesinde ve `kaynak: kod (ekran şablonu)` başlığıyla görünür; ileti yalnızca teknik ayrıntıdadır, e-posta gitmez (sayfa başına en fazla 5, mobilde oturum başına 10 rapor).
 8. **Saklama:** günlük görev (`retention.purge`) 2 yıldan eski geçmişi ve denetim kaydını siler, 180 günden eski olay konumlarını boşaltır. Doğrulama: `backend/tests/test_k83_observability.py::test_retention_purge_deletes_and_clears_location`.
+
+### 22. Kur ve nakit işte yolcu gelmedi (K-88)
+
+1. **Kur:** admin (muhasebe) → **Döviz kuru**: tabloda "Efektif satış" ve "Döviz alış" sütunları; worker çalışıyorsa TCMB kaydı iki kurla gelir. Elle eklemede iki alan zorunludur; alış satıştan büyükse "alış kuru satış kurundan büyük olamaz" hatası.
+2. Türkiye'den müşteriyle fiyat alın: TL tutar euro fiyat x efektif satış kuru (5'e yuvarlı).
+3. **Hakediş:** EUR bir işi tamamlayın → admin → **Sürücü hakedişleri**: TL karşılık döviz alış kuruyla hesaplanır.
+4. **Nakit işte yolcu gelmedi:** nakit (sürücüye ödenecek) manuel rezervasyonda sürücü "Vardım", bekleme süresi sonunda "Yolcu gelmedi" der. Admin (operasyon) → **Nakit iş, gelmedi**: kayıt "Karar bekleyenler"de; sürücü payı görünür. Gerekçe (en az 10 karakter) ve tutar girip **Öde** → sürücü hakedişine eklenir (pay aşılırsa hata). Ya da **Ödeme yok**. Karar verilen kayıt "Karar verilenler"e geçer; ikinci karar verilemez. Destek rolü karar veremez.

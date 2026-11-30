@@ -23,7 +23,7 @@ olur ve rezervasyon kabul edilir; gidiş-dönüşte indirim bacak başına 60 �
 | Minimum ücret | 60 € (2026-11-28) | Evet |
 | Yuvarlama adımı | 5 | Evet |
 | Gidiş-dönüş indirimi | %5 (K-30), yüzde veya sabit tutar olarak değiştirilebilir | Evet (`round_trip_discounts`) |
-| Araç tipi çarpanı | Araç tipine göre | Evet (`vehicle_types`) |
+| Araç tipi çarpanı | Minivan 1,30, VIP van 1,60, minibüs 2,00, VIP minibüs 2,40 (K-88, kesin) | Evet (`vehicle_types`) |
 
 ## Adres ve ilçe (K-28, K-58)
 
@@ -85,3 +85,7 @@ Tam gün fiyatları kesindir (K-82, 2026-11-21); günde 200 km'ye kadar yol fiya
 - Garanti ücreti iade edilmez, iade yalnızca yolculuk fiyatı üzerinden hesaplanır.
 - Hukuki yapı doğrulanmadan satışa açılmaz (bkz. yasal_ve_guvenlik.md).
 - Muhasebe karşılığı (gelir mi, prim mi) muhasebeci ile netleştirilir.
+
+## Kur (K-88)
+
+Türkiye'deki müşterinin TL fiyatı euro fiyatın TCMB efektif satış kuruyla çevrilmesiyle bulunur ve rezervasyonda dondurulur. EUR işlerde sürücü hakedişi işin bittiği andaki TCMB döviz alış kuruyla TL'ye çevrilir. Kurlar her gün TCMB'den otomatik alınır.

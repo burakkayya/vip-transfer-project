@@ -350,5 +350,6 @@ def test_fx_rejects_xml_entities():
            '<Tarih_Date><Currency CurrencyCode="EUR"><ForexSelling>&r;</ForexSelling></Currency></Tarih_Date>')
     with pytest.raises(ServiceUnavailable):
         fx.parse_tcmb_eur_try(xml)
-    ok = '<Tarih_Date><Currency CurrencyCode="EUR"><ForexSelling>38.5</ForexSelling></Currency></Tarih_Date>'
+    ok = ('<Tarih_Date><Currency CurrencyCode="EUR"><ForexBuying>38.4</ForexBuying><ForexSelling>38.5</ForexSelling>'
+          '</Currency></Tarih_Date>')
     assert fx.parse_tcmb_eur_try(ok) == Decimal("38.5")
