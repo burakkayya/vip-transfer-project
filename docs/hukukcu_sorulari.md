@@ -12,9 +12,9 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
    belirlenene kadar silme yok).
 3. **Müşteri hesabı ve rezervasyon kayıtları** (acik_konular): silme talebinde kişisel alanlar siliniyor, tutar ve
    tarih saklanıyor. Fatura ve rezervasyon kaydı için yasal süre nedir? Silinmeden önce hangi alanlar tutulmalı?
-4. **Erişim talebi (KVKK m.11)** (SEC-DATA-5): kişi "hakkımda hangi veriler var" diye sorduğunda yanıt elle
-   hazırlanıyor. 30 günlük süre ve yanıtın biçimi (yazılı, e-posta, dosya) için yeterli mi? Kimlik doğrulaması nasıl
-   yapılmalı?
+4. **Erişim talebi (KVKK m.11)** (SEC-DATA-5, K-87): admin müşterinin verilerini tek tuşla JSON dosyası olarak
+   indiriyor. Bu biçim yeterli mi, okunabilir bir PDF de gerekir mi? Dosya müşteriye hangi kanaldan (e-posta,
+   şifreli arşiv) iletilmeli, talep edenin kimliği nasıl doğrulanmalı?
 5. **Yurt dışına aktarım (KVKK m.9):**
    - Sohbet çevirisi Google Cloud Translation'a mesaj metni gönderir (kapalı; `GETAWAY_TRANSLATION_PROVIDER=off`).
    - Adres araması ve rota koordinatları Google'a gider.

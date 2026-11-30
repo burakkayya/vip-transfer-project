@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 
@@ -16,9 +17,15 @@ from app.api.admin.common import Page, page
 from app.api.deps import AdminOnly, ClientIp, DbSession, Now, OpsOrSupport, OpsStaff
 from app.errors import Conflict, DomainError, Forbidden, NotFound
 from app.models import AuditLog, AuthSession, Booking, Customer, DataRequest, Role, User
-from app.models.enums import DataRequestStatus, DataRequestType, RoleCode, UserKind, UserStatus
+from app.models.enums import (
+    DataRequestStatus,
+    DataRequestType,
+    RoleCode,
+    UserKind,
+    UserStatus,
+)
 from app.security.crypto import blind_index, mask_email, mask_phone, normalize_phone
-from app.services import audit, auth, privacy
+from app.services import audit, auth, data_export, privacy
 
 router = APIRouter(tags=["admin:people"])
 
@@ -127,6 +134,26 @@ def anonymize_customer(customer_id: uuid.UUID, staff: AdminOnly, db: DbSession, 
     audit.record(db, actor_id=staff.id, action="customer.anonymize", entity_type="customer", entity_id=c.id, ip=ip)
     db.commit()
     return {"ok": True}
+
+
+@router.get("/customers/{customer_id}/export")
+def export_customer(customer_id: uuid.UUID, staff: AdminOnly, db: DbSession, ip: ClientIp, now: Now,
+                    data_request_id: uuid.UUID | None = None):
+    """KVKK m.11 erişim talebi (SEC-DATA-5, K-87): müşterinin kendi verilerinin maskesiz dökümü (JSON).
+    Yalnızca admin; her indirme denetim kaydına yazılır. Dosya müşteriye güvenli kanaldan iletilir."""
+    c = db.get(Customer, customer_id)
+    if c is None:
+        raise NotFound("müşteri bulunamadı")
+    if c.deleted_at is not None:
+        # Anonim müşteride talep edeni doğrulayacak telefon/e-posta kalmaz; döküm kime verileceği belirsizdir.
+        raise Conflict("müşterinin verileri silinmiş", code="customer_deleted")
+    body = json.dumps(data_export.build_customer_export(db, c, now), ensure_ascii=False, indent=2)
+    audit.record(db, actor_id=staff.id, action="customer.export", entity_type="customer", entity_id=c.id, ip=ip,
+                 changes={"data_request_id": str(data_request_id)} if data_request_id else None)
+    db.commit()
+    name = f"getaway-veri-dokumu-{str(c.id)[:8]}-{now:%Y%m%d}.json"
+    return Response(body.encode("utf-8"), media_type="application/json; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename={name}", "Cache-Control": "no-store"})
 
 
 # --- Personel ve roller ------------------------------------------------------

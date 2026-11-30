@@ -207,7 +207,7 @@ Migration ya da altyapı gerektiren, yapılmayanlar:
 Hukukçu ve muhasebeciye sorulacaklar ayrı dosyalarda toplanır: `docs/hukukcu_sorulari.md`, `docs/muhasebeci_sorulari.md` (K-86).
 
 - [ ] `docs/security/` açık depoda (SEC-INF-9): açık bulgu ayrıntıları özel depoya ya da GitHub Private Security Advisories'e taşınmalı; depo sahibi kararı. `docs/test_senaryolari.md`'de admin e-postası rol adresiyle değiştirilmeli.
-- [ ] Erişim talebi (SEC-DATA-5): KVKK m.11 gereği kişi "hakkımda hangi veriler var" diye sorarsa 30 gün içinde yanıt verilir. Otomatik döküm yok; şimdilik admin panelindeki müşteri detayından elle hazırlanır (K-86). Yanıt biçimi hukukçuya sorulacak (`docs/hukukcu_sorulari.md` madde 4).
+- [x] Erişim talebi (SEC-DATA-5): 2026-11-30 (K-87) admin Müşteriler ve KVKK veri talepleri ekranında "Veri dökümü" düğmesi müşterinin verilerini JSON olarak indirir (yalnızca admin, denetim kaydı). Kalan: dosyanın müşteriye iletim kanalı ve kimlik doğrulaması hukukçuya sorulacak (`docs/hukukcu_sorulari.md` madde 4).
 - [x] Sürücü verisi silme (SEC-DATA-6): 2026-11-30 kullanıcı kararı (K-86): silinmez, saklama süresi hukukçuyla belirlenince ele alınır (`docs/hukukcu_sorulari.md` madde 2).
 - [x] Personelin ilk parolası (SEC-WEB-1): 2026-11-30 (K-86) admin panelinden açılan hesap ilk girişte parolasını değiştirmeden panele geçemez (migration 0026).
 - [ ] Geçici parolanın süresi yok (SEC-WEB-1 kalanı): hiç kullanılmayan hesap açık kalır; geçici parola ele geçerse ilk giren 2FA'yı kendi kurar. Çözüm: 72 saatlik süre ve admin'de "geçici parolayı yenile" (parola sıfırlama ucu henüz yok) ya da tek kullanımlık davet bağlantısı. O zamana kadar geçici parola ayrı kanaldan iletilir ve personel aynı gün giriş yapar.

@@ -791,7 +791,7 @@ Beş alanda bağımsız tarama (kimlik/API, veri/KVKK, web/admin, mobil, altyap�
 | SEC-DATA-2 | httpx istek logu uçuş no, place_id, depo anahtarı yazıyordu | Düşük | DÜZELTİLDİ |
 | SEC-DATA-3 | Yedeklerde saklama süresi ve silme hakkı | Orta | KISMEN (otomatik günlük yedek, sağlama değeri, izleme; sunucu dışı yaşam döngüsü ve geri yükleme sonrası komut AÇIK) |
 | SEC-DATA-4 | Anonimleştirmede yorum ve paylaşım bağlantısı kalıyordu | Düşük | DÜZELTİLDİ |
-| SEC-DATA-5 | Erişim talebi için veri dökümü yok | Orta | KABUL (elle yanıt, K-86; biçim hukukçuya sorulacak) |
+| SEC-DATA-5 | Erişim talebi için veri dökümü yok | Orta | DÜZELTİLDİ (admin tek tuşla döküm, K-87; iletim biçimi hukukçuya sorulacak) |
 | SEC-DATA-6 | Sürücü kişisel verisi için silme yolu yok | Orta | ERTELENDİ (K-86: süre belirlenene kadar silinmez) |
 | SEC-DATA-7 | Denetim kaydı listesi tüm personele açıktı | Düşük | DÜZELTİLDİ (admin ve operasyon) |
 | SEC-DATA-8 | Fernet rotasyonunda yeniden şifreleme aracı yok | Bilgi | AÇIK (MON-10 ile) |

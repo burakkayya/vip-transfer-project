@@ -5,7 +5,7 @@ import { useState } from "react";
 import CustomerForm from "@/components/CustomerForm";
 import { useCan } from "@/components/Shell";
 import { ErrorBox, Field, Msg, PageHead, Table, useAction, useData, usePager } from "@/components/ui";
-import { api, withQuery } from "@/lib/api";
+import { api, download, withQuery } from "@/lib/api";
 import { dt } from "@/lib/format";
 
 interface Customer {
@@ -36,6 +36,12 @@ export default function CustomersPage() {
     if (!confirm("Müşterinin kişisel verileri kalıcı olarak silinecek. Rezervasyon ve fatura kayıtları saklanır. Devam edilsin mi?")) return;
     const ok = await action.run(() => api(`admin/customers/${c.id}/anonymize`, { body: {} }), "Kişisel veriler silindi.");
     if (ok) void reload();
+  }
+
+  // KVKK erişim talebi (K-87): müşterinin kendi verilerinin dökümü; müşteriye güvenli kanaldan iletilir.
+  async function exportData(c: Customer) {
+    await action.run(() => download(`admin/customers/${c.id}/export`, `getaway-veri-dokumu-${c.id.slice(0, 8)}.json`),
+      "Veri dökümü indirildi. Müşteriye güvenli kanaldan iletin.");
   }
 
   return (
@@ -83,8 +89,13 @@ export default function CustomersPage() {
           {
             key: "act",
             title: "",
-            render: (c) => isAdmin && !c.deleted && (
-              <button className="btn small danger" disabled={action.busy} onClick={() => anonymize(c)}>Verileri sil</button>
+            render: (c) => isAdmin && (
+              <div className="row">
+                {!c.deleted && (<>
+                  <button className="btn small secondary" disabled={action.busy} onClick={() => exportData(c)}>Veri dökümü</button>
+                  <button className="btn small danger" disabled={action.busy} onClick={() => anonymize(c)}>Verileri sil</button>
+                </>)}
+              </div>
             ),
           },
         ]}

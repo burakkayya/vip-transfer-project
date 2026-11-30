@@ -213,6 +213,7 @@ SMS doğrulama ek kontrolleri (B-W3; `/book` Doğrulama adımı ve oturumsuz `/a
 ### 9. KVKK veri talebi
 1. Müşteri web → **Hesabım** → **Veri talep formu** → "Verilerimin silinmesi" → gönder.
 2. Admin → **KVKK veri talepleri** → **İşleme al** → **Tamamla**. Silme için admin → **Müşteriler** → **Verileri sil** (aktif rezervasyonu olmayan müşteride).
+3. **Erişim talebi (K-87):** müşteri "Verilerime erişim" talebi gönderir. Admin → **KVKK veri talepleri** satırında (ya da **Müşteriler** listesinde) **Veri dökümü** → `getaway-veri-dokumu-….json` iner: ad, telefon, e-posta, rezervasyonlar ve adresler, ödemeler, mesajlar maskesiz görünür; sürücü adı ve telefonu yoktur. Admin → **Denetim kayıtları**'nda `customer.export` satırı. Operasyon ve destek rolünde ve silinmiş müşteride düğme görünmez.
 
 ### 10. Roller ve 2FA
 1. Admin → **Kullanıcılar ve roller** → yalnızca "Muhasebe" rolüyle kullanıcı oluşturun (geçici parola).

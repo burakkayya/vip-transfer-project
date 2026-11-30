@@ -55,3 +55,17 @@ geçmez (KVKK m.4, GDPR m.5).
 - Aydınlatma metni, açık rıza ve pazarlama onayı ayrı alınır.
 - Erişim, düzeltme ve silme talepleri için `data_requests` akışı kurulur.
 - Yurt dışı müşteriler için GDPR haklarının karşılığı uygulanır.
+- Erişim talebinde admin müşterinin verilerini tek tuşla JSON olarak indirir (K-87, `app/services/data_export.py`).
+
+## Aktarılan taraflar
+
+Erişim talebi dökümündeki liste (`data_export.RECIPIENTS`) ile aynı tutulur; yeni bir dış servis eklenince ikisi
+birlikte güncellenir. Aydınlatma metni hukukçu onayındadır.
+
+| Alıcı | Aktarılan veri |
+|---|---|
+| Yolculuğu yapan sürücü | Yolcu adı, yolcu ve bagaj sayısı, alış ve bırakış adresi, uçuş bilgisi, müşteri notu, uygulama içi mesajlar (telefon paylaşılmaz) |
+| PayTR | Ad, telefon, e-posta, IP adresi, ödeme tutarı (kart bilgisi yalnızca PayTR sayfasında) |
+| Netgsm, Firebase | Telefon numarası ya da cihaz jetonu, bildirim metni |
+| Google | Yazılan adres metni, rota koordinatları |
+| AeroDataBox | Uçuş numarası ve tarih |
