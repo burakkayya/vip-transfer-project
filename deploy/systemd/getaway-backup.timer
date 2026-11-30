@@ -1,0 +1,11 @@
+[Unit]
+Description=Getaway Transfers günlük yedek zamanlayıcısı
+
+[Timer]
+# Her gün 03:15 (sunucu saati, Europe/Istanbul); sunucu o saatte kapalıysa açılınca çalışır.
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

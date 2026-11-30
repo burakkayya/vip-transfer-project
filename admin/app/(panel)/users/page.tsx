@@ -84,7 +84,7 @@ export default function UsersPage() {
         <h2>Yeni kullanıcı</h2>
         <div className="row end">
           <Field label="E-posta"><input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-          <Field label="Geçici parola" hint="En az 12 karakter. Güvenli kanaldan iletin.">
+          <Field label="Geçici parola" hint="En az 12 karakter. Güvenli kanaldan iletin; kullanıcı ilk girişte kendi parolasını belirler.">
             <input required type="password" minLength={12} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           </Field>
         </div>

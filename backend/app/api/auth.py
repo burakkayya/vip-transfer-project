@@ -75,6 +75,7 @@ class MeOut(BaseModel):
     id: str
     kind: str
     roles: list[str]
+    password_change_required: bool = False
 
 
 def _tokens(pair: auth.TokenPair) -> TokenOut:
@@ -153,6 +154,7 @@ def me(principal: CurrentPrincipal):
         id=str(principal.id),
         kind=principal.user.kind.value,
         roles=sorted(principal.user.role_codes),
+        password_change_required=principal.user.must_change_password,
     )
 
 

@@ -1,0 +1,18 @@
+# Günlük şifreli yedek (DB-12, SEC-DATA-3). Kurulum: deploy/README.md "Yedekleme".
+[Unit]
+Description=Getaway Transfers şifreli yedek
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# AGE_RECIPIENT, OFFSITE_CMD, BACKUP_PING_URL buradan okunur (dosya 600, root; repoda değil).
+EnvironmentFile=/etc/getaway/backup.env
+# rclone ve docker yapılandırması root'un ev dizininden okunur (sistem servisinde HOME tanımlı değildir).
+Environment=HOME=/root
+ExecStart=/opt/getaway/deploy/backup.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=2h
+# Çıktı journal'a yazılır: journalctl -u getaway-backup

@@ -204,10 +204,16 @@ Migration ya da altyapı gerektiren, yapılmayanlar:
 
 ## Güvenlik taraması kalanları (2026-11-30)
 
+Hukukçu ve muhasebeciye sorulacaklar ayrı dosyalarda toplanır: `docs/hukukcu_sorulari.md`, `docs/muhasebeci_sorulari.md` (K-86).
+
 - [ ] `docs/security/` açık depoda (SEC-INF-9): açık bulgu ayrıntıları özel depoya ya da GitHub Private Security Advisories'e taşınmalı; depo sahibi kararı. `docs/test_senaryolari.md`'de admin e-postası rol adresiyle değiştirilmeli.
-- [ ] Erişim talebi için müşteri veri dökümü (SEC-DATA-5) ve sürücü verisi silme/anonimleştirme (SEC-DATA-6); belge saklama süresi hukukçuyla.
-- [ ] Personelin ilk parolasının ilk girişte değiştirilmesi ya da tek kullanımlık davet bağlantısı (SEC-WEB-1, AUTH-02 kalanı); parola değişikliğinde TOTP şartı (SEC-AUTH-8 kalanı).
+- [ ] Erişim talebi (SEC-DATA-5): KVKK m.11 gereği kişi "hakkımda hangi veriler var" diye sorarsa 30 gün içinde yanıt verilir. Otomatik döküm yok; şimdilik admin panelindeki müşteri detayından elle hazırlanır (K-86). Yanıt biçimi hukukçuya sorulacak (`docs/hukukcu_sorulari.md` madde 4).
+- [x] Sürücü verisi silme (SEC-DATA-6): 2026-11-30 kullanıcı kararı (K-86): silinmez, saklama süresi hukukçuyla belirlenince ele alınır (`docs/hukukcu_sorulari.md` madde 2).
+- [x] Personelin ilk parolası (SEC-WEB-1): 2026-11-30 (K-86) admin panelinden açılan hesap ilk girişte parolasını değiştirmeden panele geçemez (migration 0026).
+- [ ] Geçici parolanın süresi yok (SEC-WEB-1 kalanı): hiç kullanılmayan hesap açık kalır; geçici parola ele geçerse ilk giren 2FA'yı kendi kurar. Çözüm: 72 saatlik süre ve admin'de "geçici parolayı yenile" (parola sıfırlama ucu henüz yok) ya da tek kullanımlık davet bağlantısı. O zamana kadar geçici parola ayrı kanaldan iletilir ve personel aynı gün giriş yapar.
+- [ ] Parola değişikliğinde TOTP şartı (SEC-AUTH-8 kalanı).
 - [ ] Admin BFF'de Cloudflare Access JWT doğrulaması ve alan adı başına AOP istemci sertifikası (SEC-INF-2); `dev-api` tüneline Access (SEC-INF-3).
-- [ ] Yedek otomasyonu: sunucu dışı yaşam döngüsü, imza/sağlama değeri, geri yükleme sonrası silme taleplerini yeniden uygulayan komut (SEC-DATA-3, SEC-INF-12).
+- [x] Yedek otomasyonu (SEC-DATA-3): 2026-11-30 (K-86) systemd zamanlayıcısı (her gün 03:15), sağlama değeri, çakışma kilidi, izleme adresine başarı/hata bildirimi (`deploy/systemd/`, `deploy/backup.env.example`). Sunucuda kurulum `deploy/README.md` "Yedekleme".
+- [ ] Yedek kalanları: sunucu dışı depoda 14 günlük yaşam döngüsü kuralı (depo seçilince), geri yükleme sonrası silme taleplerini yeniden uygulayan komut (SEC-INF-12, şimdilik runbook adımı), aylık geri yükleme denemesi.
 - [ ] Mobil: belge seçici önbellek kopyalarının silinmesi (expo-file-system, SEC-MOB-4), kök rota oturum koruması (SEC-MOB-7), yolların `apiPath` ile kurulması (SEC-MOB-8).
 - [ ] Refresh yeniden kullanım geçmişi (SEC-AUTH-9), pytest'in üretim imajından çıkarılması (SEC-INF-8), CI yapıtlarında gizli değer taraması (SEC-INF-13), admin middleware statik uzantı listesi (SEC-WEB-5), Next 16 geçişi (SEC-WEB-6).

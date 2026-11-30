@@ -296,6 +296,7 @@ def create_staff_user(
     roles: list[RoleCode],
     actor_id: uuid.UUID | None,
     ip: str | None = None,
+    must_change_password: bool = False,
 ) -> User:
     email = normalize_email(email)
     if db.scalar(select(User).where(User.email_hash == blind_index(email))):
@@ -309,6 +310,7 @@ def create_staff_user(
         email_hash=blind_index(email),
         password_hash=hash_password(password),
         roles=role_rows,
+        must_change_password=must_change_password,
     )
     db.add(user)
     db.flush()
@@ -338,6 +340,7 @@ def change_staff_password(db: Session, user: User, current: str, new: str, ip: s
     if current == new:
         raise Forbidden("yeni parola eskisiyle aynı olamaz", code="same_password")
     user.password_hash = hash_password(new)
+    user.must_change_password = False
     audit.record(db, actor_id=user.id, action="staff_user.change_password", entity_type="user",
                  entity_id=user.id, ip=ip)
 

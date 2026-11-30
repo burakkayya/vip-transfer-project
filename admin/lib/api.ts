@@ -32,6 +32,11 @@ async function request(path: string, init: { method?: string; body?: unknown }):
   if (res.status === 401 && !path.startsWith("auth/staff")) {
     window.location.href = "/login";
   }
+  // SEC-WEB-1: geçici parola değiştirilmeden personel uçları açılmaz.
+  if (res.status === 403 && window.location.pathname !== "/account") {
+    const data = await res.clone().json().catch(() => null);
+    if (data?.error?.code === "password_change_required") window.location.href = "/account";
+  }
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     const err = data?.error;
@@ -82,6 +87,8 @@ export function errorMessage(e: unknown): string {
         .map((x) => `${x.loc.slice(1).join(".")}: ${x.msg}`)
         .join("; ");
     }
+    if (e.code === "wrong_password") return "Mevcut (geçici) parola hatalı.";
+    if (e.code === "same_password") return "Yeni parola eskisiyle aynı olamaz.";
     if (e.status === 403) return "Bu işlem için yetkiniz yok.";
     return e.message;
   }

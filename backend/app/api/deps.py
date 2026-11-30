@@ -187,6 +187,10 @@ def require_staff(*allowed: RoleCode) -> Callable[[Principal], Principal]:
     def dependency(principal: CurrentPrincipal) -> Principal:
         if principal.user.kind is not UserKind.STAFF:
             raise Forbidden("personel hesabı gerekli")
+        # SEC-WEB-1: geçici parolayla giren personel yalnızca parola değiştirme, oturum bilgisi ve çıkış
+        # uçlarını kullanabilir (bunlar require_staff kullanmaz).
+        if principal.user.must_change_password:
+            raise Forbidden("devam etmek için parolanızı değiştirin", code="password_change_required")
         if not principal.user.role_codes & allowed_codes:
             raise Forbidden("bu işlem için yetkiniz yok")
         return principal

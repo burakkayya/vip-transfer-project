@@ -63,8 +63,20 @@ tek yönlü olabilir; veritabanı değişikliği içeren sürümden önce yedek 
 
 - `backup.sh`: veritabanı dökümü (`pg_dump -Fc`) ve belge deposu, **age ile şifreli** (`AGE_RECIPIENT` zorunlu; döküm
   diske düz yazılmaz). `KEEP_DAYS` (14) günden eskiler silinir; `OFFSITE_CMD` ile sunucu dışı kopya (Türkiye'de S3
-  uyumlu depo). Cron: `15 3 * * * AGE_RECIPIENT=age1... /opt/getaway/deploy/backup.sh >> /var/log/getaway-backup.log 2>&1`.
-  age özel anahtarı sunucuda tutulmaz (şirket parola kasası).
+  uyumlu depo). age özel anahtarı sunucuda tutulmaz (şirket parola kasası). Her yedeğin yanına `sha256-*.txt`
+  yazılır; aynı anda iki yedek çalışmaz.
+- **Otomatik yedek (her gün 03:15, systemd):**
+  ```sh
+  sudo install -d -m 700 /etc/getaway
+  sudo install -m 600 deploy/backup.env.example /etc/getaway/backup.env   # AGE_RECIPIENT, OFFSITE_CMD, BACKUP_PING_URL doldurulur
+  sudo apt install -y age rclone
+  sudo cp deploy/systemd/getaway-backup.{service,timer} /etc/systemd/system/
+  sudo systemctl daemon-reload && sudo systemctl enable --now getaway-backup.timer
+  sudo systemctl start getaway-backup.service && journalctl -u getaway-backup -n 20   # ilk yedeği elle deneyin
+  systemctl list-timers getaway-backup.timer                                         # sonraki çalışma
+  ```
+  Repo `/opt/getaway` dışında ise servis dosyasındaki `ExecStart` yolu düzeltilir. `BACKUP_PING_URL` için bir
+  izleme aracında günlük "push" denetimi açılır; yedek hata verirse ya da hiç çalışmazsa uyarı gelir.
 - **Anahtarların yedeği:** `.env.prod` (özellikle `GETAWAY_FIELD_ENCRYPTION_KEYS`, `GETAWAY_BLIND_INDEX_KEY`,
   `GETAWAY_JWT_SECRET`), `.env.migrate` ve `secrets/` olmadan şifreli alanlar ve belgeler **geri getirilemez**.
   Kurulumdan hemen sonra bunların bir kopyası şirket parola kasasına (sunucu dışına) konur.

@@ -789,14 +789,14 @@ Beş alanda bağımsız tarama (kimlik/API, veri/KVKK, web/admin, mobil, altyap�
 | SEC-AUTH-9 | Refresh yeniden kullanım tespiti yalnızca bir nesil | Düşük | AÇIK |
 | SEC-AUTH-10 | Üretim ayarında geniş güvenilir proxy, boş Netgsm kimliği kabul ediliyordu | Düşük | DÜZELTİLDİ |
 | SEC-DATA-2 | httpx istek logu uçuş no, place_id, depo anahtarı yazıyordu | Düşük | DÜZELTİLDİ |
-| SEC-DATA-3 | Yedeklerde saklama süresi ve silme hakkı | Orta | KISMEN (rehber: yaşam döngüsü, geri yükleme sonrası yeniden uygulama; otomasyon AÇIK) |
+| SEC-DATA-3 | Yedeklerde saklama süresi ve silme hakkı | Orta | KISMEN (otomatik günlük yedek, sağlama değeri, izleme; sunucu dışı yaşam döngüsü ve geri yükleme sonrası komut AÇIK) |
 | SEC-DATA-4 | Anonimleştirmede yorum ve paylaşım bağlantısı kalıyordu | Düşük | DÜZELTİLDİ |
-| SEC-DATA-5 | Erişim talebi için veri dökümü yok | Orta | AÇIK |
-| SEC-DATA-6 | Sürücü kişisel verisi için silme yolu yok | Orta | AÇIK (hukukçu süresi bekliyor) |
+| SEC-DATA-5 | Erişim talebi için veri dökümü yok | Orta | KABUL (elle yanıt, K-86; biçim hukukçuya sorulacak) |
+| SEC-DATA-6 | Sürücü kişisel verisi için silme yolu yok | Orta | ERTELENDİ (K-86: süre belirlenene kadar silinmez) |
 | SEC-DATA-7 | Denetim kaydı listesi tüm personele açıktı | Düşük | DÜZELTİLDİ (admin ve operasyon) |
 | SEC-DATA-8 | Fernet rotasyonunda yeniden şifreleme aracı yok | Bilgi | AÇIK (MON-10 ile) |
 | SEC-DATA-9 | Saklama fonksiyonu alt sınırı politikadan kısaydı | Bilgi | DÜZELTİLDİ (730/180 gün) |
-| SEC-WEB-1 | Personelin ilk parolası değiştirilmeye zorlanmıyor (AUTH-02 kısmen) | Düşük | AÇIK |
+| SEC-WEB-1 | Personelin ilk parolası değiştirilmeye zorlanmıyor (AUTH-02 kısmen) | Düşük | KISMEN (ilk girişte değişiklik zorunlu, migration 0026; geçici parolanın süresi AÇIK) |
 | SEC-WEB-2 | Web BFF'de gövde sınırı yoktu | Düşük | DÜZELTİLDİ (64 KB; Caddy request_body) |
 | SEC-WEB-3 | Web BFF JSON yanıtlarında Cache-Control yoktu | Düşük | DÜZELTİLDİ (no-store) |
 | SEC-WEB-4 | Üretim CSP'sinde backend iç adresi | Bilgi | DÜZELTİLDİ |

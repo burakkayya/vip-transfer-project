@@ -83,12 +83,12 @@ Tam liste: `kararlar.md` (K-01 ... K-55). Son eklenenler (2026-10-31, 2026-11-02
 | Mobil müşteri ve sürücü | Tamamlandı, 2026-11-29 nakit tahsil ve "Şirkete ödenecek" (K-84); 2026-11-23 JavaScript hata raporu, istek kimliği ve platform/sürüm başlıkları (K-83); 2026-11-21 müşteride gün iptali, sürücüde gün sonu km (K-80); müşteri günlük kiralama ekranı, sürücüde günlük iş etiketi, serbest bitiş noktası ve müşteri notu / gün planı (K-79); 2026-11-18 sürücü Belgeler ekranı "Sürücü detayları" / "Araç detayları" (K-78), dosya yükleme XMLHttpRequest ile, yetkili görüntüler jetonla; 2026-11-15 müşteri uygulaması 12 dil ve Arapçada sağdan sola (K-77), lint tabanı 0, `onDark` saydamlık ölçeği, "7 ilde hizmet"; 2026-10-31 Uber tarzı yeni tasarım; web önizlemede uçtan uca denendi; 2026-11-08 Android emülatöründe gerçek Google haritası ve rezervasyon rotası doğrulandı; Uber tarzı akış (havuz, navigasyon, arka plan konum, sohbet, bitirme); 2026-11-10 iOS simülatörde (GitHub Actions, Maestro) müşteri ve sürücü uçtan uca geçti; 2026-11-10 yolculuk durumu canlı etkinliği (iOS Canlı Etkinlik, Android kalıcı bildirim, K-59), serbest adres araması, Android emülatör iş akışı; iOS ve Android'de Google Haritalar | APNs (iOS uygulama kapalıyken bildirim; Android FCM 2026-11-09 tamam), mağaza konum izni beyanı, iOS gerçek cihaz (arka plan konum, APNs); Android Maps anahtarı (kendi derlememiz için) ve iOS harita doğrulaması, Arapça düzenin gerçek cihazda gözden geçirilmesi, push, mağaza derlemesi |
 | Ön yüz testleri | Altyapı kuruldu (K-40): web/admin Playwright + axe smoke, ESLint; mobil jest-expo + RNTL, ESLint; `scripts/` testleri; `scripts/ui-shots` | Lint taban ihlalleri (web 0, admin 2 uyarı, mobil 0; `ui-review/lint-taban.md`), ekran bazlı e2e ve axe testleri (arayüz taraması; web ortak dosyalar B-W0, ana sayfa B-W1 ve rezervasyon sihirbazı B-W2 ve SMS doğrulama B-W3 ve ödeme B-W4 ve ödeme sonucu B-W5 ve rezervasyon detayı B-W6 tamamlandı: `web/e2e/shared.spec.ts`, `web/e2e/home.spec.ts`, `web/e2e/book.spec.ts`, `web/e2e/otp.spec.ts`, `web/e2e/pay.spec.ts`, `web/e2e/payment-result.spec.ts`, `web/e2e/booking-detail.spec.ts`) |
 | Geliştirme süreci | Claude ajan düzeni (K-53): `code-reviewer`, `qa-tester`, `ui-auditor`; riske göre çağrılır (kök `CLAUDE.md`); GitHub CI (backend, mobil, web, admin testleri ve lint tabanı) | Playwright e2e ve `next build` CI'da yok |
-| Güvenlik | 2026-11-14 uçtan uca denetim: tehdit modeli, 94 bulgu, Faz 0, Faz 1 ve Faz 2'nin kod tarafı uygulandı (`docs/security/`); CI güvenlik taraması (gitleaks, bandit, pip-audit, npm audit, CodeQL), Dependabot, `SECURITY.md`, CODEOWNERS | Migration ve altyapı gerektirenler (DB rolleri, koordinat şifreleme, saklama süresi görevleri, hata izleme, runbook), mobil sertifika sabitleme; ayrıntı `acik_konular.md` "Güvenlik denetimi" |
+| Güvenlik | 2026-11-14 uçtan uca denetim: tehdit modeli, 94 bulgu, Faz 0, Faz 1 ve Faz 2'nin kod tarafı uygulandı (`docs/security/`); CI güvenlik taraması (gitleaks, bandit, pip-audit, npm audit, CodeQL), Dependabot, `SECURITY.md`, CODEOWNERS; 2026-11-30 canlı öncesi tarama (49 bulgu, `findings.md`), personel ilk parola zorunluluğu, otomatik şifreli yedek (K-86) | Migration ve altyapı gerektirenler (DB rolleri, koordinat şifreleme, saklama süresi görevleri, hata izleme, runbook), mobil sertifika sabitleme; ayrıntı `acik_konular.md` "Güvenlik denetimi" |
 | Yasal metinler | Taslak | Hukukçu onayı, şirket bilgileri (`web/lib/site.ts`) |
 
 ## 7. Açık konular
 
-`acik_konular.md`. Hukuki ve ödeme maddeleri doğrulanmadan ilgili özellikler canlıya alınmaz.
+`acik_konular.md`. Hukuki ve ödeme maddeleri doğrulanmadan ilgili özellikler canlıya alınmaz. Hukukçu ve muhasebeci soruları: `hukukcu_sorulari.md`, `muhasebeci_sorulari.md`.
 
 ## 8. Dosya dizini
 
@@ -102,6 +102,7 @@ Tam liste: `kararlar.md` (K-01 ... K-55). Son eklenenler (2026-10-31, 2026-11-02
 | `is_modeli.md`, `fiyatlandirma.md`, `odeme.md` | İş, fiyat ve ödeme kuralları |
 | `veritabani.md`, `teknoloji.md`, `ekranlar.md` | Teknik tasarım |
 | `yasal_ve_guvenlik.md` | Yasal gereksinimler ve veri güvenliği |
+| `hukukcu_sorulari.md`, `muhasebeci_sorulari.md` | Hukukçu ve muhasebeciye sorulacaklar (görüşme listesi) |
 | `security/` | Güvenlik denetimi: `threat-model.md`, `findings.md` (bulgular ve durumları), `remediation-plan.md`, `checklist.md`, `client-ip.md` |
 | `mvp_plani.md` | MVP ve tam sürüm kapsamı |
 | `test_senaryolari.md` | Ekrandan test senaryoları ve hesaplar |

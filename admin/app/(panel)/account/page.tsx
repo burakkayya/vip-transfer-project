@@ -2,11 +2,14 @@
 
 import { useState } from "react";
 import { Field, Msg, PageHead, useAction } from "@/components/ui";
+import { useMe } from "@/components/Shell";
 import { api } from "@/lib/api";
 
 /** Personelin kendi parolasını değiştirmesi. Diğer cihazlardaki oturumlar kapatılır. */
 export default function AccountPage() {
   const action = useAction();
+  const me = useMe();
+  const required = me.password_change_required === true;
   const [form, setForm] = useState({ current: "", next: "", repeat: "" });
   const mismatch = form.repeat !== "" && form.next !== form.repeat;
 
@@ -17,13 +20,18 @@ export default function AccountPage() {
       "Parolanız değiştirildi. Diğer cihazlardaki oturumlar kapatıldı.",
     );
     if (ok) setForm({ current: "", next: "", repeat: "" });
+    // Zorunlu değişiklikten sonra panel yeniden yüklenir (menü ve yetkiler açılır).
+    if (ok && required) window.location.href = "/";
   }
 
   return (
     <div className="stack" style={{ maxWidth: 480 }}>
       <PageHead title="Parolamı değiştir" />
+      {required && (
+        <p className="alert info">Hesabınız geçici bir parolayla açıldı. Panele devam etmek için kendi parolanızı belirleyin.</p>
+      )}
       <form className="card stack" onSubmit={submit}>
-        <Field label="Mevcut parola">
+        <Field label={required ? "Geçici parola" : "Mevcut parola"}>
           <input type="password" required autoComplete="current-password" value={form.current}
             onChange={(e) => setForm({ ...form, current: e.target.value })} />
         </Field>

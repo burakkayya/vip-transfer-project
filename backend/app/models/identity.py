@@ -51,6 +51,9 @@ class User(Base):
     mfa_attempts: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
     # Son kabul edilen TOTP zaman adımı; aynı ya da eski adımın kodu tekrar kabul edilmez.
     totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    # SEC-WEB-1: admin panelinden açılan personel geçici parolayla girer; parolasını değiştirene kadar
+    # personel uçları 403 password_change_required döner.
+    must_change_password: Mapped[bool] = mapped_column(default=False, server_default="false")
 
     roles: Mapped[list[Role]] = relationship(secondary=user_roles, lazy="selectin")
 

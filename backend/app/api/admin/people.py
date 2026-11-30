@@ -140,7 +140,8 @@ class StaffIn(BaseModel):
 
 def _staff_row(u: User) -> dict:
     return {"id": str(u.id), "email": u.email, "roles": sorted(u.role_codes), "status": u.status.value,
-            "two_factor_enabled": u.two_factor_enabled, "last_login_at": u.last_login_at}
+            "two_factor_enabled": u.two_factor_enabled, "last_login_at": u.last_login_at,
+            "must_change_password": u.must_change_password}
 
 
 @router.get("/users")
@@ -154,7 +155,7 @@ def list_staff(staff: AdminOnly, db: DbSession):
 def create_staff(body: StaffIn, staff: AdminOnly, db: DbSession, ip: ClientIp):
     try:
         u = auth.create_staff_user(db, email=body.email, password=body.password, roles=body.roles,
-                                   actor_id=staff.id, ip=ip)
+                                   actor_id=staff.id, ip=ip, must_change_password=True)
     except ValueError as exc:
         raise DomainError(str(exc)) from exc
     db.commit()
