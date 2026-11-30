@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Alert } from "react-native";
-import { api, clearTokens, loadSession, saveTokens, setSignedOutHandler } from "./api";
+import { api, clearTokens, loadSession, saveTokens, setSignedOutHandler, settleRefresh } from "./api";
+import { clearLocalAccountData } from "./localCleanup";
 import { t, tTr } from "./i18n";
 import { endActiveLiveTrip } from "./liveTrip";
 import { serverLogout, type ServerLogoutResult } from "./logout";
@@ -39,7 +40,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [signedIn, setSignedIn] = useState(false);
 
   useEffect(() => {
-    setSignedOutHandler(() => setSignedIn(false));
+    setSignedOutHandler(() => {
+      setSignedIn(false);
+      void clearLocalAccountData();
+    });
     // Güvenli depo okunamazsa (ör. Keychain erişimi yok) uygulama yükleme ekranında kalmasın: oturumsuz açılır.
     loadSession()
       .catch((e: unknown) => {
@@ -75,7 +79,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       // Yerel oturum her durumda kapanır.
       clearRegisteredPushToken();
       for (const key of ACCOUNT_KEYS) await step(key, () => storage.remove(key));
+      // SEC-MOB-2: süren yenileme bitsin; jetonlar silindikten sonra geri yazılmasın (oturum sürümü de korur).
+      await step("yenileme", settleRefresh);
       await step("jetonlar", clearTokens);
+      await step("yerel veri", clearLocalAccountData);
       setSignedIn(false);
     }
     return { server };

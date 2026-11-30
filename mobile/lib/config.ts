@@ -21,5 +21,24 @@ assertSecureApiUrl(API_URL, { dev: __DEV__, allowLocalHttp: extra.allowLocalHttp
 export function reachable(url: string): string {
   return url.replace(/^http:\/\/(localhost|127\.0\.0\.1):8000/, API_URL);
 }
+
+/**
+ * SEC-MOB-6: ödeme ve bahşiş sayfası yalnızca izinli adreste açılır (https PayTR; geliştirmede API'nin sahte ödeme
+ * sayfası). Liste dışı adres (yanlış yapılandırma, araya girme) açılmaz, hata gösterilir.
+ */
+export function paymentPageUrl(raw: string): string {
+  const url = reachable(raw);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error("payment_url_invalid");
+  }
+  const api = new URL(API_URL);
+  const paytr = parsed.protocol === "https:" && parsed.host === "www.paytr.com";
+  const devMock = __DEV__ && parsed.origin === api.origin;
+  if (!paytr && !devMock) throw new Error("payment_url_invalid");
+  return url;
+}
 export const GOOGLE_MAPS_IOS = extra.googleMapsIos === true;
 export const GOOGLE_MAPS_ANDROID = extra.googleMapsAndroid === true;

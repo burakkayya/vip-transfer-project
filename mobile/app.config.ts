@@ -158,6 +158,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: isDriver ? "com.getawaytransfers.driver" : "com.getawaytransfers.app",
+      // MOB-11: uygulama verisi Android yedeğine girmez (jetonlar zaten SecureStore'da, yedekten çıkarılmış).
+      allowBackup: false,
       permissions: isDriver
         ? [
             "ACCESS_FINE_LOCATION",
