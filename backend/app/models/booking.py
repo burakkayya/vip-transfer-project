@@ -170,6 +170,10 @@ class BookingLeg(Base):
     # K-63 kanıtlı bekleme: sürücünün "Vardım" anı ve "Yolcu gelmedi" kaydı.
     arrived_at: Mapped[datetime | None]
     no_show_at: Mapped[datetime | None]
+    # K-88: nakit işte yolcu gelmediğinde operasyon kararı: "paid" (sürücüye ödeme) ya da "rejected".
+    cash_no_show_resolution: Mapped[str | None] = mapped_column(String(10))
+    cash_no_show_resolved_at: Mapped[datetime | None]
+    cash_no_show_resolved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     # K-79 günlük kiralama: sürücünün gün sonunda beyan ettiği km (aşım bilgisi için; tahsil edilmez).
     day_km_used: Mapped[int | None]
     day_reported_at: Mapped[datetime | None]

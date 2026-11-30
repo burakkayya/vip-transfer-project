@@ -337,26 +337,29 @@ def deactivate_commission(rule_id: int, staff: AdminOnly, db: DbSession, ip: Cli
 
 
 class ExchangeRateIn(BaseModel):
-    rate: Decimal = Field(gt=0, le=1000)
+    rate: Decimal = Field(gt=0, le=1000)  # müşteri fiyatı: efektif satış
+    buying_rate: Decimal = Field(gt=0, le=1000)  # hakediş: döviz alış
     valid_from: datetime | None = None
 
 
 @router.get("/exchange-rates")
 def list_rates(staff: FinanceStaff, db: DbSession):
     rows = db.scalars(select(ExchangeRate).order_by(ExchangeRate.valid_from.desc()).limit(100))
-    return [_row(r, "id", "base", "quote", "rate", "source", "valid_from") for r in rows]
+    return [_row(r, "id", "base", "quote", "rate", "buying_rate", "source", "valid_from") for r in rows]
 
 
 @router.post("/exchange-rates", status_code=201)
 def create_rate(body: ExchangeRateIn, staff: FinanceStaff, db: DbSession, ip: ClientIp, now: Now):
-    """Açık konu: kurun otomatik (TCMB) mi manuel mi girileceği netleşmedi; şimdilik manuel."""
-    r = ExchangeRate(rate=body.rate, source="manuel", valid_from=body.valid_from or now)
+    """Kur her gün TCMB'den otomatik alınır (K-33, K-88); elle giriş acil durum yedeğidir."""
+    if body.buying_rate > body.rate:
+        raise DomainError("alış kuru satış kurundan büyük olamaz", code="invalid_rate")
+    r = ExchangeRate(rate=body.rate, buying_rate=body.buying_rate, source="manuel", valid_from=body.valid_from or now)
     db.add(r)
     db.flush()
     audit.record(db, actor_id=staff.id, action="exchange_rate.create", entity_type="exchange_rate",
-                 entity_id=r.id, changes={"rate": body.rate}, ip=ip)
+                 entity_id=r.id, changes={"rate": body.rate, "buying_rate": body.buying_rate}, ip=ip)
     db.commit()
-    return _row(r, "id", "base", "quote", "rate", "source", "valid_from")
+    return _row(r, "id", "base", "quote", "rate", "buying_rate", "source", "valid_from")
 
 
 # --- Bildirim şablonları -----------------------------------------------------

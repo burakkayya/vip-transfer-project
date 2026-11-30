@@ -184,7 +184,7 @@ def on_tip_result(db: Session, payment: Payment, provider: PaymentProvider, *, p
         net_try = parts.net
     else:
         fx = latest_exchange_rate(db, now)
-        net_try = (parts.net * fx.rate).quantize(Decimal("0.01")) if fx else None
+        net_try = (parts.net * fx.payout_rate).quantize(Decimal("0.01")) if fx else None  # K-88 alış kuru
     db.add(DriverLedger(driver_id=rating.driver_id, booking_leg_id=leg.id, gross_amount=parts.gross,
                         commission_amount=parts.commission, net_amount=parts.net, currency=payment.currency,
                         net_amount_try=net_try, kind="tip"))

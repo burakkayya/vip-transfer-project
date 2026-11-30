@@ -2,6 +2,7 @@
 
 - Yolculuk sohbeti (K-50) personel tarafından yalnızca gerekçe yazılarak açılır; her açılış gerekçesiyle denetim
   kaydına düşer. Mesajlar yolculuktan 30 gün sonra silindiği için daha eski sohbet boş döner.
+- Nakit işte yolcu gelmedi (K-88): para alınmadığından hakediş oluşmaz; operasyon sürücüye ödeme ya da ret kararı verir.
 - Müşterinin kendisinin bitirdiği yolculuklar (K-48) planlanan ve gerçekleşen süreyle listelenir; erken bitiş
   ve sürücü/yolcu anlaşmazlıkları buradan incelenir.
 """
@@ -10,21 +11,32 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime, time, timedelta
-from typing import Annotated
+from decimal import Decimal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func, select
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, contains_eager
 
+from app import commission
 from app.api.admin.common import Page, page
-from app.api.deps import ClientIp, DbSession, OpsOrSupport
-from app.errors import NotFound
+from app.api.deps import ClientIp, DbSession, Now, OpsOrSupport, OpsStaff
+from app.errors import Conflict, DomainError, NotFound
 from app.localtime import LOCAL_TZ
-from app.models import Booking, BookingLeg, Driver, TripEvent, TripMessage, User
-from app.models.enums import TripEventType, UserKind
+from app.models import (
+    Booking,
+    BookingLeg,
+    Driver,
+    DriverLedger,
+    TripEvent,
+    TripMessage,
+    User,
+)
+from app.models.enums import Currency, TripEventType, UserKind
 from app.services import audit
 from app.services.messages import RETENTION
+from app.services.quotes import latest_exchange_rate
 
 router = APIRouter(tags=["admin:trip-review"])
 
@@ -136,3 +148,94 @@ def customer_finished(
             "driver_name": leg.driver.full_name if leg.driver else None,
         })
     return out
+
+
+# --- K-88: nakit işte "yolcu gelmedi" kararı -------------------------------------------------------------------
+
+NO_SHOW_KIND = "no_show"  # driver_ledger.kind (bacak başına tek kayıt)
+
+
+@router.get("/cash-no-shows")
+def list_cash_no_shows(staff: OpsStaff, db: DbSession, p: Annotated[Page, Depends(page)], resolved: bool = False):
+    """Sürücüye nakit ödenecek işte yolcu gelmedi: para alınmadığı için hakediş oluşmaz, operasyon karar verir.
+    `resolved=false`: karar bekleyenler (eskiden yeniye), `true`: karar verilenler (yeniden eskiye)."""
+    q = (select(BookingLeg).join(Booking, Booking.id == BookingLeg.booking_id)
+         .where(Booking.cash_by_driver.is_(True), BookingLeg.no_show_at.is_not(None)))
+    if resolved:
+        q = q.where(BookingLeg.cash_no_show_resolution.is_not(None)).order_by(BookingLeg.cash_no_show_resolved_at.desc())
+    else:
+        q = q.where(BookingLeg.cash_no_show_resolution.is_(None)).order_by(BookingLeg.no_show_at)
+    legs = list(db.scalars(q.options(contains_eager(BookingLeg.booking)).limit(p.limit).offset(p.offset)))
+    paid = {e.booking_leg_id: e for e in db.scalars(select(DriverLedger).where(
+        DriverLedger.booking_leg_id.in_([leg.id for leg in legs]), DriverLedger.kind == NO_SHOW_KIND))} if legs else {}
+    out = []
+    for leg in legs:
+        b = leg.booking
+        share = commission.leg_split(leg).net
+        entry = paid.get(leg.id)
+        out.append({
+            "leg_id": str(leg.id),
+            "booking_id": str(b.id),
+            "booking_code": b.booking_code,
+            "leg_order": leg.leg_order,
+            "route": f"{leg.pickup_region.name} → {leg.dropoff_region.name}",
+            "pickup_at": leg.pickup_at,
+            "arrived_at": leg.arrived_at,
+            "no_show_at": leg.no_show_at,
+            "driver_name": leg.driver.full_name if leg.driver else None,
+            "total_amount": f"{b.total_amount:.2f}",
+            "currency": b.currency.value,
+            "driver_share": f"{share:.2f}",
+            "resolution": leg.cash_no_show_resolution,
+            "resolved_at": leg.cash_no_show_resolved_at,
+            "paid_amount": f"{entry.net_amount:.2f}" if entry else None,
+        })
+    return out
+
+
+class CashNoShowDecisionIn(BaseModel):
+    decision: Literal["pay", "reject"]
+    # Sürücüye ödenecek tutar (rezervasyon para biriminde); en çok sürücünün bu işteki payı.
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=300)]
+
+
+@router.post("/cash-no-shows/{leg_id}")
+def decide_cash_no_show(leg_id: uuid.UUID, body: CashNoShowDecisionIn, staff: OpsStaff, db: DbSession,
+                        ip: ClientIp, now: Now):
+    """Operasyon olay konumlarına ve bekleme süresine bakıp karar verir. Ödeme sürücü hakedişine eklenir
+    (komisyonsuz; EUR işte yolcu gelmedi anındaki TCMB alış kuruyla TL'ye çevrilir). Karar bir kez verilir."""
+    # Yalnızca bacak satırı kilitlenir (joined yüklenen sürücü ilişkisi outer join; FOR UPDATE ona uygulanamaz).
+    leg = db.scalar(select(BookingLeg).where(BookingLeg.id == leg_id).with_for_update(of=BookingLeg)
+                    .execution_options(populate_existing=True))
+    if leg is None or not leg.booking.cash_by_driver or leg.no_show_at is None:
+        raise NotFound("nakit işte yolcu gelmedi kaydı bulunamadı")
+    if leg.cash_no_show_resolution is not None:
+        raise Conflict("bu iş için karar verilmiş", code="already_resolved")
+    if leg.driver_id is None:
+        raise Conflict("işte sürücü yok", code="no_driver")
+    b = leg.booking
+    changes: dict = {"decision": body.decision, "reason": body.reason}
+    if body.decision == "pay":
+        share = commission.leg_split(leg).net
+        if body.amount is None:
+            raise DomainError("ödenecek tutar gerekli", code="amount_required")
+        if body.amount > share:
+            raise DomainError(f"tutar sürücünün bu işteki payını ({share:.2f}) aşamaz", code="amount_too_high")
+        if b.currency is Currency.TRY:
+            net_try = body.amount
+        else:
+            # K-88: iş bittiği andaki (yolcu gelmedi kaydı) TCMB alış kuru; karar günü değil.
+            rate = latest_exchange_rate(db, leg.no_show_at)
+            net_try = (body.amount * rate.payout_rate).quantize(Decimal("0.01")) if rate else None
+        db.add(DriverLedger(driver_id=leg.driver_id, booking_leg_id=leg.id, gross_amount=body.amount,
+                            commission_amount=Decimal(0), net_amount=body.amount, currency=b.currency,
+                            net_amount_try=net_try, kind=NO_SHOW_KIND))
+        changes.update(amount=body.amount, currency=b.currency)
+    leg.cash_no_show_resolution = "paid" if body.decision == "pay" else "rejected"
+    leg.cash_no_show_resolved_at = now
+    leg.cash_no_show_resolved_by = staff.id
+    audit.record(db, actor_id=staff.id, action="booking_leg.cash_no_show_decision", entity_type="booking_leg",
+                 entity_id=leg.id, changes=changes, ip=ip)
+    db.commit()
+    return {"ok": True, "resolution": leg.cash_no_show_resolution}

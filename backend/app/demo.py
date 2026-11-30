@@ -101,6 +101,6 @@ def run(db: Session) -> list[str]:
     today = local_date(datetime.now(timezone.utc))
     out = [_driver(db, d, today) for d in DEMO_DRIVERS]
     if db.scalar(select(ExchangeRate).limit(1)) is None:
-        db.add(ExchangeRate(rate=Decimal("36.5000"), source="demo", valid_from=datetime.now(timezone.utc) - timedelta(days=1)))
+        db.add(ExchangeRate(rate=Decimal("36.5000"), buying_rate=Decimal("36.2000"), source="demo", valid_from=datetime.now(timezone.utc) - timedelta(days=1)))
         out.append("EUR/TRY kuru eklendi: 36,50")
     return out

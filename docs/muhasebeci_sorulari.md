@@ -24,13 +24,13 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
 
 ## Sürücü ödemeleri (hakediş)
 
-9. **Hakedişte kur:** müşteri euro öder, sürücüye TL ödenir. Hangi andaki kur kullanılmalı (ödeme anı, yolculuk günü,
-   hakediş ödeme günü)? Kur farkı kimde kalır?
+9. **Hakedişte kur:** müşteri euro öder, sürücüye TL ödenir. Karar (K-88): işin bittiği andaki TCMB döviz alış kuru;
+   müşteri TL fiyatı TCMB efektif satış kuruyla. Bu kurlar fatura ve kayıt açısından uygun mu? Kur farkı nasıl kaydedilir?
 10. **Sürücü vergi durumu:** şahıs şirketi, serbest meslek ya da şirket olan sürücüye ödemede stopaj veya belge farkı var
     mı? Kayıtta hangi bilgiler (vergi no, IBAN) zorunlu?
 11. **Geri alma (mahsup):** ödenmiş hakedişten sonra iade olursa sürücüden geri alma nasıl kayda geçer? (K-57)
 12. **Yolcu gelmedi (no-show) ve geç iptal:** müşteriden alınan iptal ücretinden sürücüye ödeme yapılırsa kaydı nasıl
-    olur?
+    olur? Nakit işte yolcu gelmezse operasyon sürücüye gelir almadan ödeme yapabiliyor (K-88); bu ödemenin kaydı?
 
 ## Kayıt ve saklama
 

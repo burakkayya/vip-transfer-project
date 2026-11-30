@@ -170,7 +170,8 @@ class CommissionRule(Base):
 
 
 class ExchangeRate(Base):
-    """EUR -> TRY kuru. TRY fiyatı bu kurla hesaplanır, rezervasyonda dondurulur."""
+    """EUR -> TRY kuru (K-88). `rate`: müşteri TL fiyatı (TCMB efektif satış), rezervasyonda dondurulur.
+    `buying_rate`: sürücü hakedişinin TL karşılığı (TCMB döviz alış), iş bittiği anda uygulanır."""
 
     __tablename__ = "exchange_rates"
 
@@ -178,6 +179,12 @@ class ExchangeRate(Base):
     base: Mapped[str] = mapped_column(String(3), default="EUR")
     quote: Mapped[str] = mapped_column(String(3), default="TRY")
     rate: Mapped[Decimal] = mapped_column(Numeric(12, 4))
+    buying_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     source: Mapped[str] = mapped_column(String(50))  # manuel, tcmb
     valid_from: Mapped[datetime]
     created_at: Mapped[datetime] = created_at()
+
+    @property
+    def payout_rate(self) -> Decimal:
+        """Hakedişte kullanılan kur. Alış kuru olmayan eski/elle kayıtlarda müşteri kuru kullanılır."""
+        return self.buying_rate if self.buying_rate is not None else self.rate

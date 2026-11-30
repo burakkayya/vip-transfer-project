@@ -62,19 +62,24 @@ def purge_trip_messages(db: Session, now: datetime) -> int:
 
 
 def refresh_exchange_rate(db: Session, now: datetime) -> int:
-    """K-33: EUR/TRY kuru TCMB'den otomatik alınır. Değişmediyse yeni kayıt açılmaz.
+    """K-33, K-88: EUR/TRY kurları TCMB'den otomatik alınır (efektif satış ve döviz alış). İkisi de
+    değişmediyse yeni kayıt açılmaz.
 
     Kaynağa ulaşılamazsa son kur geçerli kalır (rezervasyonlar kuru zaten dondurur).
     """
     try:
-        rate = fx.fetch_eur_try()
+        rates = fx.fetch_rates()
     except ServiceUnavailable as exc:
         log.warning("kur güncellenemedi: %s", exc)
         return 0
     last = latest_exchange_rate(db, now)
-    if last is not None and last.rate == rate:
+    # Alış kuru yayımlanmadıysa satış kuru yine güncellenir; hakediş son bilinen alış kuruyla sürer.
+    buying = rates.buying if rates.buying is not None else (last.buying_rate if last is not None else None)
+    if rates.buying is None:
+        log.warning("TCMB alış kuru yok; son bilinen alış kuru kullanılıyor")
+    if last is not None and last.rate == rates.selling and last.buying_rate == buying:
         return 0
-    db.add(ExchangeRate(rate=rate, source="tcmb", valid_from=now))
+    db.add(ExchangeRate(rate=rates.selling, buying_rate=buying, source="tcmb", valid_from=now))
     return 1
 
 

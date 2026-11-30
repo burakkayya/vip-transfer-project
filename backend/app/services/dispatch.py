@@ -994,10 +994,10 @@ def _on_leg_finished(db: Session, leg: BookingLeg, now: datetime, *, no_show: bo
     if booking.currency is Currency.TRY:
         net_try = split.net
     else:
-        # EUR tahsil edilir, sürücüye TL ödenir; kur, iş tamamlandığı andaki kurdur (K-13).
+        # EUR tahsil edilir, sürücüye TL ödenir; kur, iş tamamlandığı andaki TCMB alış kurudur (K-13, K-88).
         # Kur yoksa boş kalır, hakediş ödemesi oluşturulurken o günün kuruyla doldurulur.
         rate = latest_exchange_rate(db, now)
-        net_try = (split.net * rate.rate).quantize(Decimal("0.01")) if rate else None
+        net_try = (split.net * rate.payout_rate).quantize(Decimal("0.01")) if rate else None
     db.add(
         DriverLedger(
             driver_id=leg.driver_id,
