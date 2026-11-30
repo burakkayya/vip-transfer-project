@@ -49,8 +49,9 @@ def test_photo_upload_paths_are_body_limited():
     assert not is_upload_path("/api/v1/me/bookings")
 
 
-def test_huge_pixel_image_rejected_before_decode():
-    img = Image.new("1", (8000, 6000))  # 48 MP, küçük dosya
+@pytest.mark.parametrize("size", [(8000, 6000), (6000, 5000)])  # 48 MP ve 30 MP (> 25 MP fotoğraf sınırı)
+def test_huge_pixel_image_rejected_before_decode(size):
+    img = Image.new("1", size)  # küçük dosya, büyük çözünürlük
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     with pytest.raises(DomainError) as exc:
@@ -78,9 +79,16 @@ def test_password_change_failures_are_counted(client, db):
         r = client.post(f"{API}/auth/staff/password", headers=headers,
                         json={"current_password": "yanlis parola 123", "new_password": "yeni guvenli parola"})
         assert r.json()["error"]["code"] == "wrong_password"
+        # 401 değil: BFF 401'de jeton yenileyip tekrar dener (çift sayım) ve oturumu kapatırdı.
+        assert r.status_code == 403
     db.expire_all()
     user = db.scalar(select(User).where(User.id == me["id"]))
-    assert (user.failed_login_count or 0) >= 2
+    assert user.failed_login_count == 2
+    from app.models import AuditLog
+    assert db.scalar(select(AuditLog.id).where(AuditLog.action == "staff.password_change_failed",
+                                               AuditLog.entity_id == str(user.id))) is not None
+    # Oturum açık kalır.
+    assert client.get(f"{API}/auth/me", headers=headers).status_code == 200
 
 
 def test_audit_log_list_not_for_support_or_accounting(client, db):
@@ -100,7 +108,12 @@ def test_trusted_proxies_too_broad_rejected():
         Settings(env="test", trusted_proxies=["0.0.0.0/0"])
     with pytest.raises(ValidationError):
         Settings(env="test", trusted_proxies=["::/0"])
-    assert Settings(env="test", trusted_proxies=["172.16.0.0/12"]).trusted_proxies == ["172.16.0.0/12"]
+    with pytest.raises(ValidationError):
+        Settings(env="test", trusted_proxies=["2001:db8::/32"])  # özel olmayan geniş IPv6
+    with pytest.raises(ValidationError):
+        Settings(env="test", trusted_proxies=["8.0.0.0/8"])
+    for ok in (["172.16.0.0/12"], ["10.0.0.0/8"], ["203.0.113.0/24"], ["fd00:1::/64"]):
+        assert Settings(env="test", trusted_proxies=ok).trusted_proxies == ok
 
 
 def test_httpx_request_log_silenced():

@@ -141,6 +141,8 @@ def on_assigned(leg: BookingLeg, now: datetime) -> None:
 
 MAX_PHOTO_SIDE = 1200
 Image.MAX_IMAGE_PIXELS = 40_000_000  # çözülme bombasına karşı
+# SEC-AUTH-3: fotoğraf için daha düşük sınır (25 MP; RGB dönüşümü istek başına ~75 MB).
+MAX_PHOTO_PIXELS = 25_000_000
 
 
 def clean_photo(content_type: str, data: bytes) -> bytes:
@@ -156,7 +158,7 @@ def clean_photo(content_type: str, data: bytes) -> bytes:
     try:
         with Image.open(io.BytesIO(data)) as img:
             # SEC-AUTH-3: piksel sınırı çözmeden önce (uyarı değil hata); büyük PNG bellek tüketmesin.
-            if img.width * img.height > Image.MAX_IMAGE_PIXELS:
+            if img.width * img.height > MAX_PHOTO_PIXELS:
                 raise DomainError("fotoğraf çözünürlüğü çok yüksek", code="file_too_large")
             img = ImageOps.exif_transpose(img).convert("RGB")
             img.thumbnail((MAX_PHOTO_SIDE, MAX_PHOTO_SIDE))

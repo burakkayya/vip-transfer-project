@@ -33,6 +33,10 @@ def _is_public_https(url: str) -> bool:
     return parsed.scheme == "https" and bool(host) and host not in _LOCAL_HOSTS and not host.endswith(".localhost")
 
 
+_PRIVATE_NETS = tuple(ipaddress.ip_network(n) for n in
+                      ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "fc00::/7", "::1/128"))
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", env_prefix="GETAWAY_", extra="ignore"
@@ -279,8 +283,11 @@ class Settings(BaseSettings):
         # Hatalı CIDR açılışta reddedilir; sessizce "hiçbir şeye güvenme"ye düşmesin.
         for cidr in v:
             net = ipaddress.ip_network(cidr.strip(), strict=False)
-            # SEC-AUTH-10: 0.0.0.0/0 gibi geniş ağ herkesin istemci IP başlığı uydurmasına izin verir.
-            if net.prefixlen < (8 if net.version == 4 else 32):
+            # SEC-AUTH-10: geniş ağ herkesin istemci IP başlığı uydurmasına izin verir. Özel ağlar (RFC 1918,
+            # ULA) iç ağ için yeterince geniş olabilir; diğer ağlar dar olmalı (IPv4 /24, IPv6 /64).
+            private = any(net.subnet_of(p) for p in _PRIVATE_NETS if p.version == net.version)
+            if (private and net.prefixlen < (8 if net.version == 4 else 7)) or \
+                    (not private and net.prefixlen < (24 if net.version == 4 else 64)):
                 raise ValueError("güvenilir proxy ağı çok geniş (GETAWAY_TRUSTED_PROXIES)")
         return [c.strip() for c in v]
 

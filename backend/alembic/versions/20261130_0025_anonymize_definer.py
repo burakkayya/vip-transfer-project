@@ -18,6 +18,30 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+_RETENTION_0024 = """
+CREATE OR REPLACE FUNCTION retention_purge_protected(
+    activity_before timestamptz, location_before timestamptz, audit_before timestamptz)
+RETURNS TABLE (activities bigint, activity_locations bigint, audits bigint)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+    IF activity_before > now() - interval '365 days' OR audit_before > now() - interval '365 days'
+       OR location_before > now() - interval '30 days' THEN
+        RAISE EXCEPTION 'saklama sınırı en kısa süreden yeni olamaz';
+    END IF;
+    PERFORM set_config('getaway.retention_purge', 'on', true);
+    DELETE FROM booking_activities WHERE occurred_at < activity_before;
+    GET DIAGNOSTICS activities = ROW_COUNT;
+    UPDATE booking_activities SET location = NULL WHERE location IS NOT NULL AND occurred_at < location_before;
+    GET DIAGNOSTICS activity_locations = ROW_COUNT;
+    DELETE FROM audit_logs WHERE created_at < audit_before;
+    GET DIAGNOSTICS audits = ROW_COUNT;
+    PERFORM set_config('getaway.retention_purge', 'off', true);
+    RETURN NEXT;
+END;
+$$;
+"""
+
+
 def upgrade() -> None:
     op.execute(
         """
@@ -69,3 +93,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DROP FUNCTION IF EXISTS anonymize_customer_activity_locations(uuid)")
+    # 0024'teki alt sınırlar (365/30 gün) geri gelir.
+    op.execute(_RETENTION_0024)

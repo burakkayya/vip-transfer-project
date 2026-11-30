@@ -18,7 +18,7 @@ umask 077
 COMPOSE="docker compose -f docker-compose.prod.yml"
 
 # Döküm doğrudan şifreleyiciye akar; düz metin diske hiç yazılmaz.
-$COMPOSE exec -T db pg_dump -U getaway -Fc getaway | age -r "$AGE_RECIPIENT" -o "$BACKUP_DIR/db-$STAMP.dump.age"
+$COMPOSE exec -T db sh -c 'PGPASSWORD="$(cat /run/secrets/db_password)" pg_dump -U getaway -Fc getaway' | age -r "$AGE_RECIPIENT" -o "$BACKUP_DIR/db-$STAMP.dump.age"
 $COMPOSE exec -T api tar -C /app/var -czf - storage | age -r "$AGE_RECIPIENT" -o "$BACKUP_DIR/storage-$STAMP.tar.gz.age"
 # Boş ya da çok küçük döküm başarısız sayılır (eski yedekler bu durumda silinmez).
 if [ "$(stat -c %s "$BACKUP_DIR/db-$STAMP.dump.age")" -lt 1024 ]; then

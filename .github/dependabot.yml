@@ -159,9 +159,10 @@ updates:
       time: "05:00"
       timezone: Europe/Istanbul
     open-pull-requests-limit: 2
+    # Python/Node minor geçişi (3.12 -> 3.13) lock dosyası ve CI ile birlikte elle yapılır; digest/yama güncellemeleri gelir.
     ignore:
       - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       base-images:
         patterns: ["*"]

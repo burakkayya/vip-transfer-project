@@ -36,7 +36,8 @@ export function paymentPageUrl(raw: string): string {
   }
   const api = new URL(API_URL);
   const paytr = parsed.protocol === "https:" && parsed.host === "www.paytr.com";
-  const devMock = __DEV__ && parsed.origin === api.origin;
+  // Sahte ödeme sayfası yalnızca geliştirmede ve yerel http'ye izinli test derlemesinde (emülatör CI) açılır.
+  const devMock = (__DEV__ || extra.allowLocalHttp === true) && parsed.origin === api.origin;
   if (!paytr && !devMock) throw new Error("payment_url_invalid");
   return url;
 }

@@ -328,12 +328,13 @@ def change_staff_password(db: Session, user: User, current: str, new: str, ip: s
     """Personel kendi parolasını değiştirir; diğer oturumları kapatılır. SEC-AUTH-8: hatalı mevcut parola giriş
     hatası gibi sayılır (çalınmış oturumla parola tahmini kilide takılır)."""
     now = datetime.now(timezone.utc)
+    # 401 değil 403: BFF 401'i süresi dolmuş jeton sanıp yeniler ve isteği tekrarlar (çift sayım, oturum kapanır).
     if _is_locked(user, now) or _ip_locked(user.id, ip):
-        raise Unauthorized("mevcut parola hatalı", code="wrong_password")
+        raise Forbidden("mevcut parola hatalı", code="wrong_password")
     if not verify_password(user.password_hash, current):
         _register_failure(db, user, now, ip, stage="password_change")
         db.commit()  # sayaç kalıcı olsun (hata yanıtı işlemi geri alır)
-        raise Unauthorized("mevcut parola hatalı", code="wrong_password")
+        raise Forbidden("mevcut parola hatalı", code="wrong_password")
     if current == new:
         raise Forbidden("yeni parola eskisiyle aynı olamaz", code="same_password")
     user.password_hash = hash_password(new)
@@ -425,7 +426,8 @@ def _register_failure(db: Session, user: User, now: datetime, ip: str | None, *,
         user.failed_login_started_at = now
     user.failed_login_count = (user.failed_login_count or 0) + 1
     ip_failures = _bump_ip_failures(user.id, ip)
-    action = "staff.login_failed" if stage == "password" else "staff.2fa_failed"
+    action = {"password": "staff.login_failed", "password_change": "staff.password_change_failed"}.get(
+        stage, "staff.2fa_failed")
     audit.record(db, actor_id=user.id, action=action, entity_type="user", entity_id=user.id,
                  changes={"failures": user.failed_login_count, "ip_failures": ip_failures}, ip=ip)
     account_limit = s.staff_login_account_max_failures if ip_failures is not None else s.staff_login_max_failures
