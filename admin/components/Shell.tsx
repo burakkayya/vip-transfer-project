@@ -12,6 +12,7 @@ interface Me {
   id: string;
   kind: string;
   roles: string[];
+  password_change_required?: boolean;
 }
 
 const SessionContext = createContext<Me | null>(null);
@@ -45,7 +46,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   // K-83: menüdeki çözülmemiş olay sayısı; dakikada bir yenilenir (yalnızca olayları görebilen roller).
   useEffect(() => {
-    if (!me || !can(me.roles, ["operasyon"])) return;
+    if (!me || me.password_change_required || !can(me.roles, ["operasyon"])) return;
     let alive = true;
     const load = () =>
       api<{ active: number; critical: number }>("admin/incidents/count")
@@ -59,16 +60,23 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     };
   }, [me]);
 
+  // SEC-WEB-1: geçici parolayla giren personel önce parolasını değiştirir.
+  const mustChange = me?.password_change_required === true;
+  useEffect(() => {
+    if (mustChange && pathname !== "/account") router.replace("/account");
+  }, [mustChange, pathname, router]);
+
   // Genel panele yetkisi olmayan (ör. yalnızca muhasebe) kullanıcı ilk yetkili sayfasına gider.
   useEffect(() => {
-    if (!me || pathname !== "/") return;
+    if (!me || me.password_change_required || pathname !== "/") return;
     const nav = allowedNav(me.roles);
     if (nav.length && nav[0].href !== "/") router.replace(nav[0].href);
   }, [me, pathname, router]);
 
   if (!me) return null;
+  if (mustChange && pathname !== "/account") return null;
 
-  const nav = allowedNav(me.roles);
+  const nav = mustChange ? [] : allowedNav(me.roles);
   const counts = incidentCounts;
   const current = itemFor(pathname);
   const allowed = current ? nav.includes(current) : true;

@@ -171,6 +171,8 @@ jobs:
       GETAWAY_QUOTES_RATE_LIMIT_PER_MINUTE: "100000"
       GETAWAY_QUOTES_GLOBAL_RATE_LIMIT_PER_MINUTE: "100000"
       ALLOWED_ORIGINS: http://localhost:3000 http://localhost:3001
+      # SEC-WEB-4: üretim CSP'si backend adresini çerçevelemez; e2e'deki sahte ödeme sayfası için açıkça izin.
+      CSP_EXTRA_FRAME_SRC: http://localhost:8000
       ADMIN_E2E_EMAIL: e2e-admin@getawaytransfers.com
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

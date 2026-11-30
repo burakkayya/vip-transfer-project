@@ -32,10 +32,14 @@ Bu klasör sunucuya kurulum için gereken her şeyi içerir. Gizli değerler hi�
 5. **Cloudflare Origin sertifikası ve Authenticated Origin Pulls:** Cloudflare > SSL/TLS > Origin Server > Create
    Certificate (`getawaytransfers.com`, `*.getawaytransfers.com`, `getawaytransfer.com`, `*.getawaytransfer.com`).
    Sertifika `certs/origin/origin.pem`, anahtar `certs/origin/origin.key`. SSL/TLS modu **Full (strict)**.
-   SSL/TLS > Origin Server > **Authenticated Origin Pulls: Açık**; Cloudflare'in yayımladığı Origin Pull CA
-   sertifikası `certs/origin/cloudflare-origin-pull-ca.pem` olarak kaydedilir. Caddy yalnızca Cloudflare'in istemci
-   sertifikasıyla gelen bağlantıyı kabul eder: sunucu IP'sine doğrudan gelen istek Zero Trust'ı atlayamaz ve sahte
-   `cf-connecting-ip` gönderemez.
+   SSL/TLS > Origin Server > **Authenticated Origin Pulls: Açık** ve **alan adı başına (per-hostname) kendi istemci
+   sertifikamızla** (SEC-INF-2): Cloudflare'in ortak sertifikası her Cloudflare hesabında aynıdır, başka bir zone
+   üzerinden gelen bağlantıyı ayırt etmez. Kendi CA'mızla bir istemci sertifikası üretilir, Cloudflare'e yüklenip
+   dört alan adına bağlanır; CA sertifikası `certs/origin/cloudflare-origin-pull-ca.pem` adıyla kaydedilir (Caddy
+   yalnızca ona güvenir). Böylece sunucu IP'sine doğrudan ya da başka bir Cloudflare hesabından gelen istek Zero
+   Trust'ı atlayamaz ve sahte `cf-connecting-ip` gönderemez. Ek katman: admin BFF'nin önünde Access JWT
+   (`Cf-Access-Jwt-Assertion`) doğrulaması planlanmıştır (docs/acik_konular.md).
+   Admin ve personel API uçları `api.` alan adından dışarıya kapalıdır (Caddy 404); admin paneli backend'e iç ağdan gider.
 6. **FCM:** Firebase servis hesabı JSON'u `secrets/app/firebase-service-account.json`; konteyner kullanıcısı (uid 10001)
    okuyabilmeli: `chown 10001 secrets/app/firebase-service-account.json && chmod 400 ...`.
 7. **DNS (Cloudflare, proxy açık):** `@`, `www`, `admin`, `api` → sunucu IP'si (A kaydı). `getawaytransfer.com` için de
@@ -59,14 +63,33 @@ tek yönlü olabilir; veritabanı değişikliği içeren sürümden önce yedek 
 
 - `backup.sh`: veritabanı dökümü (`pg_dump -Fc`) ve belge deposu, **age ile şifreli** (`AGE_RECIPIENT` zorunlu; döküm
   diske düz yazılmaz). `KEEP_DAYS` (14) günden eskiler silinir; `OFFSITE_CMD` ile sunucu dışı kopya (Türkiye'de S3
-  uyumlu depo). Cron: `15 3 * * * AGE_RECIPIENT=age1... /opt/getaway/deploy/backup.sh >> /var/log/getaway-backup.log 2>&1`.
-  age özel anahtarı sunucuda tutulmaz (şirket parola kasası).
+  uyumlu depo). age özel anahtarı sunucuda tutulmaz (şirket parola kasası). Her yedeğin yanına `sha256-*.txt`
+  yazılır; aynı anda iki yedek çalışmaz.
+- **Otomatik yedek (her gün 03:15, systemd):**
+  ```sh
+  sudo install -d -m 700 /etc/getaway
+  sudo install -m 600 deploy/backup.env.example /etc/getaway/backup.env   # AGE_RECIPIENT, OFFSITE_CMD, BACKUP_PING_URL doldurulur
+  sudo apt install -y age rclone
+  sudo cp deploy/systemd/getaway-backup.{service,timer} /etc/systemd/system/
+  sudo systemctl daemon-reload && sudo systemctl enable --now getaway-backup.timer
+  sudo systemctl start getaway-backup.service && journalctl -u getaway-backup -n 20   # ilk yedeği elle deneyin
+  systemctl list-timers getaway-backup.timer                                         # sonraki çalışma
+  ```
+  Repo `/opt/getaway` dışında ise servis dosyasındaki `ExecStart` yolu düzeltilir. `BACKUP_PING_URL` için bir
+  izleme aracında günlük "push" denetimi açılır; yedek hata verirse ya da hiç çalışmazsa uyarı gelir.
 - **Anahtarların yedeği:** `.env.prod` (özellikle `GETAWAY_FIELD_ENCRYPTION_KEYS`, `GETAWAY_BLIND_INDEX_KEY`,
   `GETAWAY_JWT_SECRET`), `.env.migrate` ve `secrets/` olmadan şifreli alanlar ve belgeler **geri getirilemez**.
   Kurulumdan hemen sonra bunların bir kopyası şirket parola kasasına (sunucu dışına) konur.
 - `GETAWAY_STORAGE_PROVIDER=s3` ise belgeler sağlayıcıda durur; o depoda nesne sürümleme açılır (yerel tar boş kalır).
 - `restore.sh <db-dökümü.age> [depo-arşivi.age]` (`AGE_IDENTITY` ile): onay ister, api/worker'ı durdurur, geri
   yükler, hata olsa da servisleri yeniden başlatır.
+- **Geri yüklemeden sonra (SEC-INF-12, KVKK):** yedek tarihinden sonra tamamlanan silme talepleri yeniden uygulanır
+  (denetim kaydında `customer.anonymize` / `data_request.complete`; admin > Veri talepleri). Yedek dosyalarının
+  sağlama değerleri (`sha256sum`) ayrı bir yerde tutulur; sunucu dışı depoda yaşam döngüsü kuralıyla 14 günden eski
+  yedekler silinir (SEC-DATA-3), S3 belge deposunda eski sürümler en çok 30 gün tutulur.
+- **İç CA (SEC-INF-11):** `certs/internal/ca.key` sertifikalar üretildikten sonra kasaya alınıp sunucudan silinir.
+  Sunucu sertifikaları 825 gün geçerlidir; bitişten bir ay önce `gen-internal-certs.sh` CA anahtarı geri getirilerek
+  yeniden çalıştırılır (takvime yazın).
 - Ayda bir geri yükleme staging'de denenir.
 
 ## İzleme
@@ -79,6 +102,14 @@ tek yönlü olabilir; veritabanı değişikliği içeren sürümden önce yedek 
   loglanmaz). Dışarıdan bir uptime
   izleyici (ör. UptimeRobot) `https://api.getawaytransfers.com/health` adresini yoklar.
 - Olaylar: backend hataları admin "Olaylar" ekranına düşer ve `GETAWAY_INCIDENT_ALERT_EMAILS` adreslerine e-posta gider.
+
+## Geliştirme tüneli (SEC-INF-3)
+
+`dev-api.getawaytransfers.com` tüneli yalnızca PayTR testi sırasında açılır ve iş bitince kapatılır. Açıkken
+yerel geliştirme backend'i (test OTP kodu, sahte ödeme, API belgeleri) internete açıktır; yerel veritabanına gerçek
+kişisel veri girilmez. Cloudflare Zero Trust'ta `dev-api.` için bir Access uygulaması tanımlanır (yalnızca ekip
+e-postaları), PayTR bildirim yolu (`/api/v1/payments/paytr/callback`) için yalnızca bypass kuralı. Canlıya
+geçince tünel ve DNS kaydı silinir; `~/.cloudflared/cert.pem` zone yetkisi verdiği için korunur ya da iptal edilir.
 
 ## Staging
 

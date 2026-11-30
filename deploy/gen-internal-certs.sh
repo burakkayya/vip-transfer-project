@@ -25,11 +25,19 @@ issue() { # $1 = hizmet adı (db | redis)
 issue db
 issue redis
 
+# SEC-INF-5: Postgres yalnızca TLS'li ve parolalı (scram) bağlantı kabul eder; yerel soket bakım için açık.
+cat > "$OUT/db/pg_hba.conf" <<'HBA'
+local   all   all                 scram-sha-256
+hostssl all   all   0.0.0.0/0     scram-sha-256
+hostssl all   all   ::/0          scram-sha-256
+HBA
+chmod 644 "$OUT/db/pg_hba.conf"
+
 # Postgres anahtarı 0600 ve postgres kullanıcısına ait olmalı (imajda uid 999).
 chmod 600 "$OUT/db/server.key"
 chown 999:999 "$OUT/db/server.key" "$OUT/db/server.crt" 2>/dev/null || echo "uyarı: db anahtarının sahibi 999 yapılamadı (sudo ile çalıştırın)"
 # Redis imajında kullanıcı uid 999.
-chown 999:999 "$OUT/redis/server.key" 2>/dev/null || true
+chown 999:999 "$OUT/redis/server.key" || echo "uyarı: redis anahtarının sahibi 999 yapılamadı (sudo ile çalıştırın)"
 chmod 640 "$OUT/redis/server.key"
 
 # Redis ayrıcalık düşürerek (redis kullanıcısı, imajın kendi setpriv yöntemi) çalışır; parola yapılandırma
@@ -37,10 +45,10 @@ chmod 640 "$OUT/redis/server.key"
 cat > "$OUT/redis/start-redis.sh" <<'SH'
 set -eu
 umask 077
-printf 'requirepass "%s"\n' "$(cat /run/secrets/redis_password)" > /data/redis-auth.conf
-chown redis:redis /data /data/redis-auth.conf
-exec setpriv --reuid redis --regid redis --clear-groups redis-server /data/redis-auth.conf \
-  --port 0 --tls-port 6380 --dir /data --appendonly yes \
+printf 'requirepass "%s"\n' "$(cat /run/secrets/redis_password)" > /run/redis/redis-auth.conf
+chown redis:redis /data /run/redis/redis-auth.conf
+exec setpriv --reuid redis --regid redis --clear-groups redis-server /run/redis/redis-auth.conf \
+  --port 0 --tls-port 6380 --dir /data --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction \
   --tls-cert-file /certs/server.crt --tls-key-file /certs/server.key --tls-ca-cert-file /certs/ca.crt \
   --tls-auth-clients no
 SH
@@ -48,4 +56,5 @@ SH
 cat > "$OUT/redis/ping-redis.sh" <<'SH'
 REDISCLI_AUTH="$(cat /run/secrets/redis_password)" redis-cli --tls --cacert /certs/ca.crt -h localhost -p 6380 ping | grep -q PONG
 SH
-echo "iç sertifikalar hazır: $OUT"
+# SEC-INF-11: CA anahtarı sunucuda bırakılmaz; şirket kasasına alınıp buradan silinmeli (yenilemede geri getirilir).
+echo "iç sertifikalar hazır: $OUT. ÖNEMLİ: $OUT/ca.key dosyasını kasaya alıp sunucudan silin; sertifikalar 825 gün geçerli."

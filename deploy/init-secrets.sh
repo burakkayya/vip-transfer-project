@@ -4,8 +4,8 @@
 # deploy/.env.prod dosyasının sonuna eklenir (dosya yoksa şablondan kopyalanır). Var olan değerlere dokunmaz.
 set -eu
 cd "$(dirname "$0")"
-mkdir -p secrets/app
 umask 077
+mkdir -p secrets/app
 
 gen() { python3 -c "import secrets; print(secrets.token_urlsafe($1))"; }
 

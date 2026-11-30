@@ -51,6 +51,9 @@ def configure(log_format: str) -> None:
     if _configured:
         return
     _configured = True
+    # SEC-DATA-2: httpx istek logu tam URL yazar (uçuş numarası, Google yer kimliği, depo anahtarı); yalnızca uyarı.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     root = logging.getLogger()
     if log_format == "json":
         handler = logging.StreamHandler()

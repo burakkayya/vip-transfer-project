@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useCan } from "@/components/Shell";
 import { Badge, ErrorBox, Field, Msg, PageHead, Select, Table, useAction, useData } from "@/components/ui";
-import { api, withQuery } from "@/lib/api";
+import { api, download, withQuery } from "@/lib/api";
 import { dt } from "@/lib/format";
 import { DATA_REQUEST_STATUS, DATA_REQUEST_TYPE } from "@/lib/labels";
 
@@ -27,6 +28,13 @@ export default function DataRequestsPage() {
   const action = useAction();
   const [notes, setNotes] = useState<Record<string, string>>({});
   const now = Date.now();
+  const isAdmin = useCan()();
+
+  // Erişim talebi (K-87): dökümü yalnızca admin indirir; müşteriye güvenli kanaldan iletilir.
+  async function exportData(r: Req) {
+    await action.run(() => download(withQuery(`admin/customers/${r.customer_id}/export`, { data_request_id: r.id }), `getaway-veri-dokumu-${r.customer_id.slice(0, 8)}.json`),
+      "Veri dökümü indirildi. Müşteriye güvenli kanaldan iletin.");
+  }
 
   async function update(r: Req, next: string) {
     // Silme talebini tamamlamak müşterinin kişisel verilerini geri dönüşsüz siler (yalnızca admin; aktif
@@ -72,12 +80,17 @@ export default function DataRequestsPage() {
           {
             key: "act",
             title: "",
-            render: (r) => !r.completed_at && (
+            render: (r) => (
               <div className="row">
+                {isAdmin && r.request_type === "erisim" && !r.completed_at && (
+                  <button className="btn small secondary" disabled={action.busy} onClick={() => exportData(r)}>Veri dökümü</button>
+                )}
+                {!r.completed_at && (<>
                 <input placeholder="Not" style={{ width: 140 }} value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
                 {r.status === "acik" && <button className="btn small secondary" onClick={() => update(r, "isleniyor")}>İşleme al</button>}
                 <button className="btn small" onClick={() => update(r, "tamamlandi")}>Tamamla</button>
                 <button className="btn small danger" onClick={() => update(r, "reddedildi")}>Reddet</button>
+                </>)}
               </div>
             ),
           },

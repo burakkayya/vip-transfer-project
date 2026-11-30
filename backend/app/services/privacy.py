@@ -26,6 +26,7 @@ from app.models import (
     Refund,
     TripEvent,
     TripMessage,
+    TripRating,
     TripUpdate,
 )
 from app.models.enums import BookingStatus, DataRequestStatus, DataRequestType, UserStatus
@@ -85,6 +86,7 @@ def anonymize_customer(db: Session, c: Customer, now: datetime) -> None:
     for b in db.scalars(select(Booking).where(Booking.customer_id == c.id)):
         b.passenger_name = ANONYMIZED_NAME
         b.note = None
+        b.share_token = None  # SEC-DATA-4: takip bağlantısı çalışmaz
         # REV-A-8: iptal gerekçesi müşteri serbest metni olabilir; iptal edildiği bilgisi kalır.
         if b.cancel_reason is not None:
             b.cancel_reason = ANONYMIZED_REASON
@@ -103,15 +105,16 @@ def anonymize_customer(db: Session, c: Customer, now: datetime) -> None:
     db.execute(delete(TripMessage).where(TripMessage.booking_leg_id.in_(leg_ids))
                .execution_options(synchronize_session=False))
     # K-83: olay anındaki konum (varış, bitiş) fiilen alış/bırakış noktasıdır; adım kalır, konum gider.
-    # Yolculuk geçmişi yalnızca eklenebilir: güncelleme saklama bayrağıyla bu işlem içinde yapılır.
-    db.execute(text("SET LOCAL getaway.retention_purge = 'on'"))
-    db.execute(update(BookingActivity).where(BookingActivity.booking_id.in_(booking_ids),
-                                             BookingActivity.location.is_not(None)).values(location=None)
-               .execution_options(synchronize_session=False))
+    # Yolculuk geçmişi yalnızca eklenebilir; uygulama rolünün UPDATE yetkisi yok (DB-01). Konum sahip rolüne ait
+    # fonksiyonla, yalnızca bu müşterinin rezervasyonlarında boşaltılır (SEC-DATA-1, migration 0025).
+    db.execute(text("SELECT anonymize_customer_activity_locations(:c)"), {"c": c.id})
     db.execute(update(TripEvent).where(TripEvent.booking_leg_id.in_(leg_ids), TripEvent.latitude.is_not(None))
                .values(latitude=None, longitude=None).execution_options(synchronize_session=False))
     # Uygulama içi bildirim akışı: müşteriye ve sürücüye giden kayıtlar yolcu adı ve mesaj önizlemesi taşır.
     db.execute(delete(TripUpdate).where(TripUpdate.booking_leg_id.in_(leg_ids))
+               .execution_options(synchronize_session=False))
+    # SEC-DATA-4: değerlendirme yorumu müşterinin serbest metnidir (ad, otel geçebilir); puan istatistik için kalır.
+    db.execute(update(TripRating).where(TripRating.booking_leg_id.in_(leg_ids)).values(comment=None)
                .execution_options(synchronize_session=False))
 
     # Talepler: müşterinin yazdığı serbest metin silinir; açık silme talepleri kapanır.

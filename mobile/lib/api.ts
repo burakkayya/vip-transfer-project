@@ -25,6 +25,11 @@ type Tokens = { access_token: string; refresh_token: string };
 
 let access: string | null = null;
 let refreshing: Promise<boolean> | null = null;
+// SEC-MOB-2: oturum sürümü. Çıkışta artar; süren bir yenileme yanıtı çıkıştan sonra gelirse jetonları geri yazmaz.
+let epoch = 0;
+
+/** SEC-MOB-1: yenileme ağ hatası/5xx ile sonuçlandıysa oturum silinmez; çağıran bunu ağ hatası olarak görür. */
+class TransientRefreshError extends Error {}
 let onSignedOut: (() => void) | null = null;
 
 /** Oturum düştüğünde (yenileme başarısız) çağrılır. */
@@ -44,6 +49,7 @@ export async function saveTokens(t: Tokens) {
 }
 
 export async function clearTokens() {
+  epoch += 1;
   access = null;
   await storage.remove(AT);
   await storage.remove(RT);
@@ -53,19 +59,29 @@ export function accessToken(): string | null {
   return access;
 }
 
+/**
+ * Döner: true (yenilendi), false (oturum geçersiz: 401/403 ya da yenileme jetonu yok).
+ * SEC-MOB-1: ağ hatası ve 5xx `TransientRefreshError` fırlatır; jetonlar korunur (tünelde kısa kopma sürücüyü
+ * oturumdan düşürmez, arka plan konum görevi durmaz).
+ */
 async function refresh(): Promise<boolean> {
   const rt = await storage.get(RT);
   if (!rt) return false;
+  const startedAt = epoch;
   const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ refresh_token: rt }),
   }).catch(() => null);
-  if (!res?.ok) {
-    if (res && res.status === 401) await clearTokens();
+  if (!res || res.status >= 500 || res.status === 429) throw new TransientRefreshError("refresh transient");
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) await clearTokens();
     return false;
   }
-  await saveTokens((await res.json()) as Tokens);
+  const tokens = (await res.json()) as Tokens;
+  // SEC-MOB-2: bu arada çıkış yapıldıysa yeni jetonlar yazılmaz.
+  if (startedAt !== epoch) return false;
+  await saveTokens(tokens);
   return true;
 }
 
@@ -77,9 +93,20 @@ function refreshOnce(): Promise<boolean> {
   return refreshing;
 }
 
-/** Erişim jetonunu yeniler (canlı konum soketi 4401 aldığında). Diğer isteklerle aynı tek yenilemeyi paylaşır. */
-export function refreshAccessToken(): Promise<boolean> {
-  return refreshOnce();
+/** Erişim jetonunu yeniler (canlı konum soketi 4401 aldığında). Diğer isteklerle aynı tek yenilemeyi paylaşır.
+ * Geçici hatada `ApiError(0, "network")` fırlatır (oturum korunur). */
+export async function refreshAccessToken(): Promise<boolean> {
+  try {
+    return await refreshOnce();
+  } catch (e) {
+    if (e instanceof TransientRefreshError) throw new ApiError(0, "network", "network");
+    throw e;
+  }
+}
+
+/** Süren bir yenileme varsa bitmesini bekler (çıkış öncesi; SEC-MOB-2). */
+export async function settleRefresh(): Promise<void> {
+  await refreshing?.catch(() => undefined);
 }
 
 /** Oturum düştü (yenileme başarısız): yerel jetonlar silinir, oturum kapanmış sayılır. */
@@ -112,7 +139,7 @@ async function ensureOk(res: Response): Promise<void> {
 async function request(path: string, init: RequestInit): Promise<Response> {
   let res = await send(path, init);
   if (res.status === 401 && !path.startsWith("auth/otp")) {
-    if (await refreshOnce()) res = await send(path, init);
+    if (await refreshAccessToken()) res = await send(path, init);
     else await expireSession();
   }
   await ensureOk(res);
@@ -172,7 +199,7 @@ function sendForm(path: string, form: FormData): Promise<Response> {
 export async function upload<T>(path: string, form: FormData): Promise<T> {
   let res = await sendForm(path, form);
   if (res.status === 401) {
-    if (await refreshOnce()) res = await sendForm(path, form);
+    if (await refreshAccessToken()) res = await sendForm(path, form);
     else await expireSession();
   }
   await ensureOk(res);

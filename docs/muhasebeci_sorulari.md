@@ -1,0 +1,42 @@
+# Muhasebeciye sorulacaklar
+
+Görüşmede tek seferde sorulmak üzere toplanan sorular. Yanıt gelince ilgili madde `docs/kararlar.md`'ye karar olarak
+yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parantez içinde.
+
+## Fatura
+
+1. **Faturayı kim keser** (acik_konular "Faturalandırma"): şirket mi, sürücü mü? Sürücü şirkete hizmet faturası
+   keser mi?
+2. **KDV:** transfer hizmetinde oran nedir? Sitedeki fiyatlar KDV dahil mi gösterilmeli?
+3. **Euro ile ödeme:** euro tahsilat nasıl faturalanır? Faturada kur hangi günün kuru (ödeme günü mü, yolculuk günü
+   mü)?
+4. **İptal ve iade:** kısmi iade (iptal kademeleri, K-14) ve tam iade için iade faturası ya da gider pusulası gerekir mi?
+5. **e-Arşiv:** hangi programı kullanıyorsunuz? Başlangıçta admin panelindeki "fatura bekliyor" listesinden (CSV) elle
+   kesmeniz uygun mu, yoksa baştan entegratör mü gerekir?
+
+## Tahsilat türleri
+
+6. **Nakit** (K-84): yolcu sürücüye nakit öder, sürücü şirket payını şirkete öder. Fatura kime, hangi tutardan kesilir?
+   Kasa ve sürücü borcu mutabakatı nasıl tutulmalı?
+7. **Havale/EFT ve POS** (K-54): elle tahsil edilen ödemenin kaydı ve mutabakatı.
+8. **Bahşiş** (K-75): bahşiş şirketin ödeme hesabına gelir, %20'si şirkette kalır, kalanı sürücüye hakedişle ödenir.
+   Gelir mi emanet mi sayılır, faturaya girer mi?
+
+## Sürücü ödemeleri (hakediş)
+
+9. **Hakedişte kur:** müşteri euro öder, sürücüye TL ödenir. Hangi andaki kur kullanılmalı (ödeme anı, yolculuk günü,
+   hakediş ödeme günü)? Kur farkı kimde kalır?
+10. **Sürücü vergi durumu:** şahıs şirketi, serbest meslek ya da şirket olan sürücüye ödemede stopaj veya belge farkı var
+    mı? Kayıtta hangi bilgiler (vergi no, IBAN) zorunlu?
+11. **Geri alma (mahsup):** ödenmiş hakedişten sonra iade olursa sürücüden geri alma nasıl kayda geçer? (K-57)
+12. **Yolcu gelmedi (no-show) ve geç iptal:** müşteriden alınan iptal ücretinden sürücüye ödeme yapılırsa kaydı nasıl
+    olur?
+
+## Kayıt ve saklama
+
+13. Fatura, ödeme ve iade kayıtları ne kadar saklanmalı (VUK 5 yıl, TTK 10 yıl)? Silme talebinde hangi alanlar
+    kalmalı? (Hukukçu sorusu 3 ile birlikte.)
+
+## Yanıtlandı
+
+(Henüz yok.)

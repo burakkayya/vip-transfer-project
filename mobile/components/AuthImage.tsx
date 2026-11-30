@@ -6,6 +6,11 @@ import { imageDataUri } from "@/lib/api";
 const cache = new Map<string, string>();
 const CACHE_SIZE = 12;
 
+/** SEC-MOB-3: çıkışta ve oturum düşünce önbellek boşaltılır (sonraki hesap önceki hesabın görüntüsünü görmesin). */
+export function clearAuthImageCache() {
+  cache.clear();
+}
+
 function remember(path: string, uri: string) {
   cache.set(path, uri);
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);

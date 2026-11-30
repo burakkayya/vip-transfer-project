@@ -726,7 +726,7 @@ Durumlar tablonun son sütunundadır. Olumlu tespitlerde aksiyon gerekmiyor, yal
 | MOB-10 | Web önizlemesinde jetonlar `localStorage`'da | `mobile/lib/storage.web.ts:1-8` | Yalnızca geliştirme ortamı. Yayınlanmayacağı karara bağlanmalı. | doğrulandı | AÇIK (web önizlemesinin yayınlanmayacağı karara bağlanmalı) |
 | MOB-11 | Ekran görüntüsü koruması yok; `keychainAccessible` varsayılan; `allowBackup` belirsiz | `mobile/lib/storage.ts:5-6` | `expo-screen-capture` değerlendirilmeli. Prebuild çıktısı kontrol edilmeli. | dinamik test gerekli | AÇIK (mağaza öncesi) |
 | RT-10 | Sohbet hız sınırı say-sonra-ekle (yarış durumu) | `services/messages.py:79-91`, `api/trips.py:243` | Redis `INCR` ya da `FOR UPDATE` kullanılmalı. | dinamik test gerekli | DÜZELTİLDİ (2026-11-20: sayımdan önce bacak satırı `FOR UPDATE` ile kilitlenir; eşzamanlı dinamik test yapılmadı) |
-| INF-04 | `next@15.5.28` içindeki `postcss@8.4.31` advisory'leri | `web/package-lock.json:4675-4676`, `admin/package-lock.json:4606-4607` | Yalnızca build zamanında ve güvenilir CSS üzerinde çalışıyor. Next yamaları izlenmeli. | doğrulandı | AÇIK (Next yamaları Dependabot ile izleniyor) |
+| INF-04 | `next` içindeki `postcss` advisory'leri (2026-11-30: npm audit "high", Next 16 ile düzelir; SEC-WEB-6) | `web/package-lock.json:4675-4676`, `admin/package-lock.json:4606-4607` | Yalnızca build zamanında ve güvenilir CSS üzerinde çalışıyor. Next yamaları izlenmeli. | doğrulandı | AÇIK (Next yamaları Dependabot ile izleniyor) |
 
 ---
 
@@ -770,3 +770,57 @@ REV-C ayrıntısı:
 | REV-C-9 | Bilgi | Mobil `toWsBase` büyük harfli şemada hata veriyordu; EAS dışı yerel release derlemesinde yerel ağa http serbest | DÜZELTİLDİ (şema; 2026-11-20: profilsiz Release derlemesi yerel http'ye yalnızca `GETAWAY_ALLOW_LOCAL_HTTP=1`, `GETAWAY_ANDROID_CLEARTEXT=1` ya da EAS `development*` profiliyle bağlanır) |
 
 Faz 2 web ve admin değişiklikleri (`86b6134`) ile REV-C düzeltmeleri (`1896187`) ayrı bir bağımsız incelemeden geçmedi; otomatik testleri, tip denetimi, lint ve build geçti.
+
+## Canlı öncesi tarama (2026-11-30)
+
+Beş alanda bağımsız tarama (kimlik/API, veri/KVKK, web/admin, mobil, altyapı). 49 bulgu: 1 Yüksek, 13 Orta, geri kalanı Düşük/Bilgi; kritik yok. Ayrıntılı istismar senaryoları açık depoda tutulmaz (SEC-INF-9).
+
+| ID | Bulgu | Önem | Durum |
+|---|---|---|---|
+| SEC-DATA-1 | Silme talebi canlıdaki uygulama rolüyle yetki hatası veriyordu | Yüksek | DÜZELTİLDİ (SECURITY DEFINER fonksiyon, migration 0025; uygulama rolüyle test) |
+| SEC-AUTH-1 / SEC-INF-1 | Admin ve personel API'si `api.` alan adından Zero Trust dışında açıktı | Orta | DÜZELTİLDİ (Caddy 404) |
+| SEC-AUTH-2 | İş havuzunda alış koordinatı üçgenlemeyle sızabiliyordu | Orta | DÜZELTİLDİ (bölge merkezi, 1 km) |
+| SEC-AUTH-3 | Fotoğraf yüklemede gövde/piksel sınırı yok, işleme olay döngüsünde | Orta | DÜZELTİLDİ |
+| SEC-AUTH-4 | Kimliksiz PayTR bildirimi ve yüklemeler olay döngüsünü bloke ediyordu | Orta | DÜZELTİLDİ (iş parçacığı, tekil Redis istemcisi) |
+| SEC-AUTH-5 | Unicode rakamlar TOTP/PayTR karşılaştırmasında 500 üretiyordu | Düşük | DÜZELTİLDİ |
+| SEC-AUTH-6 | Telefon normalleştirmesi ASCII dışı rakam kabul ediyordu | Düşük | DÜZELTİLDİ |
+| SEC-AUTH-7 | Onaysız hesap sınırsız araç ekleyip plaka işgal edebiliyordu | Düşük | DÜZELTİLDİ (en çok 2 araç) |
+| SEC-AUTH-8 | Personel parola değişikliğinde deneme sayacı yoktu | Düşük | DÜZELTİLDİ (sayaç ve kilit; 2FA şartı AÇIK) |
+| SEC-AUTH-9 | Refresh yeniden kullanım tespiti yalnızca bir nesil | Düşük | AÇIK |
+| SEC-AUTH-10 | Üretim ayarında geniş güvenilir proxy, boş Netgsm kimliği kabul ediliyordu | Düşük | DÜZELTİLDİ |
+| SEC-DATA-2 | httpx istek logu uçuş no, place_id, depo anahtarı yazıyordu | Düşük | DÜZELTİLDİ |
+| SEC-DATA-3 | Yedeklerde saklama süresi ve silme hakkı | Orta | KISMEN (otomatik günlük yedek, sağlama değeri, izleme; sunucu dışı yaşam döngüsü ve geri yükleme sonrası komut AÇIK) |
+| SEC-DATA-4 | Anonimleştirmede yorum ve paylaşım bağlantısı kalıyordu | Düşük | DÜZELTİLDİ |
+| SEC-DATA-5 | Erişim talebi için veri dökümü yok | Orta | DÜZELTİLDİ (admin tek tuşla döküm, K-87; iletim biçimi hukukçuya sorulacak) |
+| SEC-DATA-6 | Sürücü kişisel verisi için silme yolu yok | Orta | ERTELENDİ (K-86: süre belirlenene kadar silinmez) |
+| SEC-DATA-7 | Denetim kaydı listesi tüm personele açıktı | Düşük | DÜZELTİLDİ (admin ve operasyon) |
+| SEC-DATA-8 | Fernet rotasyonunda yeniden şifreleme aracı yok | Bilgi | AÇIK (MON-10 ile) |
+| SEC-DATA-9 | Saklama fonksiyonu alt sınırı politikadan kısaydı | Bilgi | DÜZELTİLDİ (730/180 gün) |
+| SEC-WEB-1 | Personelin ilk parolası değiştirilmeye zorlanmıyor (AUTH-02 kısmen) | Düşük | KISMEN (ilk girişte değişiklik zorunlu, migration 0026; geçici parolanın süresi AÇIK) |
+| SEC-WEB-2 | Web BFF'de gövde sınırı yoktu | Düşük | DÜZELTİLDİ (64 KB; Caddy request_body) |
+| SEC-WEB-3 | Web BFF JSON yanıtlarında Cache-Control yoktu | Düşük | DÜZELTİLDİ (no-store) |
+| SEC-WEB-4 | Üretim CSP'sinde backend iç adresi | Bilgi | DÜZELTİLDİ |
+| SEC-WEB-5 | Admin middleware noktalı yolları dışarıda bırakıyor | Bilgi | AÇIK |
+| SEC-WEB-6 | next içindeki postcss advisory'leri (high, derleme anı) | Bilgi | AÇIK (Next 16 geçişi; INF-04) |
+| SEC-MOB-1 | Geçici yenileme hatasında oturum siliniyordu | Düşük-Orta | DÜZELTİLDİ |
+| SEC-MOB-2 | Çıkış sonrası süren yenileme jetonları geri yazabiliyordu | Düşük | DÜZELTİLDİ (oturum sürümü) |
+| SEC-MOB-3 | Görüntü önbelleği çıkışta temizlenmiyordu | Düşük | DÜZELTİLDİ |
+| SEC-MOB-4 | Seçilen belge kopyaları önbellek klasöründe kalıyor | Düşük | AÇIK (expo-file-system gerekir) |
+| SEC-MOB-5 | Çıkışta bildirimler temizlenmiyordu | Düşük | DÜZELTİLDİ |
+| SEC-MOB-6 | Ödeme adresi doğrulanmadan açılıyordu | Düşük | DÜZELTİLDİ (izin listesi) |
+| SEC-MOB-7/8/9 | Rota koruması, apiPath tutarlılığı, derleme araçlarında npm audit | Bilgi | AÇIK |
+| MOB-11 eki | iOS Keychain yedeği ve Android allowBackup | Düşük | DÜZELTİLDİ (THIS_DEVICE_ONLY, allowBackup false) |
+| SEC-INF-2 | AOP ortak Cloudflare sertifikası | Orta | KISMEN (rehber: alan adı başına kendi sertifikası; Access JWT AÇIK) |
+| SEC-INF-3 | dev-api tüneli açıkken geliştirme backend'i açık | Orta | KISMEN (rehber: Access, kapatma) |
+| SEC-INF-4 | Yedekte pg_dump hatası yutuluyordu | Orta | DÜZELTİLDİ (pipefail, boyut denetimi) |
+| SEC-INF-5 | Tek Docker ağı, Postgres TLS zorlamıyordu | Düşük | DÜZELTİLDİ (ağ ayrımı, hostssl; imajla denendi) |
+| SEC-INF-6 | Temel imajlar digest'siz, Dependabot kapsamı yoktu | Düşük | DÜZELTİLDİ |
+| SEC-INF-7 | pip-audit lock dosyasını taramıyordu | Düşük | DÜZELTİLDİ |
+| SEC-INF-8 | pytest üretim imajında | Düşük | AÇIK (INF-09) |
+| SEC-INF-9 | docs/security açık depoda | Orta | AÇIK (depo sahibi kararı) |
+| SEC-INF-10 | Redis parolası kalıcı birimde, bellek sınırı yok | Düşük | DÜZELTİLDİ (tmpfs, 512 MB noeviction) |
+| SEC-INF-11 | İç CA anahtarı sunucuda kalıcı | Düşük | KISMEN (rehber ve uyarı) |
+| SEC-INF-12 | Geri yükleme silinmiş veriyi geri getirir | Düşük | KISMEN (runbook adımı) |
+| SEC-INF-13 | CI yapıtlarında log | Düşük | AÇIK |
+| SEC-INF-14 | CODEOWNERS kritik dosyaları kapsamıyordu | Bilgi | DÜZELTİLDİ |
+| SEC-INF-15 | umask sırası, test-results ignore | Bilgi | DÜZELTİLDİ |

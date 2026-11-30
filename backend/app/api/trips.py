@@ -86,7 +86,9 @@ def _job_out(db, leg: BookingLeg, driver, *, at: Point | None, detail: bool, now
     )
     distance = None
     if at is not None:
-        distance = haversine_km(at, eta.pickup_point(leg)).quantize(Decimal("0.1"))
+        # SEC-AUTH-2: kesin alış noktası değil bölge merkezi, 1 km'ye yuvarlı (PRIV-03: konum üçgenlenemesin).
+        region = Point(leg.pickup_region.latitude, leg.pickup_region.longitude)
+        distance = haversine_km(at, region).quantize(Decimal("1"))
     return JobOut(
         leg_id=leg.id,
         booking_code=b.booking_code,

@@ -7,7 +7,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import { Image, Pressable, Share, TextInput, View } from "react-native";
 import { Alert, Avatar, Button, Card, H2, Row, T, colors, s } from "@/components/ui";
-import { API_URL, reachable } from "@/lib/config";
+import { API_URL, paymentPageUrl } from "@/lib/config";
 import { accessToken, api } from "@/lib/api";
 import { money } from "@/lib/format";
 import { regionName } from "@/lib/airports";
@@ -207,7 +207,7 @@ export function RatingCard(props: { code: string; driverName: string }) {
         : await api<Rating>(`me/bookings/${props.code}/rating`, { body: { stars, comment: comment.trim() || null, tip_amount: tip || null } });
       setState(r);
       if (r.iframe_url) {
-        await WebBrowser.openBrowserAsync(reachable(r.iframe_url));
+        await WebBrowser.openBrowserAsync(paymentPageUrl(r.iframe_url));
         await load();
       }
     } catch (e) {

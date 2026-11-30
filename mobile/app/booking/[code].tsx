@@ -14,7 +14,7 @@ import {
   Timeline, colors, s, statusTone,
 } from "@/components/ui";
 import { api, expireSession } from "@/lib/api";
-import { reachable } from "@/lib/config";
+import { paymentPageUrl } from "@/lib/config";
 import { clock, dateTime, money } from "@/lib/format";
 import { regionName } from "@/lib/airports";
 import { LOCALE, errorText, statusLabel, t } from "@/lib/i18n";
@@ -107,9 +107,10 @@ function BookingDetail({ code }: { code: string }) {
     setError(null);
     try {
       const c = await api<{ iframe_url: string }>(apiPath`me/bookings/${code}/payments`, { body: {} });
+      const url = paymentPageUrl(c.iframe_url); // izin listesi dışındaysa "bekleniyor" durumuna geçilmez
       setWaitingPayment(true);
       // Kart bilgisi sağlayıcının sayfasında girilir; uygulama kart verisine erişmez.
-      await WebBrowser.openBrowserAsync(reachable(c.iframe_url));
+      await WebBrowser.openBrowserAsync(url);
       await load();
     } catch (e) {
       setError(errorText(e));

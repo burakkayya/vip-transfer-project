@@ -9,8 +9,15 @@
 
 const isDev = process.env.NODE_ENV === "development";
 
-// Ödeme iFrame'i PayTR'den (geliştirmede backend'in sahte sayfasından) yüklenir.
-const frameSrc = ["'self'", "https://www.paytr.com", process.env.GETAWAY_API_URL ?? "http://localhost:8000"];
+// Ödeme iFrame'i PayTR'den yüklenir. SEC-WEB-4: backend iç adresi (sahte ödeme sayfası) üretim CSP'sine girmez;
+// geliştirmede eklenir, üretim derlemesiyle koşan e2e'de `CSP_EXTRA_FRAME_SRC` ile açıkça verilir (CI).
+const extraFrames = (process.env.CSP_EXTRA_FRAME_SRC ?? "").split(/[\s,]+/).filter((o) => /^https?:\/\/[^\s/]+$/.test(o));
+const frameSrc = [
+  "'self'",
+  "https://www.paytr.com",
+  ...(process.env.NODE_ENV === "production" ? [] : [process.env.GETAWAY_API_URL ?? "http://localhost:8000"]),
+  ...extraFrames,
+];
 
 export function buildCsp(nonce?: string): string {
   const script = nonce

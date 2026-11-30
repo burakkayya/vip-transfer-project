@@ -129,6 +129,34 @@ async function refresh(req: NextRequest, refreshToken: string): Promise<Tokens |
   return res.ok ? ((await res.json()) as Tokens) : null;
 }
 
+/** SEC-WEB-2: istek gövdesi üst sınırı (en büyük gövde: rezervasyon ve hata raporu, birkaç KB). */
+const MAX_BODY_BYTES = 64 * 1024;
+
+/** Gövdeyi akış sırasında sınırla okur (content-length'siz, parçalı isteklerde de); sınır aşılırsa null. */
+async function readLimited(req: NextRequest): Promise<string | null> {
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let offset = 0;
+  for (const c of chunks) {
+    all.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
 async function relay(upstream: Response): Promise<NextResponse> {
   const type = upstream.headers.get("content-type") ?? "application/json";
   // Fotoğraflar (sürücü, rehber) ikili olarak aktarılır; metne çevrilirse bozulur.
@@ -137,7 +165,8 @@ async function relay(upstream: Response): Promise<NextResponse> {
   const headers: Record<string, string> = { "content-type": type };
   const requestId = upstream.headers.get("x-request-id");
   if (requestId) headers["x-request-id"] = requestId;
-  if (binary) headers["cache-control"] = upstream.headers.get("cache-control") ?? "private, max-age=300";
+  // SEC-WEB-3: JSON yanıtları (kişisel veri) hiçbir ara önbellekte tutulmaz; görseller kısa süre özel önbellekte.
+  headers["cache-control"] = binary ? upstream.headers.get("cache-control") ?? "private, max-age=300" : "no-store";
   return new NextResponse(body, { status: upstream.status, headers });
 }
 
@@ -159,7 +188,10 @@ async function handle(req: NextRequest, { params }: Params) {
     return errorResponse(403, "forbidden", "origin not allowed");
   }
 
-  const body = req.method === "GET" ? undefined : await req.text();
+  // SEC-WEB-2: gövde sınırı (web'de dosya yükleme yok); büyük istekler bellek tüketmesin.
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return errorResponse(413, "payload_too_large", "body too large");
+  const body = req.method === "GET" ? undefined : await readLimited(req);
+  if (body === null) return errorResponse(413, "payload_too_large", "body too large");
 
   // Giriş: jetonlar çereze yazılır, yanıtta tarayıcıya dönmez.
   if (path === "auth/otp/verify") {

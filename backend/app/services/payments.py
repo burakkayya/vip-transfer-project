@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -145,13 +146,19 @@ INVALID_SIG_AUDIT_PER_IP = 3
 INVALID_SIG_AUDIT_GLOBAL = 50
 
 
+@lru_cache
+def _webhook_redis() -> redis.Redis:
+    """SEC-AUTH-4: her geçersiz bildirimde yeni bağlantı açılmasın (tek, zaman aşımlı istemci)."""
+    return redis.Redis.from_url(get_settings().redis_url, socket_timeout=1, socket_connect_timeout=1)
+
+
 def _invalid_signature_sample(ip: str | None, now: datetime) -> tuple[bool, int | None]:
     """Geçersiz imza sayacı (API-06, MON-08). Dakikalık küresel sayaç alarm için tutulur (F2-4).
     Denetim kaydı örneklenir: IP başına dakikada ilk birkaç olay ve küresel üst sınır; böylece
     sahte bildirim seli değiştirilemez denetim tablosunu da şişiremez. Redis yoksa kayıt yazılır."""
     minute = now.strftime("%Y%m%d%H%M")
     try:
-        r = redis.Redis.from_url(get_settings().redis_url, socket_timeout=1, socket_connect_timeout=1)
+        r = _webhook_redis()
         pipe = r.pipeline()
         total_key = f"security:webhook_invalid:total:{minute}"
         ip_key = f"security:webhook_invalid:ip:{ip or '-'}:{minute}"

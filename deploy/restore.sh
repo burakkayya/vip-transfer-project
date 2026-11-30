@@ -1,4 +1,4 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
 # Yedekten geri yükleme (DB-12). Kullanım:
 #   AGE_IDENTITY=/guvenli/yer/anahtar.txt ./restore.sh db-20261201T031500Z.dump.age [storage-....tar.gz.age]
 # DİKKAT: mevcut veritabanının üzerine yazar. Önce staging'de deneyin. Hata olsa da servisler yeniden başlatılır.
@@ -25,7 +25,7 @@ trap restart EXIT
 
 $COMPOSE stop api worker web admin
 # pg_restore bazı uyarılarda sıfır dışı döner; sonuç ayrıca bildirilir, betik servisleri yine de açar.
-if decrypt "$DB_FILE" | $COMPOSE exec -T db pg_restore -U getaway -d getaway --clean --if-exists; then
+if decrypt "$DB_FILE" | $COMPOSE exec -T db sh -c 'PGPASSWORD="$(cat /run/secrets/db_password)" pg_restore -U getaway -d getaway --clean --if-exists'; then
   echo "veritabanı geri yüklendi"
 else
   echo "UYARI: pg_restore hata/uyarı bildirdi; çıktıyı inceleyin" >&2

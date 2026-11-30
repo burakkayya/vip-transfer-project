@@ -201,3 +201,19 @@ Migration ya da altyapı gerektiren, yapılmayanlar:
 - [x] Nokta içeren yollar (`/tr/a.b` gibi) nonce'suz yedek CSP alıyor ve sayfa boş kalıyordu. 2026-11-21 (K-81): middleware ve `next.config.ts` yalnızca bilinen statik dosya uzantılarını dışlıyor; noktalı sayfa yolları nonce'lı CSP ile 404 sayfasını gösteriyor (`e2e/csp-fallback.spec.ts`).
 - [ ] Faz 2 inceleme kalanları: REV-C-6 (PayTR sayaç başlangıcı) PayTR test mağazasında doğrulanacak. REV-C-7 (eşleştirme listesi sınırı ve toplamı), REV-C-8 (worker hata konumu, iletisiz), REV-C-9 (yerel Release derlemesinde http için açık izin) 2026-11-20 kapandı.
 - [x] Mobil ve web istemcide yeni hata kodları (`payment_under_review`, `payment_provider_error`, `trip_not_active`, `invalid_push_token`) ve eşzamanlılık çakışması (`concurrent_update`) için 12 dilde özel metin (2026-11-20).
+
+## Güvenlik taraması kalanları (2026-11-30)
+
+Hukukçu ve muhasebeciye sorulacaklar ayrı dosyalarda toplanır: `docs/hukukcu_sorulari.md`, `docs/muhasebeci_sorulari.md` (K-86).
+
+- [ ] `docs/security/` açık depoda (SEC-INF-9): açık bulgu ayrıntıları özel depoya ya da GitHub Private Security Advisories'e taşınmalı; depo sahibi kararı. `docs/test_senaryolari.md`'de admin e-postası rol adresiyle değiştirilmeli.
+- [x] Erişim talebi (SEC-DATA-5): 2026-11-30 (K-87) admin Müşteriler ve KVKK veri talepleri ekranında "Veri dökümü" düğmesi müşterinin verilerini JSON olarak indirir (yalnızca admin, denetim kaydı). Kalan: dosyanın müşteriye iletim kanalı ve kimlik doğrulaması hukukçuya sorulacak (`docs/hukukcu_sorulari.md` madde 4).
+- [x] Sürücü verisi silme (SEC-DATA-6): 2026-11-30 kullanıcı kararı (K-86): silinmez, saklama süresi hukukçuyla belirlenince ele alınır (`docs/hukukcu_sorulari.md` madde 2).
+- [x] Personelin ilk parolası (SEC-WEB-1): 2026-11-30 (K-86) admin panelinden açılan hesap ilk girişte parolasını değiştirmeden panele geçemez (migration 0026).
+- [ ] Geçici parolanın süresi yok (SEC-WEB-1 kalanı): hiç kullanılmayan hesap açık kalır; geçici parola ele geçerse ilk giren 2FA'yı kendi kurar. Çözüm: 72 saatlik süre ve admin'de "geçici parolayı yenile" (parola sıfırlama ucu henüz yok) ya da tek kullanımlık davet bağlantısı. O zamana kadar geçici parola ayrı kanaldan iletilir ve personel aynı gün giriş yapar.
+- [ ] Parola değişikliğinde TOTP şartı (SEC-AUTH-8 kalanı).
+- [ ] Admin BFF'de Cloudflare Access JWT doğrulaması ve alan adı başına AOP istemci sertifikası (SEC-INF-2); `dev-api` tüneline Access (SEC-INF-3).
+- [x] Yedek otomasyonu (SEC-DATA-3): 2026-11-30 (K-86) systemd zamanlayıcısı (her gün 03:15), sağlama değeri, çakışma kilidi, izleme adresine başarı/hata bildirimi (`deploy/systemd/`, `deploy/backup.env.example`). Sunucuda kurulum `deploy/README.md` "Yedekleme".
+- [ ] Yedek kalanları: sunucu dışı depoda 14 günlük yaşam döngüsü kuralı (depo seçilince), geri yükleme sonrası silme taleplerini yeniden uygulayan komut (SEC-INF-12, şimdilik runbook adımı), aylık geri yükleme denemesi.
+- [ ] Mobil: belge seçici önbellek kopyalarının silinmesi (expo-file-system, SEC-MOB-4), kök rota oturum koruması (SEC-MOB-7), yolların `apiPath` ile kurulması (SEC-MOB-8).
+- [ ] Refresh yeniden kullanım geçmişi (SEC-AUTH-9), pytest'in üretim imajından çıkarılması (SEC-INF-8), CI yapıtlarında gizli değer taraması (SEC-INF-13), admin middleware statik uzantı listesi (SEC-WEB-5), Next 16 geçişi (SEC-WEB-6).

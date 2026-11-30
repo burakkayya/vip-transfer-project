@@ -2,7 +2,7 @@
 // 4401 kimlik/oturum geçersiz (jeton süresi doldu ya da oturum iptal), 4408 ilk mesaj süresinde gelmedi,
 // 4429 bağlantı sınırı, 1000 takip bitti veya bağlantı ömrü doldu. Yeniden bağlanma sınırlıdır; sonsuz döngü yok.
 import { useEffect, useRef } from "react";
-import { accessToken, refreshAccessToken, wsUrl } from "./api";
+import { ApiError, accessToken, refreshAccessToken, wsUrl } from "./api";
 import { apiPath } from "./routeParams";
 import type { DriverLocation } from "./types";
 
@@ -125,8 +125,15 @@ export function useLiveLocation(
           void (async () => {
             if (disposed) return;
             if (d.refreshFirst) {
-              const ok = await refreshAccessToken().catch(() => false);
+              // SEC-MOB-1: geçici ağ hatası (ApiError 0) oturumu düşürmez; bir sonraki denemede yeniden yenilenir.
+              const ok = await refreshAccessToken().catch((e: unknown) =>
+                e instanceof ApiError && e.status === 0 ? "transient" : false);
               if (disposed) return;
+              if (ok === "transient") {
+                // Bağlanmayı dene: 4401 yeniden gelirse kapanış kararı geri çekilme ve deneme sınırını uygular.
+                connect();
+                return;
+              }
               if (!ok) {
                 cb.current.onAuthLost();
                 return;

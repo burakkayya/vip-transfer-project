@@ -3,7 +3,7 @@
 import secrets
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ProgrammingError
 
@@ -77,6 +77,39 @@ def test_retention_runs_with_app_role_and_keeps_minimum_age(app_engine):
         # Fonksiyon en kısa süreyi kendisi uygular: "şimdi" sınırıyla her şeyi silme denemesi reddedilir.
         with pytest.raises((InternalError, ProgrammingError)):
             db.execute(text("SELECT * FROM retention_purge_protected(now(), now(), now())"))
+        db.rollback()
+        # SEC-DATA-9: alt sınır politikaya eşit (1 yıllık denetim kaydı silinemez).
+        with pytest.raises((InternalError, ProgrammingError)):
+            db.execute(text("SELECT * FROM retention_purge_protected(now() - interval '800 days', "
+                            "now() - interval '200 days', now() - interval '400 days')"))
+
+
+def test_customer_anonymize_runs_with_app_role(app_engine, client):
+    """SEC-DATA-1: silme talebi (anonimleştirme) canlıdaki uygulama rolüyle çalışır; konum ve yorum boşalır."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy.orm import Session
+
+    from app.models import Booking, BookingActivity, Customer
+    from app.services import privacy
+    from tests.conftest import booking_body, otp_login, random_phone
+
+    headers = otp_login(client, random_phone())
+    code = client.post("/api/v1/me/bookings", headers=headers, json=booking_body(client)).json()["booking_code"]
+    r = client.post(f"/api/v1/me/bookings/{code}/cancel", headers=headers, json={"reason": "plan değişti"})
+    assert r.status_code == 200, r.text  # aktif rezervasyonu olan müşteri silinemez
+    with engine.begin() as conn:
+        bid = conn.execute(text("SELECT id FROM bookings WHERE booking_code = :c"), {"c": code}).scalar_one()
+        conn.execute(text("INSERT INTO booking_activities (id, booking_id, event, actor_type, occurred_at, location) "
+                          "VALUES (gen_random_uuid(), :b, 'leg.arrived', 'driver', now(), 'sifreli-konum')"), {"b": bid})
+    with Session(app_engine) as db:
+        b = db.scalar(select(Booking).where(Booking.booking_code == code))
+        privacy.anonymize_customer(db, db.get(Customer, b.customer_id), datetime.now(timezone.utc))
+        db.commit()
+    with Session(app_engine) as db:
+        b = db.scalar(select(Booking).where(Booking.booking_code == code))
+        assert b.passenger_name == privacy.ANONYMIZED_NAME and b.share_token is None
+        assert all(a.location is None for a in db.scalars(select(BookingActivity).where(BookingActivity.booking_id == b.id)))
 
 
 def test_owner_connection_fails_production_check():

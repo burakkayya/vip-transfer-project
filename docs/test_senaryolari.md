@@ -213,11 +213,13 @@ SMS doğrulama ek kontrolleri (B-W3; `/book` Doğrulama adımı ve oturumsuz `/a
 ### 9. KVKK veri talebi
 1. Müşteri web → **Hesabım** → **Veri talep formu** → "Verilerimin silinmesi" → gönder.
 2. Admin → **KVKK veri talepleri** → **İşleme al** → **Tamamla**. Silme için admin → **Müşteriler** → **Verileri sil** (aktif rezervasyonu olmayan müşteride).
+3. **Erişim talebi (K-87):** müşteri "Verilerime erişim" talebi gönderir. Admin → **KVKK veri talepleri** satırında (ya da **Müşteriler** listesinde) **Veri dökümü** → `getaway-veri-dokumu-….json` iner: ad, telefon, e-posta, rezervasyonlar ve adresler, ödemeler, mesajlar maskesiz görünür; sürücü adı ve telefonu yoktur. Admin → **Denetim kayıtları**'nda `customer.export` satırı. Operasyon ve destek rolünde ve silinmiş müşteride düğme görünmez.
 
 ### 10. Roller ve 2FA
-1. Admin → **Kullanıcılar ve roller** → yalnızca "Muhasebe" rolüyle kullanıcı oluşturun.
-2. Gizli pencerede http://localhost:3001 → yeni kullanıcıyla giriş, QR kurulumu → menüde yalnızca finans ekranları görünür.
-3. Admin → **Denetim kayıtları**: giriş, oluşturma ve belge görüntüleme kayıtları.
+1. Admin → **Kullanıcılar ve roller** → yalnızca "Muhasebe" rolüyle kullanıcı oluşturun (geçici parola).
+2. Gizli pencerede http://localhost:3001 → yeni kullanıcıyla giriş, QR kurulumu → **Parolamı değiştir** ekranı "Hesabınız geçici bir parolayla açıldı" notuyla açılır; menü boştur, başka sayfaya gidilemez (K-86).
+3. Geçici parola ve yeni parolayı (en az 12 karakter) girin → panel yeniden yüklenir, menüde yalnızca finans ekranları görünür.
+4. Admin → **Denetim kayıtları**: giriş, oluşturma, parola değişikliği ve belge görüntüleme kayıtları.
 
 ### 11. Fiyat kuralı sürümleme
 1. Bir rezervasyonun tutarını not edin.

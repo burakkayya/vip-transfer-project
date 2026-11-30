@@ -15,6 +15,7 @@ x-logging: &logging
 
 x-backend: &backend
   logging: *logging
+  networks: [data, app]
   build: ../backend
   image: getaway-backend:latest
   env_file: .env.prod
@@ -37,9 +38,11 @@ services:
       POSTGRES_DB: getaway
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
     secrets: [db_password]
+    # SEC-INF-5: yalnızca TLS'li bağlantı kabul edilir (hostssl); düz bağlantı reddedilir.
     command: >
       postgres -c ssl=on -c ssl_cert_file=/certs/server.crt -c ssl_key_file=/certs/server.key
-      -c ssl_min_protocol_version=TLSv1.2
+      -c ssl_min_protocol_version=TLSv1.2 -c hba_file=/certs/pg_hba.conf
+    networks: [data]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./certs/internal/db:/certs:ro
@@ -54,6 +57,9 @@ services:
     restart: unless-stopped
     # Yalnızca TLS portu (6380); düz port kapalı. Parola dosyadan okunur, kalıcılık AOF ile.
     command: ["sh", "/certs/start-redis.sh"]
+    networks: [data]
+    # SEC-INF-10: parola yapılandırması kalıcı birime değil bellekteki geçici alana yazılır.
+    tmpfs: ["/run/redis:mode=0700,uid=999,gid=999"]
     secrets: [redis_password]
     volumes:
       - redisdata:/data
@@ -97,6 +103,7 @@ services:
 
   web:
     logging: *logging
+    networks: [app]
     build:
       context: ../web
       args:
@@ -109,6 +116,7 @@ services:
 
   admin:
     logging: *logging
+    networks: [app]
     build: ../admin
     image: getaway-admin:latest
     restart: unless-stopped
@@ -118,7 +126,8 @@ services:
 
   caddy:
     logging: *logging
-    image: caddy:2.10.2-alpine
+    networks: [app]
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
     restart: unless-stopped
     ports:
       - "80:80"
@@ -128,6 +137,12 @@ services:
       - ./certs/origin:/certs:ro           # Cloudflare Origin sertifikası (SSL/TLS: Full strict)
       - caddydata:/data
     depends_on: [web, admin, api]
+
+networks:
+  # Caddy, web, admin ve api uygulama ağında; veritabanı ve Redis yalnızca iç ağda (internet çıkışı yok).
+  app: {}
+  data:
+    internal: true
 
 secrets:
   db_password:
