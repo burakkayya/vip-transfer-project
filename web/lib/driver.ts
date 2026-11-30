@@ -101,6 +101,7 @@ export type DriverVehicle = {
 };
 
 export type VehicleType = { code: string; name: string };
+export type SessionRow = { id: string; device: string; created_at: string; expires_at: string; current: boolean };
 export type DocAlert = { id: string; doc_type: string; valid_until: string; status: string; days_left: number };
 
 export type Earnings = {

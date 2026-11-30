@@ -23,9 +23,9 @@ export default function DriverApply() {
 
   useEffect(() => {
     dapi("driver/me")
-      .then(() => router.replace("/surucu/panel"))
+      .then(() => router.replace("/panel"))
       .catch((e) => {
-        if (e instanceof ApiError && e.status === 401) router.replace("/surucu");
+        if (e instanceof ApiError && e.status === 401) router.replace("/");
         else setReady(true);
       });
   }, [router]);
@@ -48,7 +48,7 @@ export default function DriverApply() {
           iban: normalizedIban || null,
         },
       });
-      router.replace("/surucu/belgeler?yeni=1");
+      router.replace("/belgeler?yeni=1");
     } catch (err) {
       setError(errorText(err));
       setBusy(false);

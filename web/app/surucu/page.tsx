@@ -14,9 +14,9 @@ export default function DriverHome() {
   const route = useCallback(async () => {
     try {
       await dapi("driver/me");
-      router.replace("/surucu/panel");
+      router.replace("/panel");
     } catch (e) {
-      if (e instanceof ApiError && e.code === "driver_profile_missing") router.replace("/surucu/basvuru");
+      if (e instanceof ApiError && e.code === "driver_profile_missing") router.replace("/basvuru");
       else setChecking(false);
     }
   }, [router]);

@@ -590,6 +590,10 @@ body.dp > main {
   margin-bottom: 10px;
 }
 
+.dp-now {
+  margin-inline-start: 10px;
+}
+
 .dp-ok {
   color: var(--ok);
   margin: 0;

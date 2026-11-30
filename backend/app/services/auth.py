@@ -85,13 +85,13 @@ def _now() -> datetime:
 
 
 def issue_session(
-    db: Session, user: User, *, device_info: str | None, ip: str | None
+    db: Session, user: User, *, device_info: str | None, ip: str | None, lifetime_days: int | None = None
 ) -> TokenPair:
     s = get_settings()
     refresh = tokens.new_refresh_token()
     # AUTH-08: personel oturumu mutlak 12 saat (yenileme uzatmaz); müşteri ve sürücü jwt_refresh_days.
     lifetime = (timedelta(hours=s.staff_session_hours) if user.kind is UserKind.STAFF
-                else timedelta(days=s.jwt_refresh_days))
+                else timedelta(days=lifetime_days or s.jwt_refresh_days))
     session = AuthSession(
         id=uuid.uuid4(),
         user_id=user.id,

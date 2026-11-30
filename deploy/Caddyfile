@@ -42,6 +42,20 @@ getawaytransfers.com, www.getawaytransfers.com {
 	}
 }
 
+# K-90: sürücü paneli kendi alan adında. Aynı web uygulaması (web:3000) Host başlığına göre yalnızca sürücü
+# sayfalarını ve /bff/driver vekilini sunar (DRIVER_HOST). Belge ve fotoğraf yükleme 10 MB olduğu için gövde sınırı
+# ana siteden yüksektir; uygulama oturumsuz yüklemeyi gövdeyi okumadan reddeder.
+driver.getawaytransfers.com {
+	import common
+	request_body {
+		max_size 11MB
+	}
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy web:3000 {
+		import upstream
+	}
+}
+
 admin.getawaytransfers.com {
 	import common
 	request_body {

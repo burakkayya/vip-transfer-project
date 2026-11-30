@@ -13,7 +13,8 @@ const ALLOWED: RegExp[] = [
   /^client-errors$/,
   /^vehicle-types$/,
   /^auth\/otp\/(request|verify)$/,
-  /^auth\/(logout|me)$/,
+  /^auth\/(logout|logout-all|me|sessions)$/,
+  new RegExp(`^auth/sessions/${UUID}$`),
   /^driver\/register$/,
   /^driver\/me$/,
   /^driver\/me\/(contact|profile|photo)$/,
@@ -31,6 +32,7 @@ const handle = createBffHandler({
   cookiePath: "/bff/driver",
   allowed: ALLOWED,
   clientApp: "web-driver",
+  driverHost: true,
   maxBody: (path) => (path === "driver/documents" || path === "driver/me/photo" ? UPLOAD_MAX : 16 * 1024),
   // Giriş her zaman sürücü hesabıyla yapılır; istemci amacı değiştiremez.
   rewriteLogin: (body) => {

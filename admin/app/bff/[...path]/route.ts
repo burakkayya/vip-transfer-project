@@ -8,6 +8,7 @@ import { bffCookieNames, cookieSecure } from "@/lib/bffCookies";
 import { fetchSiteAllowed, isAllowedOrigin, originConfig, type OriginConfig } from "@/lib/bffGuard";
 import { resolveBffPath } from "@/lib/bffPath";
 import { clientIpConfig, upstreamIpHeaders } from "@/lib/clientIp";
+import { requestHostAllowed } from "@/lib/hosts";
 import { requestIdFor } from "@/lib/requestId";
 
 const API_URL = (process.env.GETAWAY_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -127,6 +128,10 @@ async function relay(upstream: Response): Promise<NextResponse> {
 }
 
 async function handle(req: NextRequest, { params }: Params) {
+  // K-90: yönetim vekili yalnızca admin alan adında yanıt verir (ADMIN_HOST).
+  if (!requestHostAllowed(req.headers)) {
+    return NextResponse.json({ error: { code: "not_found", message: "bulunamadı" } }, { status: 404 });
+  }
   // Yol çözülmüş parçalarla denetlenir ve yeniden kodlanır (WEB-01); reddedilen istek backend'e gitmez.
   const resolved = resolveBffPath((await params).path, ALLOWED, API_URL, req.nextUrl.search);
   if (!resolved.ok) {

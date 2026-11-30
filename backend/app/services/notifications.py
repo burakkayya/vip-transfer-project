@@ -168,6 +168,13 @@ def bind_push_token(db: Session, owner: Customer | Driver, token: str | None) ->
                        code="concurrent_update") from exc
 
 
+def release_all_push_tokens(db: Session, user_id) -> None:
+    """Tüm cihazlardan çıkışta hesaba bağlı cihaz jetonu da silinir (oturumu kapanan telefon bildirim almasın)."""
+    for model in (Customer, Driver):
+        db.execute(update(model).where(model.user_id == user_id).values(push_token=None)
+                   .execution_options(synchronize_session=False))
+
+
 def release_push_token(db: Session, user_id, token: str) -> None:
     """Çıkışta bu cihazın jetonu hesaptan silinir (başka cihazın jetonuna dokunulmaz)."""
     for model in (Customer, Driver):

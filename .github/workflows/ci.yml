@@ -170,7 +170,10 @@ jobs:
       # Paralel e2e testleri tek IP'den çok fiyat sorgusu atar; üretim sınırı (60/dk) burada 429'a yol açar.
       GETAWAY_QUOTES_RATE_LIMIT_PER_MINUTE: "100000"
       GETAWAY_QUOTES_GLOBAL_RATE_LIMIT_PER_MINUTE: "100000"
-      ALLOWED_ORIGINS: http://localhost:3000 http://localhost:3001
+      ALLOWED_ORIGINS: http://localhost:3000 http://localhost:3001 http://driver.localhost:3000
+      # K-90: sürücü paneli ve admin paneli kendi alan adlarında (üretimde ADMIN_HOST/DRIVER_HOST zorunlu).
+      DRIVER_HOST: driver.localhost
+      ADMIN_HOST: localhost
       # SEC-WEB-4: üretim CSP'si backend adresini çerçevelemez; e2e'deki sahte ödeme sayfası için açıkça izin.
       CSP_EXTRA_FRAME_SRC: http://localhost:8000
       ADMIN_E2E_EMAIL: e2e-admin@getawaytransfers.com

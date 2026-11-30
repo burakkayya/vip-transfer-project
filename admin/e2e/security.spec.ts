@@ -98,3 +98,33 @@ test.describe("admin [id] doğrulaması (tarayıcı)", () => {
     await expect.poll(() => calls).toContain("/bff/admin/bookings/0b7f2c3e-1d4a-4e5f-9a6b-7c8d9e0f1a2b");
   });
 });
+
+// K-90: admin paneli yalnızca ADMIN_HOST alan adında yanıt verir (üretim derlemesinde zorunlu; CI'da ADMIN_HOST=localhost).
+test("admin answers 404 for a foreign Host and 200 for its own", async () => {
+  test.skip(!process.env.ADMIN_HOST, "ADMIN_HOST tanımlıyken (üretim derlemesi) koşar");
+  const own = process.env.ADMIN_HOST as string;
+  for (const host of ["evil.example", "driver.getawaytransfers.com", `${own}.evil.example`]) {
+    expect((await raw("/login", "GET", { host })).status, host).toBe(404);
+    expect((await raw("/bff/auth/me", "GET", { host })).status, host).toBe(404);
+  }
+  expect((await raw("/login", "GET", { host: own })).status).toBe(200);
+});
+
+// K-90: tarayıcı yalıtım başlıkları (COOP/CORP), çerçeveleme yasağı ve arama motoru kapalı.
+test("admin pages carry isolation headers", async () => {
+  const res = await new Promise<Record<string, string | string[] | undefined>>((resolve, reject) => {
+    const base = new URL(process.env.ADMIN_URL ?? "http://localhost:3001");
+    const req = httpRequest({ host: base.hostname, port: base.port || 80, path: "/login", method: "GET", agent: false }, (r) => {
+      r.resume();
+      r.on("end", () => resolve(r.headers));
+    });
+    req.on("error", reject);
+    req.setTimeout(120_000, () => req.destroy(new Error("timeout")));
+    req.end();
+  });
+  expect(res["cross-origin-opener-policy"]).toBe("same-origin");
+  expect(res["cross-origin-resource-policy"]).toBe("same-origin");
+  expect(res["x-frame-options"]).toBe("DENY");
+  expect(res["referrer-policy"]).toBe("no-referrer");
+  expect(res["x-robots-tag"]).toBe("noindex, nofollow");
+});

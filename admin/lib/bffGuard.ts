@@ -8,7 +8,7 @@
  * - Tanımsız ve NODE_ENV=production: hiçbir köken kabul edilmez (kapalı başarısızlık); durum değiştiren tüm
  *   istekler 403 alır. Dağıtımda değişken mutlaka ayarlanmalı.
  * - Tanımsız ve geliştirme: yalnızca loopback http kökenleri (`http://localhost:*`, `http://127.0.0.1:*`,
- *   `http://[::1]:*`). LAN'dan (telefon) deneme için ALLOWED_ORIGINS ayarlanır.
+ *   `http://[::1]:*`; ayrıca RFC 6761 gereği yerel makineye çözülen `*.localhost`, ör. `driver.localhost`). LAN'dan (telefon) deneme için ALLOWED_ORIGINS ayarlanır.
  *
  * WEB-07: Bazı GET'ler yan etkilidir (müşteri sohbet GET'i karşı tarafın mesajlarını okundu işaretler) ve web
  * çerezi SameSite=Lax olduğundan çapraz siteden üst düzey gezinmede çerez gider. `Sec-Fetch-Site` başlığı
@@ -59,7 +59,7 @@ export function isAllowedOrigin(origin: string | null, cfg: OriginConfig): boole
   if (cfg.mode === "list") return cfg.origins.has(canonical);
   if (cfg.mode === "dev-loopback") {
     const u = new URL(canonical);
-    return u.protocol === "http:" && LOOPBACK_HOSTS.has(u.hostname);
+    return u.protocol === "http:" && (LOOPBACK_HOSTS.has(u.hostname) || u.hostname.endsWith(".localhost"));
   }
   return false;
 }

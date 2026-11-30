@@ -13,6 +13,7 @@ import { bffCookieNames, cookieSecure } from "@/lib/bffCookies";
 import { fetchSiteAllowed, isAllowedOrigin, originConfig, type OriginConfig } from "@/lib/bffGuard";
 import { clientIpConfig, upstreamIpHeaders } from "@/lib/clientIp";
 import { requestIdFor } from "@/lib/requestId";
+import { onDriverHost, originOnDriverHost } from "@/lib/hosts";
 
 export type BffConfig = {
   /** Çerez öneki: müşteri `ga`, sürücü `gad`. */
@@ -28,6 +29,8 @@ export type BffConfig = {
   rewriteLogin?: (body: Record<string, unknown>) => Record<string, unknown> | null;
   /** Giriş sonrası oturum sahibi bu türde değilse jetonlar yazılmaz (403). */
   sessionKind?: string;
+  /** Bu vekil hangi alan adında çalışır: sürücü paneli (`driver.…`) ya da ana site. Diğerinde 404 döner (K-90). */
+  driverHost: boolean;
 };
 
 const API_URL = (process.env.GETAWAY_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -208,6 +211,8 @@ export function createBffHandler(cfg: BffConfig) {
   }
 
   return async function handle(req: NextRequest, { params }: Params) {
+    // K-90: sürücü vekili yalnızca sürücü alan adında, müşteri vekili yalnızca ana sitede yanıt verir.
+    if (onDriverHost(req.headers) !== cfg.driverHost) return errorResponse(404, "not_found", "not found");
     // Yol çözülmüş parçalarla denetlenir ve yeniden kodlanır (WEB-01); reddedilen istek backend'e gitmez.
     const resolved = resolveBffPath((await params).path, cfg.allowed, API_URL, req.nextUrl.search);
     if (!resolved.ok) {
@@ -221,7 +226,10 @@ export function createBffHandler(cfg: BffConfig) {
     if (!fetchSiteAllowed(req.headers.get("sec-fetch-site"))) {
       return errorResponse(403, "forbidden", "cross-site request");
     }
-    if (req.method !== "GET" && !isAllowedOrigin(req.headers.get("origin"), origins())) {
+    // K-90: köken listede olsa bile vekilin kendi alan adına ait olmalı (sürücü vekili yalnızca driver. kökeni,
+    // müşteri vekili driver. kökenini kabul etmez).
+    const origin = req.headers.get("origin");
+    if (req.method !== "GET" && (!isAllowedOrigin(origin, origins()) || originOnDriverHost(origin) !== cfg.driverHost)) {
       return errorResponse(403, "forbidden", "origin not allowed");
     }
 
@@ -266,7 +274,7 @@ export function createBffHandler(cfg: BffConfig) {
     }
 
     const res = await relay(upstream);
-    if (path === "auth/logout" || (upstream.status === 401 && refreshToken)) {
+    if (path === "auth/logout" || (path === "auth/logout-all" && upstream.ok) || (upstream.status === 401 && refreshToken)) {
       clearTokens(req, res);
     } else if (renewed) {
       setTokens(req, res, renewed);
