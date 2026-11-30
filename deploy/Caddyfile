@@ -32,6 +32,9 @@
 
 getawaytransfers.com, www.getawaytransfers.com {
 	import common
+	request_body {
+		max_size 1MB
+	}
 	@www host www.getawaytransfers.com
 	redir @www https://getawaytransfers.com{uri} permanent
 	reverse_proxy web:3000 {
@@ -41,6 +44,9 @@ getawaytransfers.com, www.getawaytransfers.com {
 
 admin.getawaytransfers.com {
 	import common
+	request_body {
+		max_size 9MB
+	}
 	# Cloudflare Zero Trust Access önde (yalnızca şirket e-postaları); mTLS sayesinde atlanamaz.
 	reverse_proxy admin:3001 {
 		import upstream
@@ -49,6 +55,13 @@ admin.getawaytransfers.com {
 
 api.getawaytransfers.com {
 	import common
+	# SEC-AUTH-1: admin ve personel uçları yalnızca admin BFF'den (iç ağ, Zero Trust arkasında) çağrılır;
+	# api alan adından dışarıya kapalıdır.
+	@staff path /api/v1/admin /api/v1/admin/* /api/v1/auth/staff /api/v1/auth/staff/*
+	respond @staff 404
+	request_body {
+		max_size 13MB
+	}
 	reverse_proxy api:8000 {
 		import upstream
 	}

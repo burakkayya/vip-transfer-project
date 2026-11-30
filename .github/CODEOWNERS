@@ -47,3 +47,9 @@
 # --- Mobil derleme yapılandırması (anahtar ve uç nokta ayarları) ---
 /mobile/app.config.ts                       @burakkayya
 /mobile/eas.json                            @burakkayya
+
+# SEC-INF-14: canlı kurulum, imajlar ve kilitli bağımlılıklar
+/deploy/ @burakkayya
+**/Dockerfile @burakkayya
+**/.dockerignore @burakkayya
+/backend/requirements.lock @burakkayya

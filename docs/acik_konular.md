@@ -201,3 +201,13 @@ Migration ya da altyapı gerektiren, yapılmayanlar:
 - [x] Nokta içeren yollar (`/tr/a.b` gibi) nonce'suz yedek CSP alıyor ve sayfa boş kalıyordu. 2026-11-21 (K-81): middleware ve `next.config.ts` yalnızca bilinen statik dosya uzantılarını dışlıyor; noktalı sayfa yolları nonce'lı CSP ile 404 sayfasını gösteriyor (`e2e/csp-fallback.spec.ts`).
 - [ ] Faz 2 inceleme kalanları: REV-C-6 (PayTR sayaç başlangıcı) PayTR test mağazasında doğrulanacak. REV-C-7 (eşleştirme listesi sınırı ve toplamı), REV-C-8 (worker hata konumu, iletisiz), REV-C-9 (yerel Release derlemesinde http için açık izin) 2026-11-20 kapandı.
 - [x] Mobil ve web istemcide yeni hata kodları (`payment_under_review`, `payment_provider_error`, `trip_not_active`, `invalid_push_token`) ve eşzamanlılık çakışması (`concurrent_update`) için 12 dilde özel metin (2026-11-20).
+
+## Güvenlik taraması kalanları (2026-11-30)
+
+- [ ] `docs/security/` açık depoda (SEC-INF-9): açık bulgu ayrıntıları özel depoya ya da GitHub Private Security Advisories'e taşınmalı; depo sahibi kararı. `docs/test_senaryolari.md`'de admin e-postası rol adresiyle değiştirilmeli.
+- [ ] Erişim talebi için müşteri veri dökümü (SEC-DATA-5) ve sürücü verisi silme/anonimleştirme (SEC-DATA-6); belge saklama süresi hukukçuyla.
+- [ ] Personelin ilk parolasının ilk girişte değiştirilmesi ya da tek kullanımlık davet bağlantısı (SEC-WEB-1, AUTH-02 kalanı); parola değişikliğinde TOTP şartı (SEC-AUTH-8 kalanı).
+- [ ] Admin BFF'de Cloudflare Access JWT doğrulaması ve alan adı başına AOP istemci sertifikası (SEC-INF-2); `dev-api` tüneline Access (SEC-INF-3).
+- [ ] Yedek otomasyonu: sunucu dışı yaşam döngüsü, imza/sağlama değeri, geri yükleme sonrası silme taleplerini yeniden uygulayan komut (SEC-DATA-3, SEC-INF-12).
+- [ ] Mobil: belge seçici önbellek kopyalarının silinmesi (expo-file-system, SEC-MOB-4), kök rota oturum koruması (SEC-MOB-7), yolların `apiPath` ile kurulması (SEC-MOB-8).
+- [ ] Refresh yeniden kullanım geçmişi (SEC-AUTH-9), pytest'in üretim imajından çıkarılması (SEC-INF-8), CI yapıtlarında gizli değer taraması (SEC-INF-13), admin middleware statik uzantı listesi (SEC-WEB-5), Next 16 geçişi (SEC-WEB-6).

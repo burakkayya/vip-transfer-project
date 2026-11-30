@@ -1,7 +1,7 @@
 # Güvenlik taraması (F2-6: INF-05, INF-07, INF-08, INF-12). Her PR'da, main'e her gönderimde ve haftalık.
 # - gitleaks: tüm git geçmişinde gizli bilgi taraması (+ çalışma anında üretilen sahte anahtarla kendini sınama).
 # - bandit: backend/app Python SAST; bilinen bulgular backend/.bandit-baseline.json'da, yeni Medium/High kırar.
-# - pip-audit: backend/requirements.txt bilinen açık taraması (bloklayıcı).
+# - pip-audit: backend/requirements.lock bilinen açık taraması (bloklayıcı).
 # - npm audit: web, admin, mobile, scripts/ui-shots. Başta UYARI modunda (plan F2-6): bulgu varsa uyarı ve özet
 #   yazar, işi kırmaz. Depo değişkeni SECURITY_AUDIT_BLOCKING=true yapılınca bloklayıcı olur
 #   (Settings -> Secrets and variables -> Actions -> Variables).
@@ -94,7 +94,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pip-audit==2.10.1
       - name: pip-audit
-        run: pip-audit -r backend/requirements.txt --desc on --progress-spinner off
+        run: pip-audit -r backend/requirements.lock --require-hashes --disable-pip --desc on --progress-spinner off
 
   npm-audit:
     name: npm audit (${{ matrix.app }})

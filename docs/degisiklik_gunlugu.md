@@ -2,6 +2,15 @@
 
 En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
+## 2026-11-30
+
+- **Canlı öncesi güvenlik taraması.** Beş alanda tarama (kimlik/API, veri/KVKK, web/admin, mobil, altyapı): 49 bulgu, 1 Yüksek, 13 Orta, kritik yok; durum tablosu `docs/security/findings.md`. Düzeltilenler:
+  - **Silme talebi (Yüksek, SEC-DATA-1):** en az yetkili uygulama rolüyle canlıda yetki hatası verecekti; konum boşaltma sahip rolüne ait fonksiyonla (migration 0025), uygulama rolüyle test edildi. Anonimleştirme yorum ve takip bağlantısını da siler; saklama fonksiyonu alt sınırı politikaya (730/180 gün) eşit.
+  - **API:** admin ve personel uçları `api.` alan adından kapalı (Caddy); iş havuzunda mesafe bölge merkezine ve 1 km'ye yuvarlı (alış noktası üçgenlenemez); fotoğraf yüklemelerinde gövde ve piksel sınırı; yükleme ve PayTR bildirimi işleri olay döngüsü dışında; Unicode rakamlar reddedilir (500 yok); onaysız hesap en çok 2 araç; personel parola değişikliğinde hatalı deneme sayılır; geniş güvenilir proxy ve boş Netgsm kimliği üretimde reddedilir; httpx tam URL loglamaz; denetim kaydı listesi yalnız admin ve operasyon.
+  - **Web:** BFF gövde sınırı (64 KB), JSON yanıtlarında `no-store`, üretim CSP'sinde backend adresi yok.
+  - **Mobil:** geçici ağ hatasında oturum korunur, çıkış sonrası yenileme jetonları geri yazmaz, çıkışta görüntü önbelleği ve bildirimler temizlenir, ödeme sayfası yalnızca PayTR adresinde açılır, iOS jetonları yedekle taşınmaz (THIS_DEVICE_ONLY), Android yedeği kapalı.
+  - **Altyapı:** imajlar digest ile sabit ve Dependabot'ta; db/Redis iç ağda, Postgres yalnızca TLS (imajla denendi); Redis parolası bellekte, 512 MB `noeviction`; yedekte `pipefail` ve boyut denetimi; pip-audit kilitli sürümleri tarar; CODEOWNERS ve `.gitignore` genişletildi; kurulum rehberine alan adı başına AOP sertifikası, geliştirme tüneli, iç CA ve geri yükleme sonrası KVKK adımları.
+
 ## 2026-11-29
 
 - `SECURITY.md` güvenlik iletişim adresi geçici olarak depo sahibinin e-postası (sonra şirket adresiyle değişecek).

@@ -99,3 +99,7 @@ reklam-gorselleri/
 deploy/.env.*
 deploy/secrets/
 deploy/certs/
+
+# Playwright çıktıları (numaralı kopyalar dahil)
+web/test-results*/
+admin/test-results*/

@@ -1,4 +1,4 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
 # Yedekten geri yükleme (DB-12). Kullanım:
 #   AGE_IDENTITY=/guvenli/yer/anahtar.txt ./restore.sh db-20261201T031500Z.dump.age [storage-....tar.gz.age]
 # DİKKAT: mevcut veritabanının üzerine yazar. Önce staging'de deneyin. Hata olsa da servisler yeniden başlatılır.

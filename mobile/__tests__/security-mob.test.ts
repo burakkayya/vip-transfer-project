@@ -14,7 +14,7 @@ describe("SEC-MOB-1 yenileme", () => {
   });
 
   it("ağ hatasında jetonlar korunur ve ağ hatası döner", async () => {
-    global.fetch = jest.fn()
+    globalThis.fetch = jest.fn()
       .mockResolvedValueOnce(res(401))            // istek: erişim jetonu süresi dolmuş
       .mockRejectedValueOnce(new TypeError("offline")) as unknown as typeof fetch; // yenileme: ağ yok
     await expect(api("me/profile")).rejects.toMatchObject({ code: "network" });
@@ -22,13 +22,13 @@ describe("SEC-MOB-1 yenileme", () => {
   });
 
   it("5xx yenilemede de oturum silinmez", async () => {
-    global.fetch = jest.fn().mockResolvedValueOnce(res(401)).mockResolvedValueOnce(res(503)) as unknown as typeof fetch;
+    globalThis.fetch = jest.fn().mockResolvedValueOnce(res(401)).mockResolvedValueOnce(res(503)) as unknown as typeof fetch;
     await expect(api("me/profile")).rejects.toBeInstanceOf(ApiError);
     expect(await SecureStore.getItemAsync("ga_refresh")).toBe("r1");
   });
 
   it("401 yenilemede oturum silinir", async () => {
-    global.fetch = jest.fn().mockResolvedValueOnce(res(401)).mockResolvedValueOnce(res(401))
+    globalThis.fetch = jest.fn().mockResolvedValueOnce(res(401)).mockResolvedValueOnce(res(401))
       .mockResolvedValue(res(401)) as unknown as typeof fetch;
     await expect(api("me/profile")).rejects.toBeInstanceOf(ApiError);
     expect(await SecureStore.getItemAsync("ga_refresh")).toBeNull();
