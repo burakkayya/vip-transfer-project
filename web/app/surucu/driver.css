@@ -1,0 +1,762 @@
+/* K-89 sürücü paneli. Müşteri sitesinin dünyası (lake siyah, kâğıt, kireçtaşı); iş ekranı olduğu için sade ve
+   taranabilir. Yazdırma düzeni hakediş dökümünü PDF olarak kaydetmeye uygundur. */
+
+html:has(body.dp),
+body.dp {
+  background: var(--canvas);
+}
+
+body.dp {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+body.dp > main {
+  flex: 1;
+}
+
+.brand-link {
+  text-decoration: none;
+}
+
+.dp-header .header-inner {
+  min-height: 64px;
+  gap: 16px;
+}
+
+.dp-badge {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--line-strong);
+}
+
+/* --- Bölüm gezinmesi -------------------------------------------------------- */
+
+.dp-nav {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+
+.dp-nav-inner {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.dp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 14px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.dp-tab:hover {
+  color: var(--ink);
+}
+
+.dp-tab.on {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.dp-logout {
+  margin-inline-start: auto;
+}
+
+/* --- Sayfa başlığı ------------------------------------------------------------ */
+
+.dp-page {
+  padding-top: 32px;
+}
+
+.dp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 24px;
+}
+
+.dp-title {
+  font-size: clamp(1.8rem, 3.4vw, 2.4rem);
+  letter-spacing: -0.035em;
+  margin-bottom: 8px;
+  text-wrap: balance;
+}
+
+.dp-intro {
+  margin: 0;
+  max-width: 62ch;
+}
+
+.dp-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dp-who-name {
+  font-weight: 600;
+}
+
+.dp-stack {
+  gap: 20px;
+}
+
+.dp-stack h2 {
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+  margin-bottom: 12px;
+}
+
+/* --- Giriş ve başvuru ----------------------------------------------------------- */
+
+.dp-login {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 72px);
+  align-items: start;
+  padding-top: clamp(8px, 3vw, 32px);
+}
+
+.dp-lead {
+  font-size: 1.08rem;
+  color: var(--muted);
+  max-width: 56ch;
+}
+
+.dp-points {
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 18px;
+  max-width: 56ch;
+}
+
+.dp-points li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 14px;
+  align-items: start;
+  color: var(--muted);
+}
+
+.dp-points svg {
+  color: var(--ink);
+  margin-top: 2px;
+}
+
+.dp-points strong {
+  color: var(--ink);
+}
+
+.dp-login-card h2 {
+  margin-bottom: 4px;
+}
+
+.dp-apply {
+  display: grid;
+  gap: 28px;
+  max-width: 760px;
+}
+
+.dp-steps {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 20px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.dp-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dp-steps span {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-steps li.on {
+  color: var(--ink);
+}
+
+.dp-steps li.on span {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.dp-form {
+  display: grid;
+  gap: 18px;
+}
+
+.dp-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.dp-consent {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 12px;
+  align-items: start;
+  font-size: 0.92rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.dp-consent input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--ink);
+}
+
+/* --- Özet rakamları -------------------------------------------------------------- */
+
+.dp-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.dp-figure {
+  display: grid;
+  gap: 4px;
+  padding: 20px 24px;
+}
+
+.dp-figure + .dp-figure {
+  border-inline-start: 1px solid var(--line);
+}
+
+.dp-figure-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dp-figure-value {
+  font-size: 1.7rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.dp-currency {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.dp-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+}
+
+.dp-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.dp-list li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.dp-list li svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.dp-list li.warn svg {
+  color: var(--warn);
+}
+
+.dp-list li.danger svg {
+  color: var(--danger);
+}
+
+.dp-list a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+.dp-done {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.dp-done svg {
+  color: var(--ok);
+}
+
+.dp-plate {
+  display: inline-block;
+  border: 1.5px solid var(--ink);
+  border-radius: 7px;
+  padding: 2px 8px;
+  font-weight: 700;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dp-app-note {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.92rem;
+  margin: 0;
+}
+
+/* --- Döküm ve tablolar --------------------------------------------------------------- */
+
+.dp-filter {
+  display: grid;
+  gap: 18px;
+  padding: 22px 24px;
+}
+
+.dp-range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.dp-range .field {
+  min-width: 170px;
+}
+
+.dp-export {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.dp-busy {
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+.dp-print-head {
+  display: none;
+}
+
+.dp-table-wrap {
+  overflow-x: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.dp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.dp-table th,
+.dp-table td {
+  padding: 11px 14px;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.dp-table th {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--soft);
+  white-space: nowrap;
+}
+
+.dp-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.dp-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--soft) 55%, var(--paper));
+}
+
+.dp-table .num {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.dp-table td .hint {
+  margin-top: 4px;
+}
+
+.dp-table td:first-child {
+  white-space: nowrap;
+}
+
+/* --- Belgeler -------------------------------------------------------------------- */
+
+.dp-seg {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--soft-2);
+  border-radius: 14px;
+  align-self: flex-start;
+}
+
+.dp-seg button {
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.92rem;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.dp-seg button:hover:not(.on) {
+  background: color-mix(in srgb, var(--paper) 45%, transparent);
+}
+
+.dp-seg button.on {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.dp-seg-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  margin-inline-start: 4px;
+}
+
+.dp-docs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dp-doc {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dp-doc:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.dp-doc-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px 20px;
+  align-items: center;
+}
+
+.dp-doc-text {
+  display: grid;
+  gap: 2px;
+}
+
+.dp-doc-name {
+  font-weight: 600;
+}
+
+.dp-doc-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.dp-doc-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-end;
+  margin-top: 14px;
+  padding: 16px;
+  background: var(--soft);
+  border-radius: var(--radius-sm);
+}
+
+.dp-doc-form input {
+  background: var(--paper);
+}
+
+.dp-doc-form .field {
+  min-width: 200px;
+  flex: 1 1 220px;
+}
+
+.dp-doc .field-error {
+  margin: 8px 0 0;
+}
+
+/* --- Hesap ------------------------------------------------------------------------ */
+
+.dp-photo-row {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+
+.dp-photo {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--soft-2);
+  color: var(--muted);
+}
+
+.dp-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dp-photo-meta {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.dp-file {
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.dp-file:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.dp-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.dp-fieldset legend {
+  font-weight: 600;
+  font-size: 0.82rem;
+  margin-bottom: 10px;
+}
+
+.dp-ok {
+  color: var(--ok);
+  margin: 0;
+}
+
+.dp-vehicles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+
+.dp-vehicles li {
+  display: grid;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dp-vehicles li:first-child {
+  padding-top: 0;
+}
+
+.dp-inline {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.dp-inline .field {
+  flex: 0 1 260px;
+}
+
+.dp-footer {
+  padding: 28px 0 40px;
+  font-size: 0.88rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 760px) {
+  .dp-login {
+    grid-template-columns: 1fr;
+  }
+
+  .dp-figure + .dp-figure {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .dp-doc-main {
+    grid-template-columns: 1fr auto;
+  }
+
+  .dp-doc-meta {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .dp-badge {
+    display: none;
+  }
+}
+
+/* --- Yazdırma / PDF: yalnızca döküm ------------------------------------------------------ */
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 14mm 12mm;
+  }
+
+  html:has(body.dp),
+  body.dp {
+    background: #fff;
+    font-size: 11px;
+  }
+
+  .dp-table th,
+  .dp-figure-label {
+    font-size: 9.5px;
+  }
+
+  .dp-header,
+  .dp-nav,
+  .dp-footer,
+  .dp-noprint,
+  .dp-head,
+  .dp-actions {
+    display: none !important;
+  }
+
+  .dp-page {
+    padding: 0;
+    max-width: none;
+  }
+
+  .dp-print-head {
+    display: grid;
+    gap: 2px;
+    padding-bottom: 10px;
+    border-bottom: 1.5px solid #000;
+  }
+
+  .dp-print-head strong {
+    font-size: 15px;
+  }
+
+  .dp-figures,
+  .dp-table-wrap {
+    border-radius: 0;
+    border-color: #999;
+  }
+
+  .dp-figure-value {
+    font-size: 16px;
+  }
+
+  .dp-table {
+    font-size: 10px;
+  }
+
+  .dp-table th,
+  .dp-table td {
+    padding: 5px 6px;
+    border-color: #bbb;
+  }
+
+  .dp-table th {
+    background: #eee;
+  }
+
+  .dp-table tr {
+    break-inside: avoid;
+  }
+
+  .badge {
+    padding: 0;
+    background: none !important;
+    color: #000 !important;
+  }
+
+  .dp-table-wrap {
+    overflow: visible;
+  }
+
+  .dp-table .hint,
+  .dp-table .badge,
+  .dp-figure .hint,
+  .dp-currency {
+    font-size: 9px;
+  }
+
+  .dp-stack h2 {
+    font-size: 13px;
+    break-after: avoid;
+  }
+
+  .dp-statement section {
+    break-inside: auto;
+  }
+
+  .dp-statement section > h2 + * {
+    break-before: avoid;
+  }
+}

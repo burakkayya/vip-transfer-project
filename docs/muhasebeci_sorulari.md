@@ -40,3 +40,6 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
 ## Yanıtlandı
 
 (Henüz yok.)
+14. **Sürücü hakediş dökümü (K-89):** sürücü web panelinden dönem seçip Excel ve PDF döküm alıyor (iş bazında brüt,
+   komisyon, net, TL karşılık, ödeme tarihi ve dekont no). Sürücünün kendi muhasebesi (serbest meslek / şahıs şirketi)
+   için bu döküm yeterli mi, başka alan (vergi no, stopaj, fatura no) gerekir mi? Sürücüden fatura alınacak mı?

@@ -1,5 +1,5 @@
 import createMiddleware from "next-intl/middleware";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { countryFromHeaders, localeForCountry } from "./i18n/locales";
 import { routing } from "./i18n/routing";
 import { addRequestHeaders, buildCsp, createNonce } from "./lib/csp";
@@ -10,6 +10,13 @@ const intl = createMiddleware(routing);
 // kendi inline script'lerine ekler; aynı politika yanıta da yazılır.
 export default function middleware(req: NextRequest) {
   const csp = buildCsp(createNonce());
+  // K-89: sürücü paneli yalnızca Türkçedir ve dil önekli yola yönlendirilmez; CSP yine istek başına nonce'lıdır.
+  if (isDriverPortal(req.nextUrl.pathname)) {
+    const res = NextResponse.next({ request: { headers: withHeader(req.headers, "content-security-policy", csp) } });
+    res.headers.set("content-security-policy", csp);
+    res.headers.set("cache-control", "private, no-store");
+    return res;
+  }
   const res = intl(withCountryLanguage(req));
   // K-77: önekli olmayan yolda yönlendirme ülkeye ve tarayıcı diline göre değişir; ortak önbelleğe girmemeli.
   const first = req.nextUrl.pathname.split("/")[1] ?? "";
@@ -20,6 +27,16 @@ export default function middleware(req: NextRequest) {
   addRequestHeaders(res, req, { "content-security-policy": csp });
   res.headers.set("content-security-policy", csp);
   return res;
+}
+
+export function isDriverPortal(pathname: string): boolean {
+  return pathname === "/surucu" || pathname.startsWith("/surucu/");
+}
+
+function withHeader(headers: Headers, name: string, value: string): Headers {
+  const out = new Headers(headers);
+  out.set(name, value);
+  return out;
 }
 
 /**

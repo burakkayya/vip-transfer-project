@@ -443,3 +443,12 @@ Admin ve operasyon rolüyle (destek ve muhasebe bu ekranları görmez).
 2. Türkiye'den müşteriyle fiyat alın: TL tutar euro fiyat x efektif satış kuru (5'e yuvarlı).
 3. **Hakediş:** EUR bir işi tamamlayın → admin → **Sürücü hakedişleri**: TL karşılık döviz alış kuruyla hesaplanır.
 4. **Nakit işte yolcu gelmedi:** nakit (sürücüye ödenecek) manuel rezervasyonda sürücü "Vardım", bekleme süresi sonunda "Yolcu gelmedi" der. Admin (operasyon) → **Nakit iş, gelmedi**: kayıt "Karar bekleyenler"de; sürücü payı görünür. Gerekçe (en az 10 karakter) ve tutar girip **Öde** → sürücü hakedişine eklenir (pay aşılırsa hata). Ya da **Ödeme yok**. Karar verilen kayıt "Karar verilenler"e geçer; ikinci karar verilemez. Destek rolü karar veremez.
+
+### 23. Sürücü web paneli (K-89)
+
+1. http://localhost:3000/surucu → yeni bir numara yazın (ör. 532 418 77 51), **SMS kodu gönder**, sarı kutudaki kod → **Giriş yap**. Kayıt yoksa **Başvuru** formu açılır: ad soyad, il, (isteğe bağlı) WhatsApp, TÜRSAB no, IBAN; aydınlatma metni onayı → **Başvuruyu gönder**. Belgeler sayfası "Başvurunuz alındı" notuyla açılır, durum "Onay bekliyor".
+2. **Belgeler:** bir belgede **Yükle** → PDF/JPEG/PNG seçin (süreli belgelerde son geçerlilik tarihi) → **Gönder**; durum "İnceleniyor". İncelemedeki belge **Geri çek** ile kaldırılır. **Araç belgeleri** sekmesi araç eklenmeden "Önce aracınızı ekleyin" der.
+3. **Hesap ve araçlar:** WhatsApp ve il kaydı, konuşulan diller, profil fotoğrafı (onaya düşer), araç ekleme (plaka 07 ABC 123 biçimi) ve renk.
+4. Demo sürücü 1 (+90 530 000 00 01) ile girin → **Özet**: bekleyen/ödenen hakediş, şirkete borç, yapılacaklar, araç. **Hakediş**: Bu ay / Geçen ay / Son 3 ay / Bu yıl ya da tarih aralığı; tabloda iş bazında döküm, ödemeler (dekont), nakit işler. **Excel indir** `getaway-hakedis-<başlangıç>_<bitiş>.xlsx` (Özet, Hakedişler, Ödemeler, Nakit işler sayfaları). **PDF olarak kaydet** yazdırma penceresini açar; önizlemede yalnızca döküm görünür (yatay A4).
+5. **Çıkış** → giriş sayfası. Aynı tarayıcıda müşteri oturumu varsa etkilenmez (ayrı çerez).
+6. Panelde iş teklifi, yolculuk ve konum yoktur; bunlar Getaway Sürücü uygulamasındadır.

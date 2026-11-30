@@ -12,7 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
-from app.api import admin, auth, client_errors, customer, driver, driver_tools, meeting, payments, public, trips
+from app.api import (admin, auth, client_errors, customer, driver, driver_portal, driver_tools, meeting, payments,
+                     public, trips)
 from app import logging_setup, readiness, request_context
 from app.body_limit import UploadBodyLimit
 from app.config import DEV_ENVS, get_settings
@@ -173,6 +174,7 @@ def create_app() -> FastAPI:
         app.include_router(payments.fake_router, prefix=api)
     app.include_router(trips.driver_router, prefix=api)
     app.include_router(driver_tools.router, prefix=api)
+    app.include_router(driver_portal.router, prefix=api)
     app.include_router(trips.customer_router, prefix=api)
     app.include_router(customer.ws_router, prefix=api)
     app.include_router(meeting.customer_router, prefix=api)

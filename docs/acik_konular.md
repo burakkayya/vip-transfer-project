@@ -28,6 +28,10 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 - [ ] (K-77) Mobilde dil telefonun dilinden seçilir; cihaz dili Arapça değilken bölgeden Arapça seçilirse sağdan sola düzen bir sonraki açılışta uygulanır. Gerçek cihazda Arapça düzen gözden geçirilecek.
 
 - [x] Araç tipleri ve çarpanları (minivan, VIP van, minibüs, VIP minibüs): 2026-11-30 kesinleşti (K-88).
+- [x] Sürücü web paneli (K-89, 2026-11-30): `/surucu` başvuru, hakediş dökümü, belgeler, hesap.
+- [ ] (K-89) Sürücü web panelinde IBAN değişikliği yok (destek üzerinden). İleride doğrulamalı (SMS kodu + admin onayı) değişiklik eklenebilir.
+- [ ] (K-89) Hakediş dökümünün PDF'i tarayıcının yazdır > PDF olarak kaydet özelliğiyle alınır; sunucuda imzalı/logolu PDF gerekirse (muhasebeci isterse) ayrıca eklenir. Muhasebeciye sorulacak: `docs/muhasebeci_sorulari.md` madde 14.
+- [ ] (K-89) Web sitesinde sürücü paneline bağlantı yok (adres doğrudan paylaşılır). Alt bilgiye "Sürücü olun" bağlantısı eklenmesi pazarlama kararı.
 
 ## Teknik
 
