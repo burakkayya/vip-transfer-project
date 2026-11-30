@@ -218,7 +218,8 @@ class PaytrProvider:
         status = form.get("status", "")
         total = form.get("total_amount", "")
         expected = _b64_hmac(self.merchant_key, f"{oid}{self.merchant_salt}{status}{total}")
-        valid = hmac.compare_digest(expected, form.get("hash", ""))
+        # SEC-AUTH-5: ASCII dışı karakter TypeError ile 500 üretmesin (bayt karşılaştırması).
+        valid = hmac.compare_digest(expected.encode(), form.get("hash", "").encode())
         return CallbackResult(
             merchant_oid=oid,
             success=status == "success",
@@ -279,7 +280,7 @@ class FakeProvider:
 
     def parse_callback(self, form: dict[str, str]) -> CallbackResult:
         oid, status, total = form.get("merchant_oid", ""), form.get("status", ""), form.get("total_amount", "")
-        valid = hmac.compare_digest(self.sign(oid, status, total), form.get("hash", ""))
+        valid = hmac.compare_digest(self.sign(oid, status, total).encode(), form.get("hash", "").encode())
         return CallbackResult(
             merchant_oid=oid,
             success=status == "success",

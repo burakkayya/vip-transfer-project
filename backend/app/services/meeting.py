@@ -155,6 +155,9 @@ def clean_photo(content_type: str, data: bytes) -> bytes:
         raise DomainError("dosya içeriği türüyle uyuşmuyor", code="invalid_file_type")
     try:
         with Image.open(io.BytesIO(data)) as img:
+            # SEC-AUTH-3: piksel sınırı çözmeden önce (uyarı değil hata); büyük PNG bellek tüketmesin.
+            if img.width * img.height > Image.MAX_IMAGE_PIXELS:
+                raise DomainError("fotoğraf çözünürlüğü çok yüksek", code="file_too_large")
             img = ImageOps.exif_transpose(img).convert("RGB")
             img.thumbnail((MAX_PHOTO_SIDE, MAX_PHOTO_SIDE))
             out = io.BytesIO()

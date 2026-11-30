@@ -46,6 +46,8 @@ def ensure_app_role(conn: Connection, role: str, password: str) -> None:
         q(f'REVOKE UPDATE, DELETE ON {table} FROM "{role}"')
     if conn.execute(text("SELECT to_regprocedure('retention_purge_protected(timestamptz,timestamptz,timestamptz)')")).scalar():
         q(f'GRANT EXECUTE ON FUNCTION retention_purge_protected(timestamptz, timestamptz, timestamptz) TO "{role}"')
+    if conn.execute(text("SELECT to_regprocedure('anonymize_customer_activity_locations(uuid)')")).scalar():
+        q(f'GRANT EXECUTE ON FUNCTION anonymize_customer_activity_locations(uuid) TO "{role}"')
     q(f'ALTER DEFAULT PRIVILEGES FOR ROLE "{owner}" IN SCHEMA public '
       f'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "{role}"')
     q(f'ALTER DEFAULT PRIVILEGES FOR ROLE "{owner}" IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO "{role}"')

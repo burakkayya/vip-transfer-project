@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from starlette.concurrency import run_in_threadpool
 import json
 import uuid
 from datetime import date, datetime
@@ -207,13 +208,20 @@ async def upload_document(
     documents.check_upload_quota(db, driver=driver, vehicle_ids=vehicle_ids, owner_type=owner_type,
                                  owner_id=owner_id, doc_type=doc_type, now=now)
     data = await file.read(documents.MAX_DOCUMENT_BYTES + 1)
+    content_type = file.content_type or ""
+    # SEC-AUTH-4: şifreleme ve depo yazımı (S3'te ağ) olay döngüsünü bloke etmesin.
+    return await run_in_threadpool(_store_document, db, driver, owner_type, owner_id, doc_type, content_type,
+                                   data, valid_until)
+
+
+def _store_document(db, driver, owner_type, owner_id, doc_type, content_type: str, data: bytes, valid_until):
     doc = documents.upload(
         db,
         get_storage(),
         owner_type=owner_type,
         owner_id=owner_id,
         doc_type=doc_type,
-        content_type=file.content_type or "",
+        content_type=content_type,
         data=data,
         valid_until=valid_until,
         actor_id=driver.user_id,
@@ -322,6 +330,9 @@ def add_vehicle(body: VehicleIn, driver: CurrentDriver, db: DbSession, now: Now)
     vt = db.scalar(select(VehicleType).where(VehicleType.code == body.vehicle_type_code))
     if vt is None:
         raise NotFound("araç tipi bulunamadı")
+    # SEC-AUTH-7: onay bekleyen hesap plaka işgal edemesin (kayıtlı plakayı sorgulama aracı olmasın).
+    if driver.status is not DriverStatus.APPROVED and len(_vehicle_ids(db, driver)) >= 2:
+        raise Conflict("onay bekleyen hesap en fazla 2 araç ekleyebilir", code="vehicle_limit")
     plate = body.plate.replace(" ", "").upper()
     if db.scalar(select(Vehicle.id).where(Vehicle.plate == plate)):
         raise Conflict("bu plaka kayıtlı")
@@ -381,7 +392,12 @@ def update_contact(body: ContactIn, driver: CurrentDriver, db: DbSession, now: N
 async def upload_photo(driver: CurrentDriver, db: DbSession, now: Now, file: Annotated[UploadFile, File()]):
     """Müşteriye sürücü kartında gösterilen profil fotoğrafı (JPEG/PNG, en çok 5 MB, şifreli saklanır)."""
     data = await file.read(meeting.MAX_PHOTO_BYTES + 1)
-    clean = meeting.clean_photo(file.content_type or "", data)
+    # SEC-AUTH-3/4: görüntü işleme, depo yazımı ve veritabanı olay döngüsünü bloke etmesin (iş parçacığında).
+    return await run_in_threadpool(_save_photo, driver, db, now, file.content_type or "", data)
+
+
+def _save_photo(driver, db, now, content_type: str, data: bytes) -> DriverOut:
+    clean = meeting.clean_photo(content_type, data)
     storage = get_storage()
     old = driver.photo_key
     driver.photo_key = storage.put(f"driver_photo/{driver.id}", clean)

@@ -8,10 +8,17 @@ okumadan, başlık yoksa (chunked) okunan bayt sınırı geçtiği anda isteği 
 from __future__ import annotations
 
 import json
+import re
 
 from app.config import get_settings
 
-UPLOAD_PATHS = frozenset({"/api/v1/driver/documents"})
+UPLOAD_PATHS = frozenset({"/api/v1/driver/documents", "/api/v1/driver/me/photo"})
+# SEC-AUTH-3: değişken parçalı yükleme yolları (admin buluşma rehberi adım fotoğrafı).
+_UPLOAD_PATTERNS = (re.compile(r"^/api/v1/admin/meeting-guides/\d+/steps/\d+/photo$"),)
+
+
+def is_upload_path(path: str | None) -> bool:
+    return bool(path) and (path in UPLOAD_PATHS or any(p.match(path) for p in _UPLOAD_PATTERNS))
 _BODY = json.dumps(
     {"error": {"code": "payload_too_large", "message": "dosya en fazla 10 MB olabilir"}}
 ).encode()
@@ -26,7 +33,7 @@ class UploadBodyLimit:
         self.app = app
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] != "http" or scope.get("method") != "POST" or scope.get("path") not in UPLOAD_PATHS:
+        if scope["type"] != "http" or scope.get("method") != "POST" or not is_upload_path(scope.get("path")):
             await self.app(scope, receive, send)
             return
         limit = get_settings().document_upload_max_body_bytes

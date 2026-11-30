@@ -19,7 +19,7 @@ from sqlalchemy.types import TypeDecorator
 from app.config import get_settings
 
 _PHONE_CLEAN = re.compile(r"[\s\-().]")
-_E164 = re.compile(r"^\+[1-9]\d{7,14}$")
+_E164 = re.compile(r"^\+[1-9][0-9]{7,14}$")
 
 
 @lru_cache

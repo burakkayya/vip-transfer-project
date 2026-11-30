@@ -278,7 +278,10 @@ class Settings(BaseSettings):
     def _valid_cidrs(cls, v: list[str]) -> list[str]:
         # Hatalı CIDR açılışta reddedilir; sessizce "hiçbir şeye güvenme"ye düşmesin.
         for cidr in v:
-            ipaddress.ip_network(cidr.strip(), strict=False)
+            net = ipaddress.ip_network(cidr.strip(), strict=False)
+            # SEC-AUTH-10: 0.0.0.0/0 gibi geniş ağ herkesin istemci IP başlığı uydurmasına izin verir.
+            if net.prefixlen < (8 if net.version == 4 else 32):
+                raise ValueError("güvenilir proxy ağı çok geniş (GETAWAY_TRUSTED_PROXIES)")
         return [c.strip() for c in v]
 
     @model_validator(mode="after")
@@ -326,6 +329,8 @@ class Settings(BaseSettings):
         Hata iletileri değer içermez, yalnızca alan adını söyler."""
         if self.sms_provider == "console":
             raise ValueError("üretimde konsol SMS sağlayıcısı kullanılamaz (GETAWAY_SMS_PROVIDER)")
+        if self.sms_provider == "netgsm" and not (self.netgsm_usercode and self.netgsm_password and self.netgsm_header):
+            raise ValueError("Netgsm seçiliyken kullanıcı kodu, parola ve başlık boş olamaz (GETAWAY_NETGSM_*)")
         if self.paytr_test_mode:
             raise ValueError("üretimde PayTR test modu kapalı olmalı (GETAWAY_PAYTR_TEST_MODE=false)")
         if self.payment_provider == "paytr":

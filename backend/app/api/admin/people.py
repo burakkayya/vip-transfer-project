@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 
 from app.api.admin import common
 from app.api.admin.common import Page, page
-from app.api.deps import AdminOnly, AnyStaff, ClientIp, DbSession, Now, OpsOrSupport
+from app.api.deps import AdminOnly, ClientIp, DbSession, Now, OpsOrSupport, OpsStaff
 from app.errors import Conflict, DomainError, Forbidden, NotFound
 from app.models import AuditLog, AuthSession, Booking, Customer, DataRequest, Role, User
 from app.models.enums import DataRequestStatus, DataRequestType, RoleCode, UserKind, UserStatus
@@ -207,7 +207,7 @@ def update_staff(user_id: uuid.UUID, body: StaffUpdateIn, staff: AdminOnly, db: 
 
 @router.get("/audit-logs")
 def list_audit_logs(
-    staff: AnyStaff,
+    staff: OpsStaff,
     db: DbSession,
     p: Annotated[Page, Depends(page)],
     actor_id: uuid.UUID | None = None,

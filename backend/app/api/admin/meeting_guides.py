@@ -3,6 +3,7 @@ göre ve isteğe bağlı fotoğrafı vardır. Müşteri rehberi kendi dilinde g�
 
 from __future__ import annotations
 
+from starlette.concurrency import run_in_threadpool
 from typing import Annotated
 
 from fastapi import APIRouter, File, Response, UploadFile
@@ -126,7 +127,12 @@ async def upload_step_photo(guide_id: int, index: int, staff: OpsStaff, db: DbSe
     if not 0 <= index < len(steps):
         raise NotFound("adım bulunamadı")
     data = await file.read(meeting.MAX_PHOTO_BYTES + 1)
-    clean = meeting.clean_photo(file.content_type or "", data)
+    # SEC-AUTH-3/4: görüntü işleme ve depo yazımı iş parçacığında.
+    return await run_in_threadpool(_save_step_photo, guide, index, staff, db, ip, now, file.content_type or "", data)
+
+
+def _save_step_photo(guide, index: int, staff, db, ip, now, content_type: str, data: bytes):
+    clean = meeting.clean_photo(content_type, data)
     db.refresh(guide, with_for_update={"of": MeetingGuide})
     steps = [dict(s) for s in guide.steps or []]
     if not 0 <= index < len(steps):

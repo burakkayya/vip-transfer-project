@@ -325,8 +325,14 @@ def create_staff_user(
 
 
 def change_staff_password(db: Session, user: User, current: str, new: str, ip: str | None) -> None:
-    """Personel kendi parolasını değiştirir; diğer oturumları kapatılır."""
+    """Personel kendi parolasını değiştirir; diğer oturumları kapatılır. SEC-AUTH-8: hatalı mevcut parola giriş
+    hatası gibi sayılır (çalınmış oturumla parola tahmini kilide takılır)."""
+    now = datetime.now(timezone.utc)
+    if _is_locked(user, now) or _ip_locked(user.id, ip):
+        raise Unauthorized("mevcut parola hatalı", code="wrong_password")
     if not verify_password(user.password_hash, current):
+        _register_failure(db, user, now, ip, stage="password_change")
+        db.commit()  # sayaç kalıcı olsun (hata yanıtı işlemi geri alır)
         raise Unauthorized("mevcut parola hatalı", code="wrong_password")
     if current == new:
         raise Forbidden("yeni parola eskisiyle aynı olamaz", code="same_password")
@@ -450,7 +456,7 @@ def _match_totp_step(secret: str, code: str, now: datetime) -> int | None:
     base = totp.timecode(now)
     matched = None
     for step in (base - 1, base, base + 1):
-        if hmac.compare_digest(totp.generate_otp(step), code):
+        if hmac.compare_digest(totp.generate_otp(step).encode(), code.encode()):
             matched = step
     return matched
 

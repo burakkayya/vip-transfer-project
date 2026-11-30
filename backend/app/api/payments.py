@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from sqlalchemy import select
@@ -54,9 +55,14 @@ async def paytr_callback(request: Request, db: DbSession, now: Now, ip: ClientIp
     if provider.code is not PaymentProviderCode.PAYTR:
         raise NotFound("PayTR etkin değil")
     form = await _read_callback_form(request)
+    # SEC-AUTH-4: imza, veritabanı ve Redis işleri olay döngüsünü bloke etmesin (kimliksiz uç).
+    await run_in_threadpool(_handle_callback, db, provider, form, now, ip)
+    return "OK"
+
+
+def _handle_callback(db, provider, form, now, ip) -> None:
     payments.handle_callback(db, provider, form, now, ip=ip)
     db.commit()
-    return "OK"
 
 
 # --- Geliştirme: sahte ödeme sayfası ------------------------------------------

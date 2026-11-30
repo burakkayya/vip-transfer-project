@@ -39,7 +39,7 @@ class OtpRequestOut(BaseModel):
 
 class OtpVerifyIn(PhoneIn):
     purpose: Literal["customer", "driver"] = "customer"
-    code: str = Field(pattern=r"^\d{4,8}$")
+    code: str = Field(pattern=r"^[0-9]{4,8}$")
     country_code: str | None = Field(default=None, min_length=2, max_length=2, pattern=r"^[A-Za-z]{2}$")
     locale: str = Field(default="tr", max_length=_LOCALE_MAX)
 
@@ -68,7 +68,7 @@ class StaffLoginOut(BaseModel):
 
 class StaffMfaIn(BaseModel):
     mfa_token: str = Field(max_length=_JWT_MAX, pattern=_JWT_PATTERN)
-    code: str = Field(pattern=r"^\d{6}$")
+    code: str = Field(pattern=r"^[0-9]{6}$")
 
 
 class MeOut(BaseModel):
