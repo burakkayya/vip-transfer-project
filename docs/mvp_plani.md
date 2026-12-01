@@ -3,7 +3,7 @@
 | Kapsam | MVP | Tam sürüm |
 |---|---|---|
 | Araç | 1 araç, 1 sürücü ile başlangıç, sistem çoklu araç destekli kurulur | Çoklu araç ve sürücü ağı |
-| Rezervasyon | Planlı transfer, tek yön ve gidiş-dönüş (%5 indirim), anlık eşleştirme, günlük araç kiralama (K-29) | Rezervasyon türü çeşitlendirme |
+| Rezervasyon | Planlı transfer, tek yön ve gidiş-dönüş (%5 indirim), en az 1 saat önceden rezervasyon (anlık çağırma yok, K-91), günlük araç kiralama (K-29) | Rezervasyon türü çeşitlendirme |
 | Bölge | İstanbul, Ankara, İzmir, Antalya, Muğla ve Kapadokya ilçeleri, havalimanları, şehirlerarası transfer (K-75) | Ek bölgeler, optimizasyon |
 | Ödeme | Kart ile ön ödeme, PayTR, iyzico yedek | Otomatik sürücü ödemesi (split), hakediş dosyaları |
 | Garanti ürünü | Hukuki teyit sonrası | Ürün çeşitlendirme |

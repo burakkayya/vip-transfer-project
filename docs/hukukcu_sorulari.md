@@ -45,6 +45,10 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
 15. **SMS ve ileti izni (İYS):** ödeme bağlantılı SMS (`booking_created_admin`) ve hizmet bildirimleri ticari ileti
     sayılır mı?
 
+16. **Rezervasyon ön süresi (K-91):** transferde anlık çağırma yapılamaz, rezervasyon alış saatinden en az 1 saat önce
+    yapılır. Dayanak düzenleme nedir, 1 saat tüm hizmet türleri için mi (havalimanı karşılaması, şehir içi, günlük kiralama)?
+    Süre sınırı kaç saat olmalı, mevzuat değişirse güncelleme yükümlülüğü ve müşteriye bildirim metni?
+
 ## Yanıtlandı
 
 (Henüz yok.)

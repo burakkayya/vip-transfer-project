@@ -446,6 +446,8 @@ def put_setting(key: str, body: SettingIn, staff: AdminOnly, db: DbSession, ip: 
     if type(body.value) is not type(default):
         raise DomainError(f"değer türü {type(default).__name__} olmalı", code="invalid_setting_type")
     _check_document_list(key, body.value)
+    if key == "scheduled_min_lead_hours" and not 1 <= body.value <= 72:
+        raise DomainError("ön süre 1-72 saat arasında olmalı (yasal alt sınır 1 saat)", code="invalid_setting_value")
     _check_override_percents(db, key, body.value)
     system_settings.put(db, key, body.value, staff.id, ip)
     db.commit()

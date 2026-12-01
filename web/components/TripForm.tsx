@@ -1,9 +1,10 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { inputFromNow } from "@/lib/format";
+import { dateTime, inputFromNow, localInputToIso } from "@/lib/format";
+import { useBookingRules } from "@/lib/hooks";
 import type { Trip } from "@/lib/trip";
 import { saveTrip } from "@/lib/trip";
 import type { Region } from "@/lib/types";
@@ -52,12 +53,23 @@ export default function TripForm(props: { regions: Region[]; initial: Trip; onSu
   const regions = useRegions(props.regions);
   const [trip, setTrip] = useState<Trip>(props.initial);
   const [minAt, setMinAt] = useState<string | undefined>(undefined);
+  const rules = useBookingRules();
+  const locale = useLocale();
   // Eksik adres yalnızca gönderimde bildirilir (düğme devre dışı bırakılmaz; neyin eksik olduğu söylenir).
   const [missing, setMissing] = useState<{ from: boolean; to: boolean }>({ from: false, to: false });
   const set = <K extends keyof Trip>(k: K, v: Trip[K]) => setTrip((s) => ({ ...s, [k]: v }));
 
-  // "Şimdi" istemcide hesaplanır (sunucu çiziminde farklı saat olmasın).
-  useEffect(() => setMinAt(inputFromNow(0)), []);
+  // K-91: alış saati en erken şimdi + en az ön süre (anlık çağırma yok). "Şimdi" istemcide hesaplanır (sunucu
+  // çiziminde farklı saat olmasın); sonuç çeyrek saate yukarı yuvarlanır, böylece seçilebilen en erken saat de uygundur.
+  useEffect(() => {
+    // 10 dakikalık pay: müşteri sihirbazda birkaç dakika geçirse de seçtiği en erken saat sunucuda geçerli kalır.
+    const lead = rules.min_lead_hours + 10 / 60;
+    setMinAt(inputFromNow(lead));
+    const id = window.setInterval(() => setMinAt(inputFromNow(lead)), 60_000);
+    return () => window.clearInterval(id);
+  }, [rules.min_lead_hours]);
+  const tooEarly = Boolean(minAt && trip.at && trip.at < minAt);
+  const earliest = minAt ? dateTime(localInputToIso(minAt), locale) : "";
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -101,9 +113,15 @@ export default function TripForm(props: { regions: Region[]; initial: Trip; onSu
           <label htmlFor="at">{t("pickupAt")}</label>
           <div className="with-icon">
             <Icon name="calendar" />
-            <input id="at" type="datetime-local" required min={minAt} value={trip.at} onChange={(e) => set("at", e.target.value)} />
+            <input id="at" type="datetime-local" required min={minAt} value={trip.at}
+              aria-invalid={tooEarly || undefined} aria-describedby={tooEarly ? "at-error at-hint" : "at-hint"}
+              onChange={(e) => set("at", e.target.value)} />
           </div>
-          <span className="hint">{t("pickupHint")}</span>
+          {tooEarly && <span className="field-error" id="at-error" role="alert">{t("leadError", { time: earliest })}</span>}
+          <span className="hint" id="at-hint">{t("pickupHint")}</span>
+          <span className="hint lead-notice">
+            <Icon name="clock" size={14} /> {t("leadNotice", { hours: rules.min_lead_hours })}
+          </span>
         </div>
         {trip.roundTrip && (
           <div className="field ret">

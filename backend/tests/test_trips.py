@@ -258,3 +258,7 @@ def test_admin_reviews_chat_with_reason_and_customer_finished_list(client, db, o
                client.get(f"{API}/admin/trips/customer-finished", headers=support).json())
 
     assert client.get(f"{API}/admin/trips/customer-finished", headers=finance).status_code == 403
+
+
+# K-91: bu dosyadaki anlık iş akışı testleri için anlık çağırma açılır (üretimde kapalıdır).
+pytestmark = pytest.mark.usefixtures("instant_enabled")

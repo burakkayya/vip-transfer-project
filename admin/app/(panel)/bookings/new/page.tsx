@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import CustomerForm, { type StaffCustomer } from "@/components/CustomerForm";
 import PlaceInput, { placeBody, type PlaceValue, type Region } from "@/components/PlaceInput";
 import { useCan, useMe } from "@/components/Shell";
 import { ErrorBox, Field, Msg, PageHead, Select, useAction, useData } from "@/components/ui";
 import { ApiError, api, errorMessage, withQuery } from "@/lib/api";
 import { dt, localToIso, money } from "@/lib/format";
-import { BOOKING_CHANNEL, BOOKING_TYPE, DAILY_PACKAGE, LOCALE, MANUAL_PAYMENT_METHOD, SERVICE_TYPE } from "@/lib/labels";
+import { BOOKING_CHANNEL, DAILY_PACKAGE, LOCALE, MANUAL_PAYMENT_METHOD, SERVICE_TYPE } from "@/lib/labels";
 
 interface Catalog {
   regions: Region[];
@@ -63,7 +63,8 @@ export default function NewBookingPage() {
   const [service, setService] = useState("transfer");
   const [days, setDays] = useState("1");
   const [pkg, setPkg] = useState("tam");
-  const [type, setType] = useState("planli");
+  // K-91: mevzuat gereği anlık çağırma yoktur; tüm rezervasyonlar planlıdır ve en az 1 saat önceden yapılır.
+  const type = "planli";
   const [pickup, setPickup] = useState<PlaceValue | null>(null);
   const [dropoff, setDropoff] = useState<PlaceValue | null>(null);
   const [pickupAt, setPickupAt] = useState("");
@@ -98,7 +99,17 @@ export default function NewBookingPage() {
   const [copied, setCopied] = useState<string | null>(null);
 
   const daily = service === "gunluk";
-  const instant = !daily && type === "anlik";
+  // K-91: alış zamanı en erken şimdi + en az ön süre (sunucudan; yasal alt sınır 1 saat). Saat Türkiye saatiyle (UTC+3).
+  const rules = useData<{ min_lead_hours: number }>("booking-rules");
+  const minLead = rules.data?.min_lead_hours ?? 1;
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setClock(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  const minAt = new Date(Math.ceil((clock + (minLead + 3) * 3600_000) / 900_000) * 900_000).toISOString().slice(0, 16);
+  const tooEarly = !daily && Boolean(pickupAt) && pickupAt < minAt;
+  const earliestLabel = minAt.replace("T", " ");
   const trip = useMemo(() => {
     if (daily) {
       if (!pickup || !pickupAt) return null;
@@ -111,17 +122,17 @@ export default function NewBookingPage() {
         country_code: customer?.country_code ?? null,
       };
     }
-    if (!pickup || !dropoff || (!instant && !pickupAt)) return null;
+    if (!pickup || !dropoff || !pickupAt) return null;
     return {
       pickup: placeBody(pickup),
       dropoff: placeBody(dropoff),
-      return_pickup_at: !instant && returnAt ? localToIso(returnAt) : null,
+      return_pickup_at: returnAt ? localToIso(returnAt) : null,
       passenger_count: Number(pax) || 1,
       luggage_count: Number(luggage) || 0,
       country_code: customer?.country_code ?? null,
     };
-  }, [daily, days, pkg, pickup, dropoff, instant, pickupAt, returnAt, pax, luggage, customer]);
-  const tripKey = JSON.stringify([trip, instant ? "now" : pickupAt]);
+  }, [daily, days, pkg, pickup, dropoff, pickupAt, returnAt, pax, luggage, customer]);
+  const tripKey = JSON.stringify([trip, pickupAt]);
   const stale = quotes !== null && quotedKey !== tripKey;
   const selected = quotes?.find((q) => q.vehicle_type_code === vehicle && q.quote)?.quote ?? null;
   const total = override && overrideTotal ? overrideTotal : selected?.total ?? "";
@@ -147,8 +158,7 @@ export default function NewBookingPage() {
   }
 
   function pickupIso(): string | null {
-    // Anlık işte alış zamanı "şimdi"dir (backend en fazla 30 dk sonrasını kabul eder).
-    return instant ? new Date().toISOString() : localToIso(pickupAt);
+    return localToIso(pickupAt);
   }
 
   async function calculate() {
@@ -272,7 +282,7 @@ export default function NewBookingPage() {
     );
   }
 
-  const canQuote = Boolean(customer && trip && (instant || pickupAt));
+  const canQuote = Boolean(customer && trip && pickupAt && !tooEarly);
   // BIZ-04 (K-81): fiyat sistem fiyatının belirli yüzdesi içinde değişir (admin hariç); fiyatı değiştiren
   // personel aynı rezervasyonda "ödeme alındı" kaydı giremez, tahsilatı başka bir personel kaydeder.
   const limits = selected ? {
@@ -284,9 +294,9 @@ export default function NewBookingPage() {
     (Number(overrideTotal) < Number(limits.min) || Number(overrideTotal) > Number(limits.max)));
   const paidBlocked = overrideActive && payMode === "paid" && !isAdmin;
   // Sürücüye nakit yalnızca tek yön transferde (gidiş-dönüşte iki bacak farklı sürücüye gidebilir).
-  const cashAllowed = !daily && (instant || !returnAt);
+  const cashAllowed = !daily && !returnAt;
   const canSubmit = Boolean(
-    customer && selected && !stale && passenger.trim().length >= 2 && consent &&
+    !tooEarly && customer && selected && !stale && passenger.trim().length >= 2 && consent &&
     (!override || (overrideTotal && overrideReason.trim().length >= 3)) && !overrideOutOfRange && !paidBlocked &&
     (payMode !== "paid" || reference.trim()) && (payMode !== "cash" || cashAllowed),
   );
@@ -366,19 +376,13 @@ export default function NewBookingPage() {
         ) : (
           <>
         <div className="row end">
-          <Field label="Tür" hint={instant ? "Alış zamanı şimdi; ödeme gelince yakın sürücülere teklif gider" : "En az 2 saat sonrası"}>
-            <Select value={type} onChange={setType} options={BOOKING_TYPE} />
+          <Field label="Alış zamanı (Türkiye saati)" hint={`Anlık çağırma yok: en az ${minLead} saat sonrası`} error={tooEarly ? `En erken ${earliestLabel} olabilir` : undefined} errorId="pickup-at-error">
+            <input type="datetime-local" value={pickupAt} min={minAt} aria-invalid={tooEarly || undefined}
+              aria-describedby={tooEarly ? "pickup-at-error" : undefined} onChange={(e) => setPickupAt(e.target.value)} />
           </Field>
-          {!instant && (
-            <>
-              <Field label="Alış zamanı (Türkiye saati)">
-                <input type="datetime-local" value={pickupAt} onChange={(e) => setPickupAt(e.target.value)} />
-              </Field>
-              <Field label="Dönüş (isteğe bağlı)" hint="Doluysa gidiş-dönüş, %5 indirim">
-                <input type="datetime-local" value={returnAt} onChange={(e) => setReturnAt(e.target.value)} />
-              </Field>
-            </>
-          )}
+          <Field label="Dönüş (isteğe bağlı)" hint="Doluysa gidiş-dönüş, %5 indirim">
+            <input type="datetime-local" value={returnAt} min={pickupAt || minAt} onChange={(e) => setReturnAt(e.target.value)} />
+          </Field>
           <Field label="Yolcu">
             <input type="number" min={1} max={50} value={pax} onChange={(e) => setPax(e.target.value)} />
           </Field>

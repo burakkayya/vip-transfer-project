@@ -299,3 +299,7 @@ def test_flight_update_has_no_flight_number(captured_push, code):
     assert "TK1980" not in up.title and "TK1980" not in up.body
     _, title, body, data = captured_push[-1]
     assert "TK1980" not in " ".join([title, body, *map(str, data.values())])
+
+
+# K-91: bu dosyadaki anlık iş akışı testleri için anlık çağırma açılır (üretimde kapalıdır).
+pytestmark = pytest.mark.usefixtures("instant_enabled")

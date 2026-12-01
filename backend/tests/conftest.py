@@ -155,6 +155,14 @@ def sms_outbox():
     return sender.outbox
 
 
+@pytest.fixture
+def instant_enabled(monkeypatch):
+    """K-91: anlık çağırma mevzuat gereği kapalıdır; eski anlık iş akışını (teklif, push) sınayan testler açar."""
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "allow_instant_bookings", True)
+
+
 def random_phone() -> str:
     return "+90532" + str(uuid.uuid4().int)[:7]
 

@@ -107,7 +107,9 @@
     "lugLess": "Meno bagagli",
     "lugMore": "Più bagagli",
     "fromRequired": "Scelga dove passiamo a prenderla.",
-    "toRequired": "Scelga dove va."
+    "toRequired": "Scelga dove va.",
+    "leadNotice": "Il ritiro immediato non è disponibile: prenota almeno {hours, plural, one {# ora} other {# ore}} prima del ritiro.",
+    "leadError": "L’orario di ritiro più vicino è {time}."
   },
   "book": {
     "title": "Prenotazione",
@@ -138,8 +140,6 @@
     "flightHint": "Ad esempio TK1234. I dati del volo vengono cancellati 24 ore dopo il viaggio.",
     "note": "Nota per l'autista (facoltativa)",
     "noteHint": "Seggiolino, bagagli extra, ecc. Non inserisca dati del passaporto o del documento d'identità.",
-    "instant": "Venite a prendermi ora (autista più vicino)",
-    "instantHint": "L'orario di partenza è adesso. La avviseremo quando un autista accetta.",
     "guarantee": "Garanzia di rimborso totale (+{fee})",
     "guaranteeHint": "Rimborso del 100% in qualsiasi momento prima della partenza.",
     "continue": "Continua",
@@ -178,7 +178,9 @@
     "mapPickup": "Partenza",
     "mapDropoff": "Arrivo",
     "mapUnavailable": "Al momento la mappa non è disponibile; percorso e prezzo non cambiano.",
-    "route": "Percorso"
+    "route": "Percorso",
+    "leadTooShort": "L’orario di ritiro scelto è troppo vicino. Prenota almeno {hours, plural, one {# ora} other {# ore}} prima; scegli un orario successivo.",
+    "changeTime": "Modifica l’orario di ritiro"
   },
   "daily": {
     "title": "Auto con autista a giornata",
@@ -503,8 +505,7 @@
     "unauthorized": "La sessione è scaduta. Acceda di nuovo per continuare.",
     "validation_error": "Controlli i dati inseriti.",
     "price_changed": "Il prezzo è stato aggiornato. Confermi il nuovo prezzo.",
-    "lead_time_too_short": "Le prenotazioni programmate vanno fatte almeno 2 ore prima della partenza. Per prima, usi \"Venite a prendermi ora\".",
-    "invalid_instant_time": "Per una partenza immediata, l'orario deve essere adesso.",
+    "lead_time_too_short": "Prenota almeno {hours, plural, one {# ora} other {# ore}} prima del ritiro.",
     "region_not_served": "Al momento non serviamo questa zona.",
     "address_outside_region": "L'indirizzo si trova fuori dalla zona selezionata.",
     "capacity_exceeded": "Troppi passeggeri per questo veicolo.",
@@ -544,7 +545,8 @@
     "no_active_trip": "Non c'è alcun viaggio in corso da terminare.",
     "daily_lead_time_too_short": "Il noleggio a giornata si prenota con almeno 24 ore di anticipo.",
     "invalid_days": "Scelga tra 1 e 14 giorni.",
-    "daily_rate_unavailable": "Il noleggio a giornata non è disponibile per questo veicolo al momento."
+    "daily_rate_unavailable": "Il noleggio a giornata non è disponibile per questo veicolo al momento.",
+    "instant_not_allowed": "Il ritiro immediato non è disponibile: prenota almeno {hours, plural, one {# ora} other {# ore}} prima del ritiro."
   },
   "meet": {
     "speaks": "Lingue: {languages}",

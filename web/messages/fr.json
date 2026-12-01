@@ -107,7 +107,9 @@
     "lugLess": "Moins de bagages",
     "lugMore": "Plus de bagages",
     "fromRequired": "Choisissez le lieu de prise en charge.",
-    "toRequired": "Choisissez votre destination."
+    "toRequired": "Choisissez votre destination.",
+    "leadNotice": "La prise en charge immédiate n’est pas disponible : réservez au moins {hours, plural, one {# heure} other {# heures}} avant la prise en charge.",
+    "leadError": "L’heure de prise en charge la plus proche est {time}."
   },
   "book": {
     "title": "Réservation",
@@ -138,8 +140,6 @@
     "flightHint": "Par exemple TK1234. Les données de vol sont supprimées 24 heures après le trajet.",
     "note": "Note pour le chauffeur (facultatif)",
     "noteHint": "Siège enfant, bagages supplémentaires, etc. N'indiquez pas de données de passeport ou de pièce d'identité.",
-    "instant": "Venez me chercher maintenant (chauffeur le plus proche)",
-    "instantHint": "L'heure de prise en charge est maintenant. Nous vous prévenons dès qu'un chauffeur accepte.",
     "guarantee": "Garantie de remboursement intégral (+{fee})",
     "guaranteeHint": "Remboursement à 100 % à tout moment avant la prise en charge.",
     "continue": "Continuer",
@@ -178,7 +178,9 @@
     "mapPickup": "Prise en charge",
     "mapDropoff": "Arrivée",
     "mapUnavailable": "La carte ne peut pas s'afficher pour le moment ; votre trajet et votre prix ne changent pas.",
-    "route": "Trajet"
+    "route": "Trajet",
+    "leadTooShort": "L’heure de prise en charge choisie est trop proche. Réservez au moins {hours, plural, one {# heure} other {# heures}} à l’avance ; choisissez une heure plus tardive.",
+    "changeTime": "Modifier l’heure de prise en charge"
   },
   "daily": {
     "title": "Voiture avec chauffeur à la journée",
@@ -503,8 +505,7 @@
     "unauthorized": "Votre session a expiré. Reconnectez-vous pour continuer.",
     "validation_error": "Veuillez vérifier vos informations.",
     "price_changed": "Le prix a été mis à jour. Veuillez confirmer le nouveau prix.",
-    "lead_time_too_short": "Les réservations programmées doivent être faites au moins 2 heures avant la prise en charge. Pour plus tôt, utilisez « Venez me chercher maintenant ».",
-    "invalid_instant_time": "Pour une prise en charge immédiate, l'heure doit être maintenant.",
+    "lead_time_too_short": "Réservez au moins {hours, plural, one {# heure} other {# heures}} avant la prise en charge.",
     "region_not_served": "Nous ne desservons pas cette zone pour le moment.",
     "address_outside_region": "L'adresse se trouve hors de la zone choisie.",
     "capacity_exceeded": "Trop de passagers pour ce véhicule.",
@@ -544,7 +545,8 @@
     "no_active_trip": "Aucun trajet en cours à terminer.",
     "daily_lead_time_too_short": "La location à la journée se réserve au moins 24 heures à l’avance.",
     "invalid_days": "Choisissez entre 1 et 14 jours.",
-    "daily_rate_unavailable": "La location à la journée n’est pas disponible pour ce véhicule pour le moment."
+    "daily_rate_unavailable": "La location à la journée n’est pas disponible pour ce véhicule pour le moment.",
+    "instant_not_allowed": "La prise en charge immédiate n’est pas disponible : réservez au moins {hours, plural, one {# heure} other {# heures}} avant la prise en charge."
   },
   "meet": {
     "speaks": "Langues : {languages}",

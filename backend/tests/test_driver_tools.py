@@ -19,7 +19,7 @@ API = "/api/v1"
 
 # Bu testler ileri tarihli işi hemen yürütür; güvenlik yolculuk zaman kuralları (K-66) burada sınanmaz.
 # K-63'ün kendi kuralları (ücretsiz bekleme, çıkış önerisi, gelmedi) etkilenmez.
-pytestmark = pytest.mark.usefixtures("relaxed_trip_clock")
+pytestmark = [pytest.mark.usefixtures("relaxed_trip_clock"), pytest.mark.usefixtures("instant_enabled")]
 
 
 def _dt(v: str) -> datetime:

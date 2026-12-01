@@ -107,7 +107,9 @@
     "lugLess": "Menos malas",
     "lugMore": "Mais malas",
     "fromRequired": "Escolha onde buscamos você.",
-    "toRequired": "Escolha para onde vai."
+    "toRequired": "Escolha para onde vai.",
+    "leadNotice": "A recolha imediata não está disponível: reserve com pelo menos {hours, plural, one {# hora} other {# horas}} de antecedência.",
+    "leadError": "A hora de recolha mais próxima é {time}."
   },
   "book": {
     "title": "Reserva",
@@ -138,8 +140,6 @@
     "flightHint": "Por exemplo TK1234. Os dados do voo são apagados 24 horas após a viagem.",
     "note": "Observação para o motorista (opcional)",
     "noteHint": "Cadeirinha infantil, bagagem extra etc. Não informe dados de passaporte ou documento de identidade.",
-    "instant": "Buscar agora (motorista mais próximo)",
-    "instantHint": "O horário de embarque é agora. Avisaremos quando um motorista aceitar.",
     "guarantee": "Garantia de reembolso total (+{fee})",
     "guaranteeHint": "Reembolso de 100% a qualquer momento antes do embarque.",
     "continue": "Continuar",
@@ -178,7 +178,9 @@
     "mapPickup": "Embarque",
     "mapDropoff": "Destino",
     "mapUnavailable": "O mapa não pode ser exibido agora; seu trajeto e seu preço não mudam.",
-    "route": "Trajeto"
+    "route": "Trajeto",
+    "leadTooShort": "A hora de recolha escolhida é demasiado próxima. Reserve com pelo menos {hours, plural, one {# hora} other {# horas}} de antecedência; escolha uma hora posterior.",
+    "changeTime": "Alterar a hora de recolha"
   },
   "daily": {
     "title": "Carro com motorista por dia",
@@ -503,8 +505,7 @@
     "unauthorized": "Sua sessão expirou. Entre novamente para continuar.",
     "validation_error": "Verifique seus dados.",
     "price_changed": "O preço foi atualizado. Confirme o novo preço.",
-    "lead_time_too_short": "Reservas agendadas devem ser feitas pelo menos 2 horas antes do embarque. Para antes disso, use \"Buscar agora\".",
-    "invalid_instant_time": "Para embarque imediato, o horário deve ser agora.",
+    "lead_time_too_short": "Reserve com pelo menos {hours, plural, one {# hora} other {# horas}} de antecedência.",
     "region_not_served": "No momento não atendemos esta região.",
     "address_outside_region": "O endereço fica fora da região selecionada.",
     "capacity_exceeded": "Passageiros demais para este veículo.",
@@ -544,7 +545,8 @@
     "no_active_trip": "Não há nenhuma viagem em andamento para encerrar.",
     "daily_lead_time_too_short": "O aluguer por dia é reservado com pelo menos 24 horas de antecedência.",
     "invalid_days": "Escolha entre 1 e 14 dias.",
-    "daily_rate_unavailable": "O aluguer por dia não está disponível para este veículo neste momento."
+    "daily_rate_unavailable": "O aluguer por dia não está disponível para este veículo neste momento.",
+    "instant_not_allowed": "A recolha imediata não está disponível: reserve com pelo menos {hours, plural, one {# hora} other {# horas}} de antecedência."
   },
   "meet": {
     "speaks": "Idiomas: {languages}",

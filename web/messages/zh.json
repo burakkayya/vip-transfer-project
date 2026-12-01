@@ -107,7 +107,9 @@
     "lugLess": "减少行李",
     "lugMore": "增加行李",
     "fromRequired": "请选择上车地点。",
-    "toRequired": "请选择目的地。"
+    "toRequired": "请选择目的地。",
+    "leadNotice": "不提供即时叫车：须至少提前 {hours} 小时预订。",
+    "leadError": "最早可选取车时间为 {time}。"
   },
   "book": {
     "title": "预订",
@@ -138,8 +140,6 @@
     "flightHint": "例如 TK1234。航班信息会在行程结束 24 小时后删除。",
     "note": "给司机的备注（选填）",
     "noteHint": "儿童座椅、额外行李等。请勿填写护照或身份证信息。",
-    "instant": "立即接我（最近的司机）",
-    "instantHint": "上车时间为现在。司机接单后我们会通知您。",
     "guarantee": "全额退款保障（+{fee}）",
     "guaranteeHint": "上车前任何时候取消均可 100% 退款。",
     "continue": "继续",
@@ -178,7 +178,9 @@
     "mapPickup": "上车点",
     "mapDropoff": "下车点",
     "mapUnavailable": "暂时无法显示地图；您的路线和价格不受影响。",
-    "route": "路线"
+    "route": "路线",
+    "leadTooShort": "所选取车时间过近。须至少提前 {hours} 小时预订，请选择更晚的时间。",
+    "changeTime": "更改取车时间"
   },
   "daily": {
     "title": "按天包车（含司机）",
@@ -503,8 +505,7 @@
     "unauthorized": "您的会话已过期，请重新登录后继续。",
     "validation_error": "请检查您填写的信息。",
     "price_changed": "价格已更新，请确认新价格。",
-    "lead_time_too_short": "预约订单须在上车前至少 2 小时提交。如需更早出发，请使用“立即接我”。",
-    "invalid_instant_time": "立即接送的时间必须为现在。",
+    "lead_time_too_short": "须至少提前 {hours} 小时预订。",
     "region_not_served": "我们目前不服务该区域。",
     "address_outside_region": "地址不在所选区域内。",
     "capacity_exceeded": "乘客人数超出此车型容量。",
@@ -544,7 +545,8 @@
     "no_active_trip": "没有可结束的进行中行程。",
     "daily_lead_time_too_short": "按天包车需至少提前 24 小时预订。",
     "invalid_days": "请选择 1 到 14 天。",
-    "daily_rate_unavailable": "该车型暂不提供按天包车。"
+    "daily_rate_unavailable": "该车型暂不提供按天包车。",
+    "instant_not_allowed": "不提供即时叫车：须至少提前 {hours} 小时预订。"
   },
   "meet": {
     "speaks": "语言：{languages}",

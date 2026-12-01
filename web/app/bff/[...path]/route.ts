@@ -9,6 +9,7 @@ const ALLOWED: RegExp[] = [
   /^client-errors$/, // K-83: tarayıcı hata raporu (kimliksiz; backend IP başına sınırlar)
   /^regions$/,
   /^vehicle-types$/,
+  /^booking-rules$/, // K-91: rezervasyon zamanı kuralları (en az ön süre)
   /^quotes$/,
   /^daily-quotes$/,
   /^routes\/preview$/,

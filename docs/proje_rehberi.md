@@ -25,7 +25,7 @@ getawaytransfers.com: İstanbul, Ankara, İzmir, Antalya, Muğla ve Kapadokya'da
 1. Müşteri istediği adresi arar (otel, cadde, marina; yalnızca Google Places, backend üzerinden). Backend adresi imzalı jetonla taşır, ilçe istemci tarafından değiştirilemez.
 2. Fiyatı backend hesaplar: seçilen gerçek noktalar arası karayolu mesafesi (K-58; yalnızca Google Routes) x 1,10 € x araç çarpanı, minimum 60 €, gidiş-dönüşte %5 indirim, 5'in katına yukarı yuvarlama. TRY için kur TCMB'den otomatik alınır. Bkz. `fiyatlandirma.md`.
 3. Müşteri telefonla OTP girişi yapar (misafir rezervasyon yok), kart ile ön ödeme yapar (PayTR, geliştirmede sahte sağlayıcı).
-4. Planlı işte admin sürücü atar, anlık işte yakın sürücülere teklif gider. Sürücü yolculuk adımlarını işaretler, konum paylaşır, müşteri canlı izler.
+4. Rezervasyon en az 1 saat önceden yapılır (anlık çağırma yok, K-91); planlı işte admin sürücü atar ya da iş havuzundan sürücü alır. Sürücü yolculuk adımlarını işaretler, konum paylaşır, müşteri canlı izler.
 5. Yolculuk bitince sürücü hakedişi (komisyon %20 düşülür; bahşiş de toplam fiyata eklenir ve aynı oranla bölünür, K-75) oluşur, admin banka dosyası ile öder. Uçuş verisi silinmeye işaretlenir.
 
 Mimari notlar ve güvenlik ilkeleri: kök `README.md` ve `yasal_ve_guvenlik.md`.
@@ -61,6 +61,7 @@ Tam liste: `kararlar.md` (K-01 ... K-55). Son eklenenler (2026-10-31, 2026-11-02
 | K-35 | VIP Minibüs ayrı araç tipi | Uygulandı (çarpan 2,40 kesin, K-88) |
 | K-88 | Kur (müşteri efektif satış, hakediş alış), kesin araç çarpanları, nakit işte yolcu gelmedi kararı | Uygulandı 2026-11-30 (migration 0027) |
 | K-89 | Sürücü web paneli: web'den başvuru, hakediş dökümü (Excel/PDF), belgeler, hesap ve araçlar | Uygulandı 2026-11-30 |
+| K-91 | Anlık çağırma yok; rezervasyon alış saatinden en az 1 saat önce (web, mobil, admin; teklif aşamasında da) | Uygulandı 2026-12-01 |
 | K-90 | Sürücü paneli `driver.` alan adında, admin `ADMIN_HOST` bağlı; yeni cihaz SMS'i, cihaz listesi, tüm cihazlardan çıkış, sürücü web oturumu 14 gün | Uygulandı 2026-11-30 |
 | K-36 | Arayüz dilleri fr, es, it, zh, ja, ar; yasal metinler taslak çeviri | Bekliyor (K-34'ün uygulaması) |
 | K-37 | Mobil gerçek harita; backend `route_polyline` | Uygulandı: backend (rezervasyon detayı ve sürücü yolculuğu), mobil `MapCanvas` native gerçek harita (web SVG), iki ekrana bağlandı (D7); Android emülatörde doğrulandı; iOS simülatörde Apple Maps 2026-11-10 doğrulandı |

@@ -147,6 +147,23 @@ main {
   font-size: 0.85rem;
 }
 
+.hint.lead-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--ink);
+}
+
+.hint.lead-notice svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.alert .btn.small {
+  margin-top: 10px;
+}
+
 .label,
 .eyebrow {
   font-size: 0.74rem;
@@ -1197,6 +1214,10 @@ dl.summary dd {
   padding: 0;
   border: 0;
   min-inline-size: 0;
+}
+
+.vehicle-list[hidden] {
+  display: none;
 }
 
 .vehicle-list {
