@@ -107,7 +107,9 @@
     "lugLess": "荷物を減らす",
     "lugMore": "荷物を増やす",
     "fromRequired": "乗車場所を選んでください。",
-    "toRequired": "目的地を選んでください。"
+    "toRequired": "目的地を選んでください。",
+    "leadNotice": "即時の配車はできません。お迎えの {hours} 時間前までにご予約ください。",
+    "leadError": "最短のお迎え時刻は {time} です。"
   },
   "book": {
     "title": "予約",
@@ -138,8 +140,6 @@
     "flightHint": "例：TK1234。フライト情報は乗車の 24 時間後に削除されます。",
     "note": "ドライバーへのメモ（任意）",
     "noteHint": "チャイルドシート、追加の荷物など。パスポートや身分証の情報は入力しないでください。",
-    "instant": "今すぐ迎えに来てほしい（最寄りのドライバー）",
-    "instantHint": "乗車時刻は現在になります。ドライバーが受け付けたらお知らせします。",
     "guarantee": "全額返金保証（+{fee}）",
     "guaranteeHint": "乗車前ならいつでも 100% 返金。",
     "continue": "次へ",
@@ -178,7 +178,9 @@
     "mapPickup": "乗車地",
     "mapDropoff": "降車地",
     "mapUnavailable": "現在地図を表示できません。ルートと料金に影響はありません。",
-    "route": "ルート"
+    "route": "ルート",
+    "leadTooShort": "選択されたお迎え時刻が近すぎます。お迎えの {hours} 時間前までにご予約いただく必要があります。より後の時刻をお選びください。",
+    "changeTime": "お迎え時刻を変更"
   },
   "daily": {
     "title": "ドライバー付き日単位貸切",
@@ -503,8 +505,7 @@
     "unauthorized": "セッションの有効期限が切れました。続けるには再ログインしてください。",
     "validation_error": "入力内容を確認してください。",
     "price_changed": "料金が更新されました。新しい料金をご確認ください。",
-    "lead_time_too_short": "日時指定の予約は乗車の 2 時間以上前に行ってください。それより早い場合は「今すぐ迎えに来てほしい」をご利用ください。",
-    "invalid_instant_time": "今すぐの乗車では、時刻を現在にする必要があります。",
+    "lead_time_too_short": "お迎えの {hours} 時間前までにご予約ください。",
     "region_not_served": "現在このエリアには対応していません。",
     "address_outside_region": "住所が選択したエリアの外にあります。",
     "capacity_exceeded": "この車両には乗客が多すぎます。",
@@ -544,7 +545,8 @@
     "no_active_trip": "終了できる移動はありません。",
     "daily_lead_time_too_short": "日単位貸切は24時間前までにご予約ください。",
     "invalid_days": "1〜14日の間で選択してください。",
-    "daily_rate_unavailable": "この車種の日単位貸切は現在ご利用いただけません。"
+    "daily_rate_unavailable": "この車種の日単位貸切は現在ご利用いただけません。",
+    "instant_not_allowed": "即時の配車はできません。お迎えの {hours} 時間前までにご予約ください。"
   },
   "meet": {
     "speaks": "対応言語：{languages}",

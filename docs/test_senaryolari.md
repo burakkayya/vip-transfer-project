@@ -99,7 +99,7 @@ Not: İnternette önerilen `npx expo export:snack` diye bir Expo komutu yoktur. 
 ### 1. Adresle rezervasyon ve ödeme (web)
 1. http://localhost:3000 → **Nereden**: "antalya hav" yazın, **Antalya Havalimanı (AYT)** seçin.
 2. **Nereye**: "belek" yazın, **Belek Turizm Merkezi** seçin. Alanın altında "Fiyat Serik bölgesine göre hesaplanır" görünür.
-3. Tarihi en az 2 saat sonraya ayarlayın → **Fiyatları göster**.
+3. Tarihi en az 1 saat sonraya ayarlayın (daha yakın saat seçilemez, bkz. senaryo 4) → **Fiyatları göster**.
 4. Araç seçin → yolcu adı, isteğe bağlı uçuş no (TK1234) → **Devam**.
 5. Telefon girin → sarı kutudaki koda tıklayın → **Doğrula**.
 6. İki onay kutusunu işaretleyin → **Rezervasyonu oluştur ve öde** → sahte sayfada **Ödemeyi onayla**.
@@ -143,11 +143,14 @@ SMS doğrulama ek kontrolleri (B-W3; `/book` Doğrulama adımı ve oturumsuz `/a
 6. Sürücü: **Vardım** → **Yolcu alındı** → **Tamamlandı**. Müşteri tarafında zaman çizelgesi ilerler, sonuç **Tamamlandı**.
 7. Sürücü → **Kazanç**: hakediş "Ödeme bekliyor" olarak görünür.
 
-### 4. Anlık rezervasyon ve teklif kabulü
-1. Sürücü önizleme: ana ekranda siyah **GO** düğmesine dokunun (çevrimiçi olunca radar animasyonu döner).
-2. Mobil müşteri (8081) → **Ana sayfa** → bir havalimanına dokunun → **Ne zaman?** alanında **Şimdi** → **Nereye** → **Fiyatları göster** → ilk araç seçili gelir, alttaki **Minivan seç** → bilgiler → onaylar → öde.
-3. Sürücü ekranında geri sayım halkalı siyah **Yeni iş teklifi** kartı görünür (8 sn içinde) → **Kabul et** → yolculuk ekranı açılır. **Karşılama tabelası** yolcu adını tam ekran gösterir.
-4. Teklif kartında yolcu adı ve adres gösterilmez; kabulden sonra yolculuk ekranında görünür.
+### 4. Anlık çağırma yok, en az 1 saat önceden rezervasyon (K-91)
+1. Web: http://localhost:3000/tr → **Alış tarihi ve saati** alanının altında "Anlık çağırma yapılamaz: rezervasyon, alış saatinden en az 1 saat önce yapılmalıdır." notu görünür. Saati şimdiden 20 dakika sonraya ayarlayın: alanın altında kırmızı "Alış saati en erken … olabilir." çıkar, **Fiyatları göster** ile ilerlenemez. 1 saat 15 dakika sonrası seçilince hata kalkar.
+2. Rezervasyon sihirbazı: bilgiler adımında "Hemen al" seçeneği yoktur. Adres çubuğuna eski bir bağlantıyla yakın saat verilirse (`/tr/book?from=ayt&to=kemer&at=<30 dk sonrası>`) araç adımında "Seçtiğiniz alış saati çok yakın…" uyarısı ve **Alış saatini değiştir** düğmesi çıkar, araç kartları gösterilmez.
+3. Sihirbaz açıkken süre dolarsa (alış saati 1 saatin altına düşerse) onayda rezervasyon reddedilir, müşteri saat seçimine döner ve nedeni görür.
+4. Mobil müşteri (8081): **Ne zaman?** altında yalnızca tarih/saat seçici vardır (Şimdi/Sonra seçici yok); kural notu görünür, çok yakın saat seçilince kırmızı uyarı çıkar ve **Fiyatları göster** pasif olur.
+5. Admin: **Yeni rezervasyon**'da "Tür" seçimi yoktur; alış zamanının altında "Anlık çağırma yok: en az 1 saat sonrası" yazar, yakın saatte "En erken … olabilir" hatası çıkar.
+6. API: `GET /api/v1/booking-rules` → `{"min_lead_hours":1,"daily_min_lead_hours":24,"instant_allowed":false}`. Admin > Ayarlar'da `scheduled_min_lead_hours` 1-72 arasında kabul edilir (0 reddedilir); 1'den büyük değer web, mobil ve admin'de kural notuna yansır.
+7. Eski anlık teklif akışı (sürücüye teklif kartı) yalnızca `GETAWAY_ALLOW_INSTANT_BOOKINGS=true` ile açılır (geliştirme ve test); canlıda kapalıdır.
 
 ### 5. İptal ve iade
 1. 48 saatten uzak bir rezervasyonda **Rezervasyonu iptal et** → "%100 iade" önizlemesi → **İptali onayla**.
@@ -256,7 +259,7 @@ Hazırlık: admin paneli (3001), operasyon yetkili personel. Müşteri web sites
 
 1. **Müşteriler → Müşteri ekle**: telefon (+49...), ad soyad, ülke (Almanya → EUR, Türkiye → TRY), dil. Aynı numara yeniden eklenirse "Bu numarayla kayıtlı müşteri var" ve **Mevcut müşteriyi kullan**.
 2. **Rezervasyonlar → Yeni rezervasyon**: telefonu yazıp **Müşteriyi bul**. Kayıt yoksa aynı ekranda müşteri eklenir ve seçilir; kartta "Henüz SMS koduyla giriş yapmadı".
-3. Tür **Planlı**, alış zamanı (en az 2 saat sonra), isteğe bağlı dönüş. Alış ve varış için **Adres veya otel ara** (öneri listesinden seçilir, bölge altta yazar) ya da **İlçe / havalimanı seç**; adres notu sürücüye gider.
+3. Alış zamanı (en az 1 saat sonra; "Tür" seçimi yok, anlık çağırma yok), isteğe bağlı dönüş. Alış ve varış için **Adres veya otel ara** (öneri listesinden seçilir, bölge altta yazar) ya da **İlçe / havalimanı seç**; adres notu sürücüye gider.
 4. **Fiyatları hesapla**: her araç tipi fiyatıyla listelenir, kapasiteyi aşanlar "Kapasite yetmiyor" ile seçilemez. Yolculuk bilgisi değişirse "fiyatları yeniden hesaplayın" uyarısı çıkar ve oluştur düğmesi kapanır.
 5. İsteğe bağlı **Fiyatı değiştir**: yeni toplam ve gerekçe (gerekçesiz oluşturulamaz).
 6. Kanal (WhatsApp vb.), yolcu adı, dil. **Ödeme**: (a) **Ödeme bağlantısı gönder**, süre 2-72 saat, SMS kutusu; (b) **Ödeme alındı**: yöntem (havale, nakit, POS) ve dekont no.
@@ -279,7 +282,7 @@ Hazırlık: müşterinin web'den açtığı ve ödediği bir rezervasyon; sürü
 7. Koda tıklayıp rezervasyon detayı → **Müşteri–sürücü mesajları**: gerekçe (en az 5 karakter) yazılmadan **Mesajları göster** kapalı; gerekçeyle açılınca yazışma sürücü/müşteri adıyla ve okundu zamanıyla görünür, "Bu görüntüleme denetim kaydına yazıldı". **Denetim kayıtları**nda `booking.chat_view` ve gerekçe. Muhasebe rolü bu sayfaları görmez.
 
 ### 18. Yolculuk durumu canlı etkinliği (K-59; iOS ve Android derlemesi, Expo Go'da yok)
-1. Müşteri anlık rezervasyonu ödedikten sonra rezervasyon ekranı açılır (planlı işte etkinlik alışa 90 dk kala başlar): iOS'ta Dynamic Island'da ve kilit ekranında "Sürücü aranıyor", Android'de bildirim çekmecesinde kaydırılamayan "Sürücü aranıyor" bildirimi görünür.
+1. Müşteri rezervasyonu ödedikten sonra rezervasyon ekranı açılır (etkinlik alışa 90 dk kala başlar): iOS'ta Dynamic Island'da ve kilit ekranında "Sürücü aranıyor", Android'de bildirim çekmecesinde kaydırılamayan "Sürücü aranıyor" bildirimi görünür.
 2. Sürücü kabul edince "Sürücü atandı · Mehmet · 07GA001 · Mercedes-Benz Vito", yola çıkınca "Sürücü yolda · 8 dk", varınca "Sürücü vardı · Geldi", yolcu alınınca "Yolculuktasınız · 40 dk"; ilerleme çubuğu her aşamada dolar.
 3. Sürücü uygulamasında aynı anda "Yeni iş atandı", "Alışa gidiyorsunuz · 12 dk", "Alış noktasındasınız · Yolcu: Test Y.", "Yolcu araçta → Kemer" görünür (kilit ekranında tam ad ve tam adres yok).
 4. Yolculuk bitince "Tamamlandı" 15 dk kalır (Android'de artık kaydırılabilir); iptalde hemen kalkar. Bildirime dokununca ilgili ekran açılır.

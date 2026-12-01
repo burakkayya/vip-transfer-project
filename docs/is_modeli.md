@@ -31,8 +31,8 @@ Uber'den farkı: taksimetre yoktur, fiyat önceden hesaplanır ve ödeme rezerva
 
 ## Eşleştirme
 
-- Anlık: müşteri hemen talep eder, uygun sürücülere teklif gider, ilk kabul eden atanır.
-- Planlı: müşteri ileri tarihe rezervasyon yapar, admin veya otomatik kural ile sürücü atanır.
+- Anlık çağırma yoktur (K-91): mevzuat gereği rezervasyon alış saatinden en az 1 saat önce yapılır. Eski anlık eşleştirme kodu (uygun sürücülere teklif, ilk kabul eden atanır) durur ama kapalıdır.
+- Planlı: müşteri en az 1 saat sonrasına rezervasyon yapar, admin veya otomatik kural ile sürücü atanır ya da iş havuzundan sürücü alır.
 - Sürücüye yalnızca karşılama için gerekli bilgiler (ad, uçuş numarası, karşılama noktası) gösterilir.
 
 ## Bölge

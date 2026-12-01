@@ -202,10 +202,12 @@ def test_consent_is_required(client):
 
 
 def test_scheduled_lead_time(client):
-    headers = otp_login(client, random_phone())
-    body = booking_body(client, hours_ahead=1)
-    assert client.post("/api/v1/me/bookings", json=body, headers=headers).json()["error"]["code"] \
-        == "lead_time_too_short"
+    """K-91: 1 saatten kısa sürede rezervasyon yapılamaz (teklif aşamasında reddedilir); ayrıntı: test_k91_lead_time."""
+    from tests.conftest import future, region_id
+
+    body = {"pickup": {"region_id": region_id(client, "ayt")}, "dropoff": {"region_id": region_id(client, "kemer")},
+            "vehicle_type_code": "minivan", "pickup_at": future(0.9), "passenger_count": 2, "luggage_count": 2}
+    assert client.post("/api/v1/quotes", json=body).json()["error"]["code"] == "lead_time_too_short"
 
 
 def test_turkish_customer_pays_try_with_rate(client, db):

@@ -11,6 +11,8 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 
 ## Hukuki
 
+- [ ] (K-91) Mevzuattaki 1 saatlik alt sınırın dayanağı (hangi düzenleme, hangi hizmet türleri, havalimanı karşılamasında istisna var mı) hukukçuyla teyit edilecek; süre `scheduled_min_lead_hours` ayarıyla ve yasal alt sınır olarak `services/booking_rules.py` içinde tutulur (`docs/hukukcu_sorulari.md` madde 16).
+
 - [ ] TÜRSAB üyeliği ile hizmetin satış modelinin doğrulanması.
 - [ ] Sürücü ve araç yetki belgelerinin sisteme bağlanma şekli.
 - [ ] Tam iade garantisinin sigorta mevzuatı kapsamında değerlendirilmesi.

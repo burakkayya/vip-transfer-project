@@ -2,6 +2,10 @@
 
 En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
+## 2026-12-01
+
+- **Anlık çağırma yok, en az 1 saat önceden rezervasyon (K-91).** Mevzuat gereği rezervasyon alış saatinden en az 1 saat önce yapılır (yasal alt sınır `services/booking_rules.py`'de, `scheduled_min_lead_hours` varsayılanı 2'den 1'e indi, ayar 1-72). Kural teklif aşamasında da uygulanır; `anlik` tür reddedilir (`instant_not_allowed`), eski anlık akış `GETAWAY_ALLOW_INSTANT_BOOKINGS` ile kapalı tutulur. `GET /booking-rules`. Web: tarih seçici alt sınırı, canlı hata, kural notu, "Hemen al" kalktı, sihirbazda süre dolarsa saat değiştirme; mobil müşteri ve admin manuel rezervasyonda aynı; 12 dilde metin. Testler: `backend/tests/test_k91_lead_time.py`, `web/e2e/lead-time.spec.ts`.
+
 ## 2026-11-30
 
 - **Alan adı ayrımı ve sürücü oturum güvenliği (K-90).** Sürücü paneli `/surucu` yolundan `driver.` alan adına taşındı (geliştirmede `driver.localhost`): aynı web uygulaması `Host`'a göre yalnızca sürücü sayfalarını ve `/bff/driver` vekilini sunar, ana sitede ve sürücü alan adında birbirinin sayfaları ve vekilleri 404'tür (`DRIVER_HOST`; üretimde tanımsızsa kapalı). Admin yalnızca `ADMIN_HOST`'ta yanıt verir (üretimde tanımsızsa kapalı) ve COOP/CORP `same-origin` aldı. Sürücü girişine TOTP eklenmedi; yerine yeni cihazdan girişte SMS bildirimi, panelde **Giriş yapılan cihazlar** (oturumu kapatma) ve **Tüm cihazlardan çıkış**, sürücü web oturumu 14 gün (mobil 30). Yeni uçlar: `GET /auth/sessions`, `DELETE /auth/sessions/{id}`, `POST /auth/logout-all`. Caddy'ye `driver.` bloğu (10 MB yükleme için 11 MB gövde), env örnekleri ve deploy/README (adım 9) güncellendi; CI e2e ortamına `DRIVER_HOST`, `ADMIN_HOST`. Testler: `backend/tests/test_driver_sessions.py`, `web/e2e/host-isolation.spec.ts`, `driver-portal*.spec.ts` (alan adı ayrımı, CSRF, yol atlatma, çerez, CSP, IDOR, oturum yalıtımı), `admin/e2e/security.spec.ts`.

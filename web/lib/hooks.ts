@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, checkSession } from "./api";
+import { ApiError, api, checkSession } from "./api";
 
 /** API hatasını kullanıcının dilinde bir mesaja çevirir. İptal ve süre aşımı ağ hatası sayılır. */
 export function useApiError() {
@@ -14,7 +14,9 @@ export function useApiError() {
         if (e.code === "too_many_requests" && e.retryAfter) {
           return t("too_many_requests_wait", { minutes: Math.max(1, Math.ceil(e.retryAfter / 60)) });
         }
-        return t.has(e.code) ? t(e.code) : t("unknown");
+        // K-91: ön süre hatalarında metin gerçek süreyi (ayara göre 1 saat ya da daha uzun) söyler.
+        const hours = typeof e.details?.hours === "number" ? e.details.hours : 1;
+        return t.has(e.code) ? t(e.code, { hours }) : t("unknown");
       }
       return t("network");
     },
@@ -57,4 +59,28 @@ export function useSession() {
   }, [check]);
 
   return { loggedIn, setLoggedIn, error, check, recheck };
+}
+
+/** K-91: rezervasyon zamanı kuralları. Mevzuat gereği anlık çağırma yoktur; en az ön süre sunucudan okunur. */
+export type BookingRules = { min_lead_hours: number; daily_min_lead_hours: number; instant_allowed: boolean };
+const DEFAULT_RULES: BookingRules = { min_lead_hours: 1, daily_min_lead_hours: 24, instant_allowed: false };
+let rulesCache: BookingRules | null = null;
+
+export function useBookingRules(): BookingRules {
+  const [rules, setRules] = useState<BookingRules>(rulesCache ?? DEFAULT_RULES);
+  useEffect(() => {
+    if (rulesCache) return;
+    let cancelled = false;
+    api<BookingRules>("booking-rules").then(
+      (r) => {
+        rulesCache = r;
+        if (!cancelled) setRules(r);
+      },
+      () => undefined, // ulaşılamazsa yasal alt sınır varsayılır; sunucu yine denetler
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return rules;
 }

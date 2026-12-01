@@ -28,7 +28,7 @@ from app.models import (
 from app.models.enums import Currency, DailyPackage, ServiceType
 from app.pricing import round_up_to_step
 from app.providers.routing import Point, Route, RoutingProvider, haversine_km
-from app.services import system_settings
+from app.services import booking_rules, system_settings
 
 log = logging.getLogger(__name__)
 
@@ -223,6 +223,8 @@ def build_quote(
         raise DomainError("yolcu sayısı araç kapasitesini aşıyor", code="capacity_exceeded")
     if req.luggage_count > vt.luggage_capacity:
         raise DomainError("bagaj sayısı araç kapasitesini aşıyor", code="luggage_exceeded")
+    if not booking_rules.instant_allowed():
+        booking_rules.check_pickup_lead(db, req.pickup_at, now)  # K-91: uygunsuz saat için fiyat gösterilmez
     pickup_region = _region(db, req.pickup.region_id)
     dropoff_region = _region(db, req.dropoff.region_id)
     origin = _point(req.pickup, pickup_region)

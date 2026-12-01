@@ -215,9 +215,12 @@ def test_quote_rejects_far_future_return(client):
 
 
 def test_quote_accepts_near_limits(client):
-    # Anlık iş: alış "şimdi" (birkaç dakika geçmiş tolere edilir); planlı iş: ~11 ay ileri.
+    # K-91: anlık çağırma yok; "şimdi" alış (birkaç dakika geçmiş dahil) teklif aşamasında reddedilir,
+    # en erken uygun alış şimdi + 1 saattir. Üst sınır: ~11 ay ileri planlı iş.
+    soon = client.post(f"{API}/quotes", json=_quote_body(client, pickup_at=(_now() - timedelta(minutes=3)).isoformat()))
+    assert soon.status_code == 400 and soon.json()["error"]["code"] == "lead_time_too_short"
     assert client.post(f"{API}/quotes", json=_quote_body(
-        client, pickup_at=(_now() - timedelta(minutes=3)).isoformat())).status_code == 200
+        client, pickup_at=(_now() + timedelta(hours=1, minutes=5)).isoformat())).status_code == 200
     assert client.post(f"{API}/quotes", json=_quote_body(
         client, pickup_at=(_now() + timedelta(days=330)).isoformat())).status_code == 200
 

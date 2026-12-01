@@ -46,7 +46,7 @@ from app.models.enums import (
 )
 from app.providers.payments import PaymentProvider, RefundResult
 from app.localtime import LOCAL_TZ
-from app.services import activity, audit, incidents, system_settings, trip_updates
+from app.services import activity, audit, booking_rules, incidents, system_settings, trip_updates
 from app.services.quotes import Quote
 
 log = logging.getLogger(__name__)
@@ -204,12 +204,11 @@ def create_booking(
 
             daily_rental.check_lead_time(db, first_pickup, now)
     elif booking_type is BookingType.SCHEDULED:
-        lead_hours = int(system_settings.get(db, "scheduled_min_lead_hours"))
-        if first_pickup < now + timedelta(hours=lead_hours):
-            raise DomainError(
-                f"planlı rezervasyon en az {lead_hours} saat önceden yapılmalı",
-                code="lead_time_too_short",
-            )
+        booking_rules.check_pickup_lead(db, first_pickup, now)  # K-91: en az 1 saat önceden
+    elif not booking_rules.instant_allowed():
+        # K-91: mevzuat gereği anlık çağırma yoktur.
+        raise DomainError("anlık çağırma yapılamaz; rezervasyon en az 1 saat önceden yapılmalı",
+                          code="instant_not_allowed", details={"hours": booking_rules.min_lead_hours(db)})
     elif first_pickup > now + timedelta(minutes=30) or first_pickup < now - timedelta(minutes=5):
         raise DomainError("anlık rezervasyonda alış zamanı şimdi olmalı", code="invalid_instant_time")
 

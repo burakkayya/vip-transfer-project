@@ -107,7 +107,9 @@
     "lugLess": "Fewer bags",
     "lugMore": "More bags",
     "fromRequired": "Choose where we pick you up.",
-    "toRequired": "Choose where you are going."
+    "toRequired": "Choose where you are going.",
+    "leadNotice": "On-demand pick-ups are not available: bookings must be made at least {hours, plural, one {# hour} other {# hours}} before pick-up.",
+    "leadError": "The earliest pick-up time is {time}."
   },
   "book": {
     "title": "Booking",
@@ -138,8 +140,6 @@
     "flightHint": "For example TK1234. Flight details are deleted 24 hours after the trip.",
     "note": "Note for the driver (optional)",
     "noteHint": "Child seat, extra luggage etc. Do not enter passport or ID details.",
-    "instant": "Pick me up now (nearest driver)",
-    "instantHint": "The pick-up time is set to now. We will let you know when a driver accepts.",
     "guarantee": "Full refund guarantee (+{fee})",
     "guaranteeHint": "100% refund at any time before pick-up.",
     "continue": "Continue",
@@ -178,7 +178,9 @@
     "mapPickup": "Pickup",
     "mapDropoff": "Drop-off",
     "mapUnavailable": "The map can’t be shown right now; your route and price are not affected.",
-    "route": "Route"
+    "route": "Route",
+    "leadTooShort": "The pick-up time you chose is too soon. Bookings must be made at least {hours, plural, one {# hour} other {# hours}} before pick-up; please choose a later time.",
+    "changeTime": "Change pick-up time"
   },
   "daily": {
     "title": "Chauffeured car by the day",
@@ -503,8 +505,7 @@
     "unauthorized": "Your session has expired. Please log in again to continue.",
     "validation_error": "Please check your details.",
     "price_changed": "The price has been updated. Please confirm the new price.",
-    "lead_time_too_short": "Scheduled bookings must be made at least 2 hours before pick-up. For sooner, use \"Pick me up now\".",
-    "invalid_instant_time": "For an immediate pick-up the time must be now.",
+    "lead_time_too_short": "Bookings must be made at least {hours, plural, one {# hour} other {# hours}} before pick-up.",
     "region_not_served": "We do not serve this area at the moment.",
     "address_outside_region": "The address is outside the selected area.",
     "capacity_exceeded": "Too many passengers for this vehicle.",
@@ -544,7 +545,8 @@
     "no_active_trip": "There is no active trip to end.",
     "daily_lead_time_too_short": "Day hire must be booked at least 24 hours ahead.",
     "invalid_days": "Choose between 1 and 14 days.",
-    "daily_rate_unavailable": "Day hire is not available for this vehicle right now."
+    "daily_rate_unavailable": "Day hire is not available for this vehicle right now.",
+    "instant_not_allowed": "On-demand pick-ups are not available: bookings must be made at least {hours, plural, one {# hour} other {# hours}} before pick-up."
   },
   "meet": {
     "speaks": "Speaks: {languages}",

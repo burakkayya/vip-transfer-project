@@ -13,8 +13,9 @@ from app.models.enums import DocumentType
 from app.services import audit
 
 DEFAULTS: dict[str, Any] = {
-    # Planlı rezervasyon için kalkışa en az kaç saat kala rezervasyon alınır.
-    "scheduled_min_lead_hours": 2,
+    # Rezervasyon alış saatinden en az kaç saat önce yapılır. K-91: mevzuat gereği anlık çağırma yoktur; en az 1 saat
+    # (services/booking_rules.py yasal alt sınırı uygular, ayar yalnızca daha uzun bir süre belirleyebilir).
+    "scheduled_min_lead_hours": 1,
     # K-29: günlük kiralama ilk günün başlangıcından en az kaç saat önce alınır (sürücü planlaması için).
     "daily_min_lead_hours": 24,
     # K-79: günlük kiralama gününden önce ve sonra sürücünün başka işe başlamadan dinlenme süresi (saat).

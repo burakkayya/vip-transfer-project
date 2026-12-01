@@ -383,3 +383,7 @@ def test_payout_flow(client, db):
     r = client.post("/api/v1/admin/payouts", headers=finance)
     assert r.status_code == 201, r.text
     assert client.get("/api/v1/admin/payouts/export.csv", headers=finance).text.startswith("odeme_id;")
+
+
+# K-91: bu dosyadaki anlık iş akışı testleri için anlık çağırma açılır (üretimde kapalıdır).
+pytestmark = pytest.mark.usefixtures("instant_enabled")

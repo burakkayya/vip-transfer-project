@@ -38,7 +38,7 @@ const REFRESH_SECONDS = 12 * 3600;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 // K-83: `client-errors` panelin kendi hata raporu (kimliksiz uç; backend IP başına sınırlar).
-const ALLOWED: RegExp[] = [/^auth\/staff\/(login|2fa|password)$/, /^auth\/(logout|me)$/, /^admin\/.+$/, /^client-errors$/];
+const ALLOWED: RegExp[] = [/^auth\/staff\/(login|2fa|password)$/, /^auth\/(logout|me)$/, /^admin\/.+$/, /^client-errors$/, /^booking-rules$/];
 const PASS_HEADERS = ["content-type", "content-disposition", "cache-control"];
 
 type Tokens = { access_token: string; refresh_token: string; expires_in: number };

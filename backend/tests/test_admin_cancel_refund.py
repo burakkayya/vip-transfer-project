@@ -162,3 +162,7 @@ def test_support_role_cannot_refund(client, db, ops):
     r = client.post(f"/api/v1/admin/bookings/{booking_id}/refund", headers=support,
                     json={"amount": "5.00", "reason": "deneme"})
     assert r.status_code == 403
+
+
+# K-91: bu dosyadaki anlık iş akışı testleri için anlık çağırma açılır (üretimde kapalıdır).
+pytestmark = pytest.mark.usefixtures("instant_enabled")

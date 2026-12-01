@@ -10,7 +10,7 @@ import MapCanvas from "@/components/MapCanvas";
 import MapSheet from "@/components/MapSheet";
 import {
   Alert, Badge, Button, Card, CheckCard, Eyebrow, H2, IconBubble, IconButton, IconName, Input, P, RouteStops, Row,
-  Segmented, Skeleton, Steps, T, Toggle, colors, onDark, rtlFlip, s, tap,
+  Skeleton, Steps, T, Toggle, colors, onDark, rtlFlip, s, tap,
 } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { WEB_URL } from "@/lib/config";
@@ -78,7 +78,8 @@ export default function Book() {
   const [at, setAt] = useState(inHours(24));
   const [roundTrip, setRoundTrip] = useState(false);
   const [returnAt, setReturnAt] = useState(inHours(24 * 8));
-  const [instant, setInstant] = useState(false);
+  // K-91: anlık çağırma yok; rezervasyon en az `leadHours` saat önceden yapılır (sunucudan okunur, yasal alt sınır 1).
+  const [leadHours, setLeadHours] = useState(1);
   const [pax, setPax] = useState(2);
   const [lug, setLug] = useState(2);
   const [quotes, setQuotes] = useState<Record<string, Quote | ApiError>>({});
@@ -93,6 +94,7 @@ export default function Book() {
   useEffect(() => {
     api<Region[]>("regions").then(setRegions).catch((e) => setError(errorText(e)));
     api<VehicleType[]>("vehicle-types").then(setTypes).catch(() => undefined);
+    api<{ min_lead_hours: number }>("booking-rules").then((r) => setLeadHours(r.min_lead_hours)).catch(() => undefined);
     api<Profile>("me/profile").then((p) => {
       setProfile(p);
       if (p.full_name) setD((x) => (x.name ? x : { ...x, name: p.full_name ?? "" }));
@@ -127,11 +129,25 @@ export default function Book() {
     return () => { live = false; };
   }, [from, to]);
 
+  // En erken alış: şimdi + ön süre. Seçili saat bunun altındaysa fiyat istenmez.
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setClock(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  // Alış saati Türkiye duvar saati olarak gönderilir (wallClockIso); en erken saat de aynı biçimde (UTC+3 alanları
+  // yerel alanlara taşınır), cihaz saat dilimi ne olursa olsun karşılaştırma tutarlı kalır.
+  const earliest = useMemo(() => {
+    const ist = new Date(clock + leadHours * 3600_000 + 3 * 3600_000);
+    return new Date(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), ist.getUTCHours(), ist.getUTCMinutes());
+  }, [clock, leadHours]);
+  const tooEarly = at.getTime() < earliest.getTime() - 60_000;
+
   const request = (vt: string, withDetails: boolean) => ({
     pickup: place(from!, withDetails ? d.pickupNote : undefined),
     dropoff: place(to!, withDetails ? d.dropoffNote : undefined),
     vehicle_type_code: vt,
-    pickup_at: instant ? new Date().toISOString() : wallClockIso(at),
+    pickup_at: wallClockIso(at),
     return_pickup_at: roundTrip ? wallClockIso(returnAt) : null,
     passenger_count: pax,
     luggage_count: lug,
@@ -174,7 +190,7 @@ export default function Book() {
         const booking = await api<Booking>("me/bookings", {
           body: {
             ...req,
-            booking_type: instant ? "anlik" : "planli",
+            booking_type: "planli", // K-91: anlık çağırma yoktur
             expected_total: q.total,
             passenger_name: d.name.trim(),
             note: d.note.trim() || null,
@@ -195,6 +211,12 @@ export default function Book() {
         requestAutoPay(booking.booking_code);
         router.push({ pathname: "/booking/[code]", params: { code: booking.booking_code } });
       } catch (e) {
+        if (e instanceof ApiError && (e.code === "lead_time_too_short" || e.code === "instant_not_allowed")) {
+          // Form açık kaldıkça alış saati yaklaşır: müşteri saat seçimine döner, nedeni söylenir.
+          setStep("home");
+          setError(errorText(e));
+          return;
+        }
         if (e instanceof ApiError && e.code === "price_changed") {
           setError(t("book.priceChanged", { total: money(q.total, q.currency, LOCALE) }));
           return;
@@ -299,24 +321,22 @@ export default function Book() {
   if (step === "trip") {
     return (
       <MapSheet map={<MapCanvas seed={seed} mode={from && to ? "route" : "idle"} focusTop={0.4} endpoints={endpoints} route={from && to ? previewRoute : null} />} mapRatio={0.26} overlay={overlay}
-        bottom={<Button title={t("book.showPrices")} iconRight="arrow-forward" onPress={loadQuotes} busy={busy} disabled={!from || !to || types.length === 0} />}>
+        bottom={<Button title={t("book.showPrices")} iconRight="arrow-forward" onPress={loadQuotes} busy={busy} disabled={!from || !to || types.length === 0 || tooEarly} />}>
         {stepper}
         <H2>{t("book.routeTitle")}</H2>
         <RouteBox regions={regions} from={from} to={to} onFrom={setFrom} onTo={setTo} />
         <ErrLine error={error} />
-        <Row spread style={{ marginTop: 6 }}>
-          <H2>{t("book.whenTitle")}</H2>
-          <Segmented value={instant ? "now" : "later"} onChange={(v) => setInstant(v === "now")}
-            options={[{ value: "later", label: t("home.later") }, { value: "now", label: t("home.now") }]} />
-        </Row>
-        {instant ? (
-          <View style={{ flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: colors.accentSoft, borderRadius: 14, padding: 12 }}>
-            <Ionicons name="flash" size={18} color={colors.accentInk} />
-            <T style={{ flex: 1, color: colors.accentInk, fontSize: 13.5 }}>{t("book.instant")}</T>
-          </View>
-        ) : (
-          <DateTimeField label="" value={at} onChange={setAt} minimumDate={new Date()} />
+        <View style={{ marginTop: 6 }}><H2>{t("book.whenTitle")}</H2></View>
+        <DateTimeField label="" value={at} onChange={setAt} minimumDate={earliest} />
+        {tooEarly && (
+          <T style={{ color: colors.danger, fontSize: 13.5 }} accessibilityRole="alert">
+            {t("book.leadError", { time: wallClockLabel(earliest, LOCALE) })}
+          </T>
         )}
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+          <Ionicons name="time-outline" size={16} color={colors.muted} style={{ marginTop: 2 }} />
+          <T style={{ flex: 1, color: colors.muted, fontSize: 13 }}>{t("book.leadNotice", { hours: leadHours })}</T>
+        </View>
         <Toggle icon="repeat" label={t("book.roundTrip")} value={roundTrip} onChange={setRoundTrip} />
         {roundTrip && <DateTimeField label={t("book.returnAt")} value={returnAt} onChange={setReturnAt} minimumDate={at} />}
         <H2>{t("book.whoTitle")}</H2>
@@ -350,7 +370,7 @@ export default function Book() {
           </Pressable>
         </Row>
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-          <Badge text={instant ? t("home.now") : wallClockLabel(at, LOCALE)} />
+          <Badge text={wallClockLabel(at, LOCALE)} />
           <Badge text={`${pax} · ${lug}`} />
           {roundTrip ? <Badge text={t("book.roundTrip")} tone="accent" /> : null}
         </View>
@@ -426,7 +446,7 @@ export default function Book() {
           </Row>
           <Row gap={8}>
             <Badge text={selectedType?.name ?? ""} tone="dark" />
-            <Badge text={instant ? t("home.now") : wallClockLabel(at, LOCALE)} />
+            <Badge text={wallClockLabel(at, LOCALE)} />
             <Badge text={`${pax} · ${lug}`} />
           </Row>
         </Card>

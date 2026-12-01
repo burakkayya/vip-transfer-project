@@ -228,3 +228,7 @@ def test_settings_reject_fcm_without_credentials_file(monkeypatch):
         Settings(push_provider="fcm", fcm_credentials_file="C:/yok/sa.json")
     with pytest.raises(ValueError):
         Settings(push_provider="FCM")
+
+
+# K-91: bu dosyadaki anlık iş akışı testleri için anlık çağırma açılır (üretimde kapalıdır).
+pytestmark = pytest.mark.usefixtures("instant_enabled")

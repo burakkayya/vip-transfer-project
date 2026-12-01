@@ -107,7 +107,9 @@
     "lugLess": "Weniger Gepäckstücke",
     "lugMore": "Mehr Gepäckstücke",
     "fromRequired": "Wählen Sie, wo wir Sie abholen.",
-    "toRequired": "Wählen Sie Ihr Ziel."
+    "toRequired": "Wählen Sie Ihr Ziel.",
+    "leadNotice": "Sofortabholung ist nicht möglich: Buchungen müssen mindestens {hours, plural, one {# Stunde} other {# Stunden}} vor der Abholung erfolgen.",
+    "leadError": "Die früheste Abholzeit ist {time}."
   },
   "book": {
     "title": "Buchung",
@@ -138,8 +140,6 @@
     "flightHint": "Zum Beispiel TK1234. Flugdaten werden 24 Stunden nach der Fahrt gelöscht.",
     "note": "Hinweis für den Fahrer (optional)",
     "noteHint": "Kindersitz, Zusatzgepäck usw. Bitte keine Pass- oder Ausweisdaten eingeben.",
-    "instant": "Jetzt abholen (nächster Fahrer)",
-    "instantHint": "Die Abholzeit wird auf jetzt gesetzt. Wir informieren Sie, sobald ein Fahrer annimmt.",
     "guarantee": "Volle Rückerstattungsgarantie (+{fee})",
     "guaranteeHint": "100 % Rückerstattung jederzeit vor der Abholung.",
     "continue": "Weiter",
@@ -178,7 +178,9 @@
     "mapPickup": "Abholung",
     "mapDropoff": "Ziel",
     "mapUnavailable": "Die Karte kann gerade nicht angezeigt werden; Route und Preis bleiben gleich.",
-    "route": "Strecke"
+    "route": "Strecke",
+    "leadTooShort": "Die gewählte Abholzeit ist zu kurzfristig. Buchungen müssen mindestens {hours, plural, one {# Stunde} other {# Stunden}} vor der Abholung erfolgen; bitte wählen Sie eine spätere Zeit.",
+    "changeTime": "Abholzeit ändern"
   },
   "daily": {
     "title": "Mietwagen mit Fahrer pro Tag",
@@ -503,8 +505,7 @@
     "unauthorized": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an, um fortzufahren.",
     "validation_error": "Bitte prüfen Sie Ihre Angaben.",
     "price_changed": "Der Preis wurde aktualisiert. Bitte bestätigen Sie den neuen Preis.",
-    "lead_time_too_short": "Geplante Buchungen müssen mindestens 2 Stunden vor der Abholung erfolgen. Für frühere Fahrten nutzen Sie \"Jetzt abholen\".",
-    "invalid_instant_time": "Bei sofortiger Abholung muss die Zeit jetzt sein.",
+    "lead_time_too_short": "Buchungen müssen mindestens {hours, plural, one {# Stunde} other {# Stunden}} vor der Abholung erfolgen.",
     "region_not_served": "Dieses Gebiet bedienen wir derzeit nicht.",
     "address_outside_region": "Die Adresse liegt außerhalb des gewählten Gebiets.",
     "capacity_exceeded": "Zu viele Fahrgäste für dieses Fahrzeug.",
@@ -544,7 +545,8 @@
     "no_active_trip": "Es gibt keine aktive Fahrt zum Beenden.",
     "daily_lead_time_too_short": "Tagesbuchungen mindestens 24 Stunden im Voraus.",
     "invalid_days": "Bitte 1 bis 14 Tage wählen.",
-    "daily_rate_unavailable": "Für dieses Fahrzeug ist die Tagesmiete derzeit nicht verfügbar."
+    "daily_rate_unavailable": "Für dieses Fahrzeug ist die Tagesmiete derzeit nicht verfügbar.",
+    "instant_not_allowed": "Sofortabholung ist nicht möglich: Buchungen müssen mindestens {hours, plural, one {# Stunde} other {# Stunden}} vor der Abholung erfolgen."
   },
   "meet": {
     "speaks": "Sprachen: {languages}",

@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, CREATE_TIMEOUT_MS, api, isAbort } from "@/lib/api";
 import { dateTime, localInputToIso, money } from "@/lib/format";
-import { useApiError, useSession } from "@/lib/hooks";
+import { useApiError, useBookingRules, useSession } from "@/lib/hooks";
 import { MARKETING_CONSENT_VERSION, defaultCountry } from "@/lib/site";
 import type { Trip } from "@/lib/trip";
 import { loadTrip, saveTrip, toPlace } from "@/lib/trip";
@@ -36,7 +36,6 @@ interface Details {
   flightNo: string;
   flightNoReturn: string;
   note: string;
-  instant: boolean;
   guarantee: boolean;
   childSeats: number;
   marketStop: boolean;
@@ -49,13 +48,18 @@ function quoteRequest(trip: Trip, vehicle: string, d: Details, withNotes: boolea
     pickup: toPlace(trip.from!, withNotes ? d.pickupNote : undefined),
     dropoff: toPlace(trip.to!, withNotes ? d.dropoffNote : undefined),
     vehicle_type_code: vehicle,
-    pickup_at: d.instant ? new Date().toISOString() : localInputToIso(trip.at),
+    pickup_at: localInputToIso(trip.at),
     return_pickup_at: trip.roundTrip ? localInputToIso(trip.returnAt) : null,
     passenger_count: trip.pax,
     luggage_count: trip.lug,
     country_code: d.country,
     with_guarantee: withNotes && d.guarantee,
   };
+}
+
+/** Saat seçim formu çizildikten sonra alış saati alanına odak (ekran okuyucu ve klavye kullanıcısı için). */
+function focusPickupField() {
+  window.setTimeout(() => document.getElementById("at")?.focus(), 50);
 }
 
 /** Ağ veya sunucu hatası mı (yeniden denemeye değer), yoksa seçime özgü bir neden mi (kapasite vb.)? */
@@ -100,7 +104,6 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
     flightNo: "",
     flightNoReturn: "",
     note: "",
-    instant: false,
     guarantee: false,
     childSeats: 0,
     marketStop: false,
@@ -112,7 +115,10 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
   const [error, setError] = useState<string | null>(null);
   /** Rezervasyon oluşturma yanıtı süresinde gelmedi: kayıt açılmış olabilir, yeniden gönderim kapalı. */
   const [createUncertain, setCreateUncertain] = useState(false);
+  /** K-91: seçilen alış saati ön süreye takıldı (süre doldu ya da eski kayıtlı saat); saat değişikliği istenir. */
+  const [leadAlert, setLeadAlert] = useState<number | null>(null);
 
+  const rules = useBookingRules();
   const setD = <K extends keyof Details>(k: K, v: Details[K]) => setDetails((s) => ({ ...s, [k]: v }));
   const fmt = (amount: string, currency: string) => money(amount, currency, locale);
   // Harita noktaları: adres aramasından gelen konum, yoksa bölge merkezi. Nesne kimliği rota değişmedikçe sabit
@@ -177,7 +183,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
     if (!ready || editing || !trip.from || !trip.to || vehicleTypes.length === 0) return;
     let cancelled = false;
     setLoadingQuotes(true);
-    const base = { ...details, instant: false, guarantee: false };
+    const base = { ...details, guarantee: false };
     Promise.all(
       vehicleTypes.map((vt) =>
         api<Quote>("quotes", { body: quoteRequest(trip, vt.code, base, false) }).then(
@@ -209,6 +215,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
   }
 
   function onTrip(next: Trip) {
+    setLeadAlert(null);
     setTrip(next);
     saveTrip(next);
     setEditing(false);
@@ -256,7 +263,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
       const req = quoteRequest(trip, vehicle!, details, true);
       const body: BookingCreate = {
         ...req,
-        booking_type: details.instant ? "anlik" : "planli",
+        booking_type: "planli", // K-91: anlık çağırma yoktur
         expected_total: finalQuote!.total,
         passenger_name: details.passengerName.trim(),
         note: details.note.trim() || null,
@@ -279,6 +286,13 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
         }
         router.push(`/bookings/${booking.booking_code}/pay`);
       } catch (e) {
+        if (e instanceof ApiError && (e.code === "lead_time_too_short" || e.code === "instant_not_allowed")) {
+          // Form açık kaldıkça saat yaklaşır: müşteri saat seçimine döner, nedeni söylenir.
+          setLeadAlert(typeof e.details?.hours === "number" ? e.details.hours : rules.min_lead_hours);
+          setEditing(true);
+          focusPickupField();
+          return;
+        }
         if (e instanceof ApiError && e.code === "price_changed") {
           const q = await api<Quote>("quotes", { body: req });
           setFinalQuote(q);
@@ -325,6 +339,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
     return (
       <div className="wizard-start stack">
         <p className="lead">{t("startLead")}</p>
+        {leadAlert !== null && <p className="alert info" role="alert">{t("leadTooShort", { hours: leadAlert })}</p>}
         <div className="card elevated">
           <TripForm regions={regions} initial={trip} onSubmit={onTrip} />
         </div>
@@ -347,6 +362,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
   const routeMeta = routeLeg ? t("distance", { km: Number(routeLeg.distance_km).toFixed(0), minutes: routeLeg.duration_minutes }) : null;
   const visibleSteps = loggedIn === true && !verifySeen ? STEPS.filter((s) => s !== "verify") : STEPS;
   const stepIndex = visibleSteps.indexOf(step);
+  const leadQuoteError = Object.values(quotes).find((q) => q instanceof ApiError && q.code === "lead_time_too_short") as ApiError | undefined;
   const transientQuoteError = Object.values(quotes).find((q) => q instanceof ApiError && isTransient(q)) as ApiError | undefined;
   const canPay = consents.disclosure && consents.distanceSales;
   const errorBox = error && <p className="alert error" role="alert">{error}</p>;
@@ -405,10 +421,17 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
                 <p className={loadingQuotes ? "muted" : "sr-only"} role="status">
                   {loadingQuotes ? t("loading") : Object.keys(quotes).length > 0 ? t("pricesReady") : ""}
                 </p>
+                {leadQuoteError && !loadingQuotes && (
+                  <div className="alert info" role="alert">
+                    <p>{t("leadTooShort", { hours: typeof leadQuoteError.details?.hours === "number" ? leadQuoteError.details.hours : rules.min_lead_hours })}</p>
+                    <button className="btn small" type="button" onClick={() => { setLeadAlert(null); setEditing(true); focusPickupField(); }}>{t("changeTime")}</button>
+                  </div>
+                )}
                 {transientQuoteError && !loadingQuotes && (
                   <ErrorState text={errorText(transientQuoteError)} onRetry={() => setQuotesTry((n) => n + 1)} />
                 )}
-                <div className="vehicle-list">
+                {/* K-91: saat ön süreye takıldıysa araçlar "uygun değil" gibi görünmesin; yalnızca uyarı ve saat değiştirme gösterilir. */}
+                <div className="vehicle-list" hidden={Boolean(leadQuoteError) && !loadingQuotes}>
                   {vehicleTypes.map((vt) => {
                     const q = quotes[vt.code];
                     const ok = q && !(q instanceof ApiError);
@@ -457,7 +480,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
                               ))}
                             </span>
                           )}
-                          {q instanceof ApiError && !isTransient(q) && <span className="hint">{errorText(q)}</span>}
+                          {q instanceof ApiError && !isTransient(q) && q.code !== "lead_time_too_short" && <span className="hint">{errorText(q)}</span>}
                         </span>
                         <span className="vehicle-price">
                           {ok ? (
@@ -568,13 +591,6 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
               <textarea id="note" rows={3} maxLength={500} aria-describedby="note-hint" value={details.note} onChange={(e) => setD("note", e.target.value)} />
               <span className="hint" id="note-hint">{t("noteHint")}</span>
             </div>
-            <div className="option-card">
-              <input id="instant" type="checkbox" aria-describedby="instant-hint" checked={details.instant} onChange={(e) => setD("instant", e.target.checked)} />
-              <label htmlFor="instant">
-                <strong>{t("instant")}</strong>
-                <span className="hint" id="instant-hint">{t("instantHint")}</span>
-              </label>
-            </div>
             {listQuote?.guarantee_available && (
               <div className="option-card">
                 <input id="guarantee" type="checkbox" aria-describedby="guarantee-hint" checked={details.guarantee} onChange={(e) => setD("guarantee", e.target.checked)} />
@@ -615,7 +631,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
               <dd dir="auto">{trip.from?.label} → {trip.to?.label}</dd>
               <dt>{t("when")}</dt>
               <dd>
-                {details.instant ? t("instant") : dateTime(localInputToIso(trip.at), locale)}
+                {dateTime(localInputToIso(trip.at), locale)}
                 {trip.roundTrip && <><br />{tTrip("roundTrip")}: {dateTime(localInputToIso(trip.returnAt), locale)}</>}
               </dd>
               {selectedType && (
@@ -687,7 +703,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
           <dl className="summary">
             <dt><Icon name="calendar" size={16} /> {t("when")}</dt>
             <dd>
-              {details.instant ? t("instant") : dateTime(localInputToIso(trip.at), locale)}
+              {dateTime(localInputToIso(trip.at), locale)}
               {trip.roundTrip && <><br />{tTrip("roundTrip")}: {dateTime(localInputToIso(trip.returnAt), locale)}</>}
             </dd>
             <dt><Icon name="users" size={16} /> {t("people")}</dt>

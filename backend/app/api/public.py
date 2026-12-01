@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -30,9 +31,26 @@ from app.errors import ServiceUnavailable
 from app.models import Region, VehicleType
 from app.providers.places import get_places
 from app.providers.routing import get_routing
-from app.services import api_cache, daily_rental, places, popular_places, quotes
+from app.services import api_cache, booking_rules, daily_rental, places, popular_places, quotes, system_settings
 
 router = APIRouter(tags=["public"])
+
+
+class BookingRulesOut(BaseModel):
+    """K-91: rezervasyon zamanı kuralları; istemciler tarih seçicisinin alt sınırını ve uyarı metnini buradan alır."""
+
+    min_lead_hours: int
+    daily_min_lead_hours: int
+    instant_allowed: bool
+
+
+@router.get("/booking-rules", response_model=BookingRulesOut)
+def booking_rules_info(db: DbSession):
+    return BookingRulesOut(
+        min_lead_hours=booking_rules.min_lead_hours(db),
+        daily_min_lead_hours=int(system_settings.get(db, "daily_min_lead_hours")),
+        instant_allowed=booking_rules.instant_allowed(),
+    )
 
 
 @router.get("/regions", response_model=list[RegionOut])

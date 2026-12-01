@@ -107,7 +107,9 @@
     "lugLess": "Bagaj sayısını azalt",
     "lugMore": "Bagaj sayısını artır",
     "fromRequired": "Sizi nereden alacağımızı seçin.",
-    "toRequired": "Nereye gideceğinizi seçin."
+    "toRequired": "Nereye gideceğinizi seçin.",
+    "leadNotice": "Anlık çağırma yapılamaz: rezervasyon, alış saatinden en az {hours} saat önce yapılmalıdır.",
+    "leadError": "Alış saati en erken {time} olabilir."
   },
   "book": {
     "title": "Rezervasyon",
@@ -138,8 +140,6 @@
     "flightHint": "Örnek: TK1234. Uçuş bilgisi yolculuktan 24 saat sonra silinir.",
     "note": "Sürücüye not (isteğe bağlı)",
     "noteHint": "Bebek koltuğu, ek bagaj vb. Pasaport veya kimlik bilgisi yazmayın.",
-    "instant": "Hemen al (en yakın sürücü)",
-    "instantHint": "Alış saati şimdi olarak ayarlanır. Uygun sürücü teklifi kabul edince bilgilendirilirsiniz.",
     "guarantee": "Tam iade garantisi (+{fee})",
     "guaranteeHint": "Alış saatine kadar her zaman %100 iade.",
     "continue": "Devam",
@@ -178,7 +178,9 @@
     "mapPickup": "Alış",
     "mapDropoff": "Varış",
     "mapUnavailable": "Harita şu an gösterilemiyor; rota ve fiyat etkilenmez.",
-    "route": "Güzergâh"
+    "route": "Güzergâh",
+    "leadTooShort": "Seçtiğiniz alış saati çok yakın. Rezervasyon, alış saatinden en az {hours} saat önce yapılmalıdır; lütfen daha ileri bir saat seçin.",
+    "changeTime": "Alış saatini değiştir"
   },
   "daily": {
     "title": "Şoförlü günlük kiralama",
@@ -503,8 +505,7 @@
     "unauthorized": "Oturumunuz sona erdi. Devam etmek için yeniden giriş yapın.",
     "validation_error": "Lütfen bilgileri kontrol edin.",
     "price_changed": "Fiyat güncellendi, lütfen yeni fiyatı onaylayın.",
-    "lead_time_too_short": "Planlı rezervasyon alış saatinden en az 2 saat önce yapılmalı. Daha erken için \"Hemen al\" seçeneğini kullanın.",
-    "invalid_instant_time": "Anlık rezervasyonda alış saati şimdi olmalı.",
+    "lead_time_too_short": "Rezervasyon, alış saatinden en az {hours} saat önce yapılmalıdır.",
     "region_not_served": "Bu bölgeye şu an hizmet vermiyoruz.",
     "address_outside_region": "Adres seçilen bölgenin dışında.",
     "capacity_exceeded": "Yolcu sayısı araç kapasitesini aşıyor.",
@@ -544,7 +545,8 @@
     "no_active_trip": "Bitirilecek aktif bir yolculuk yok.",
     "daily_lead_time_too_short": "Günlük kiralama en az 24 saat önceden yapılır.",
     "invalid_days": "Gün sayısı 1 ile 14 arasında olmalı.",
-    "daily_rate_unavailable": "Bu araç için günlük kiralama şu an satışta değil."
+    "daily_rate_unavailable": "Bu araç için günlük kiralama şu an satışta değil.",
+    "instant_not_allowed": "Anlık çağırma yapılamaz: rezervasyon, alış saatinden en az {hours} saat önce yapılmalıdır."
   },
   "meet": {
     "speaks": "Konuştuğu diller: {languages}",
