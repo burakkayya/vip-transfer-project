@@ -11,6 +11,8 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 
 ## Hukuki
 
+- [ ] (K-92) WhatsApp bildirimi (Meta, yurt dışı aktarım) ve maskeli aramanın (santral, arama kaydı) aydınlatma metnine eklenmesi; WhatsApp utility iletisinin ticari elektronik ileti sayılmadığının (İYS gerekmez) teyidi (`docs/hukukcu_sorulari.md` madde 17).
+
 - [ ] (K-91) Mevzuattaki 1 saatlik alt sınırın dayanağı (hangi düzenleme, hangi hizmet türleri, havalimanı karşılamasında istisna var mı) hukukçuyla teyit edilecek; süre `scheduled_min_lead_hours` ayarıyla ve yasal alt sınır olarak `services/booking_rules.py` içinde tutulur (`docs/hukukcu_sorulari.md` madde 16).
 
 - [ ] TÜRSAB üyeliği ile hizmetin satış modelinin doğrulanması.
@@ -228,3 +230,11 @@ Hukukçu ve muhasebeciye sorulacaklar ayrı dosyalarda toplanır: `docs/hukukcu_
 - [ ] Yedek kalanları: sunucu dışı depoda 14 günlük yaşam döngüsü kuralı (depo seçilince), geri yükleme sonrası silme taleplerini yeniden uygulayan komut (SEC-INF-12, şimdilik runbook adımı), aylık geri yükleme denemesi.
 - [ ] Mobil: belge seçici önbellek kopyalarının silinmesi (expo-file-system, SEC-MOB-4), kök rota oturum koruması (SEC-MOB-7), yolların `apiPath` ile kurulması (SEC-MOB-8).
 - [ ] Refresh yeniden kullanım geçmişi (SEC-AUTH-9), pytest'in üretim imajından çıkarılması (SEC-INF-8), CI yapıtlarında gizli değer taraması (SEC-INF-13), admin middleware statik uzantı listesi (SEC-WEB-5), Next 16 geçişi (SEC-WEB-6).
+
+## Müşteri iletişimi (K-92)
+
+- [ ] Netgsm WhatsApp Business: Meta işletme doğrulaması (acente adına), WhatsApp numarası, `python -m app.cli whatsapp-templates --create` ile şablonların onaya gönderilmesi; onaylanan dillerin `GETAWAY_WHATSAPP_TEMPLATE_LANGUAGES`'a yazılması. Portalda bildirim adresi `https://api.<alan adı>/api/v1/webhooks/netgsm/whatsapp/<GETAWAY_WHATSAPP_WEBHOOK_SECRET>`.
+- [ ] Netgsm teslim bildirimi biçimi canlıda doğrulanacak: belgedeki gönderim yanıtı kimliği (UUID) ile bildirimdeki kimlik (wamid) farklı görünüyor; kod önce kimlikle, olmazsa alıcı numarasıyla son iletiye bağlar. Bildirim hiç gelmezse 5 dakika sonra SMS gider (çifte ileti olabilir).
+- [ ] Netgsm Netsantral: sanal santral, API alt kullanıcısı, gösterilecek santral numarası (`GETAWAY_NETSANTRAL_TRUNK`). Çağrı bağlama (linkup) uç biçimi Netgsm'in resmi istemcisinden (netgsm/netsantral) alındı; yurt dışı numara biçimi (`00` ile) ve yurt dışı arama yetkisi/ücreti Netgsm ile teyit edilecek. Kimlik bilgisi Netgsm'in tasarımı gereği sorgu dizesinde gider; Netgsm'de API kullanıcısına IP kısıtı tanımlanmalı.
+- [ ] SMS yedeğinde Kiril, Arapça, Çince metinler: Netgsm `encoding: TR` ile Unicode karakterlerin gönderimi canlıda denenecek (gerekirse Unicode kodlama).
+- [ ] Destek numaraları (müşteri telefon/WhatsApp, çalışma saati, sürücü operasyon hattı) admin Ayarlar'dan girilecek.

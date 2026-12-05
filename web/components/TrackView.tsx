@@ -14,6 +14,7 @@ import type { TrackInfo } from "@/lib/types";
 import Icon from "./Icon";
 import { DriverCard } from "./MeetingTools";
 import { LoadingState } from "./States";
+import { SupportCard } from "./SupportContact";
 
 const POLL_MS = 10_000;
 const FLOW = ["beklemede", "atandi", "yolda", "vardi", "basladi", "bitti"];
@@ -105,6 +106,7 @@ export default function TrackView(props: { token: string }) {
         )}
       </section>
       <p className="hint">{t("trackPrivacy")}</p>
+      <SupportCard />
     </div>
   );
 }

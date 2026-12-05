@@ -380,7 +380,12 @@
     "finishDone": "운행이 완료되었습니다. 좋은 하루 보내세요.",
     "chatOriginal": "원문",
     "showMore": "더 보기",
-    "loadedMore": "불러온 예약: {count}"
+    "loadedMore": "불러온 예약: {count}",
+    "callDriver": "기사님께 전화하기",
+    "callStarting": "연결 중…",
+    "callCalling": "곧 고객님의 전화가 울립니다. 받으시면 기사님과 연결됩니다.",
+    "callPrivacy": "고객님의 번호는 기사님께 표시되지 않으며, 통화는 회사 대표 회선을 통해 연결됩니다.",
+    "callOpensAt": "{time}부터 여기에서 기사님께 전화할 수 있습니다."
   },
   "account": {
     "title": "내 계정",
@@ -546,7 +551,12 @@
     "daily_lead_time_too_short": "일일 대절은 최소 24시간 전에 예약해야 합니다.",
     "invalid_days": "1일에서 14일 사이로 선택하세요.",
     "daily_rate_unavailable": "이 차량은 현재 일일 대절을 이용할 수 없습니다.",
-    "instant_not_allowed": "즉시 호출은 불가합니다. 픽업 {hours}시간 전까지 예약해 주세요."
+    "instant_not_allowed": "즉시 호출은 불가합니다. 픽업 {hours}시간 전까지 예약해 주세요.",
+    "calls_unavailable": "지금은 통화를 이용할 수 없습니다. 채팅으로 기사님께 메시지를 보내거나 고객 지원에 문의해 주세요.",
+    "call_not_allowed": "이 운행에서는 통화를 이용할 수 없습니다.",
+    "call_too_early": "통화는 픽업 시간이 가까워지면 열립니다.",
+    "call_rate_limited": "짧은 시간에 통화 시도가 너무 많습니다. 잠시 후 다시 시도하거나 채팅을 이용해 주세요.",
+    "call_failed": "통화를 시작하지 못했습니다. 다시 시도하거나 채팅을 이용해 주세요."
   },
   "meet": {
     "speaks": "사용 언어: {languages}",
@@ -600,5 +610,15 @@
     "trackGoneText": "이동이 끝났거나 공유가 중지되었을 수 있습니다.",
     "trackError": "정보를 불러오지 못했습니다. 계속 시도하고 있습니다.",
     "trackPrivacy": "이 페이지에는 이동 상태만 표시되며 개인정보는 포함되지 않습니다."
+  },
+  "support": {
+    "title": "도움이 필요하신가요?",
+    "intro": "예약과 관련된 모든 문의는 메시지나 전화로 연락해 주세요.",
+    "whatsapp": "WhatsApp으로 문의하기",
+    "call": "전화하기",
+    "hours24": "24시간 연중무휴",
+    "hours": "운영 시간: {hours} (튀르키예 시간)",
+    "footerWhatsapp": "WhatsApp 고객 지원",
+    "footerPhone": "고객 지원 전화"
   }
 }

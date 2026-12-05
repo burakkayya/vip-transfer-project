@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import DriverProfileCard from "@/components/DriverProfileCard";
+import { OpsSupportCard } from "@/components/SupportCard";
 import { DocRow, PhotoSlot, latest } from "@/components/DriverDocs";
 import { PROVINCE } from "@/components/AddressField";
 import { Alert, Badge, Button, Card, H2, Hero, IconBubble, Input, P, Picker, Row, Screen, Segmented, T, colors, onDark, statusTone } from "@/components/ui";
@@ -284,6 +285,7 @@ export default function DocumentsScreen() {
           )}
         </>
       )}
+      <OpsSupportCard />
     </Screen>
   );
 }

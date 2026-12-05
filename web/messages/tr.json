@@ -380,7 +380,12 @@
     "finishDone": "Yolculuğunuz tamamlandı. İyi günler dileriz.",
     "chatOriginal": "Aslı",
     "showMore": "Daha fazla göster",
-    "loadedMore": "Yüklenen yeni rezervasyon: {count}"
+    "loadedMore": "Yüklenen yeni rezervasyon: {count}",
+    "callDriver": "Sürücünüzü arayın",
+    "callStarting": "Bağlanıyor…",
+    "callCalling": "Telefonunuz birazdan çalacak. Açtığınızda sürücünüze bağlanacaksınız.",
+    "callPrivacy": "Numaranız sürücüye gösterilmez; arama şirket santralimiz üzerinden yapılır.",
+    "callOpensAt": "Sürücünüzü {time} itibarıyla buradan arayabilirsiniz."
   },
   "account": {
     "title": "Hesabım",
@@ -546,7 +551,12 @@
     "daily_lead_time_too_short": "Günlük kiralama en az 24 saat önceden yapılır.",
     "invalid_days": "Gün sayısı 1 ile 14 arasında olmalı.",
     "daily_rate_unavailable": "Bu araç için günlük kiralama şu an satışta değil.",
-    "instant_not_allowed": "Anlık çağırma yapılamaz: rezervasyon, alış saatinden en az {hours} saat önce yapılmalıdır."
+    "instant_not_allowed": "Anlık çağırma yapılamaz: rezervasyon, alış saatinden en az {hours} saat önce yapılmalıdır.",
+    "calls_unavailable": "Arama şu an kullanılamıyor. Sohbetten yazabilir ya da destek hattımıza ulaşabilirsiniz.",
+    "call_not_allowed": "Bu yolculuk için arama yapılamıyor.",
+    "call_too_early": "Arama alış saatine yakın açılır.",
+    "call_rate_limited": "Kısa sürede çok fazla arama denendi. Lütfen biraz sonra tekrar deneyin ya da sohbetten yazın.",
+    "call_failed": "Arama başlatılamadı. Lütfen tekrar deneyin ya da sohbetten yazın."
   },
   "meet": {
     "speaks": "Konuştuğu diller: {languages}",
@@ -600,5 +610,15 @@
     "trackGoneText": "Transfer tamamlanmış ya da paylaşım kapatılmış olabilir.",
     "trackError": "Bilgi alınamadı, bağlantı denenmeye devam ediyor.",
     "trackPrivacy": "Bu sayfa yalnızca transfer durumunu gösterir; kişisel bilgi içermez."
+  },
+  "support": {
+    "title": "Yardıma mı ihtiyacınız var?",
+    "intro": "Rezervasyonunuzla ilgili her konuda ekibimize yazın ya da arayın.",
+    "whatsapp": "WhatsApp'tan yazın",
+    "call": "Bizi arayın",
+    "hours24": "7/24 ulaşabilirsiniz",
+    "hours": "Çalışma saatleri: {hours} (Türkiye saati)",
+    "footerWhatsapp": "WhatsApp destek",
+    "footerPhone": "Destek hattı"
   }
 }

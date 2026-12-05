@@ -5,6 +5,7 @@ import { Linking, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { Alert, Avatar, Button, Card, Divider, Eyebrow, Hero, Input, ListRow, P, Picker, Screen, Skeleton, T, Toggle, colors, onDark, s } from "@/components/ui";
 import { api } from "@/lib/api";
+import { displayPhone, useSupport } from "@/components/SupportCard";
 import { WEB_URL } from "@/lib/config";
 import { LOCALE, errorText, t } from "@/lib/i18n";
 import { notifyIfServerLogoutFailed, useSession } from "@/lib/session";
@@ -60,6 +61,7 @@ export default function ProfileScreen() {
     }
   }
 
+  const support = useSupport();
   const legal = (slug: string) => WebBrowser.openBrowserAsync(`${WEB_URL}/${LOCALE}/legal/${slug}`);
   const name = profile?.full_name || profile?.phone || "";
 
@@ -107,6 +109,20 @@ export default function ProfileScreen() {
           </View>
         )}
         <Divider inset={52} />
+        {support?.whatsapp_url ? (
+          <>
+            <ListRow icon="logo-whatsapp" title={t("support.whatsapp")} subtitle={support.whatsapp ? displayPhone(support.whatsapp) : undefined}
+              onPress={() => void Linking.openURL(support.whatsapp_url!)} />
+            <Divider inset={52} />
+          </>
+        ) : null}
+        {support?.phone ? (
+          <>
+            <ListRow icon="call-outline" title={t("support.call")} subtitle={displayPhone(support.phone)}
+              onPress={() => void Linking.openURL(`tel:${support.phone}`)} />
+            <Divider inset={52} />
+          </>
+        ) : null}
         <ListRow icon="help-buoy-outline" title={t("profile.support")} subtitle="info@getawaytransfers.com" onPress={() => Linking.openURL("mailto:info@getawaytransfers.com")} />
       </Card>
 

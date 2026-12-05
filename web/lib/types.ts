@@ -126,6 +126,9 @@ export interface BookingLeg {
   } | null;
   driver: DriverBrief | null;
   passenger_status?: string | null;
+  /** K-92 maskeli arama: düğme gösterilsin mi ve hangi andan itibaren açılır. */
+  call_available?: boolean;
+  call_opens_at?: string | null;
 }
 
 /** Müşteriye gösterilen sürücü kartı (K-62). */

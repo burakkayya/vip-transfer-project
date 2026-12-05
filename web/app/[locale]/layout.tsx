@@ -7,6 +7,7 @@ import ErrorReporter from "@/components/ErrorReporter";
 import Icon from "@/components/Icon";
 import Logo from "@/components/Logo";
 import SiteHeader from "@/components/SiteHeader";
+import { SupportFooterLinks } from "@/components/SupportContact";
 import { Link } from "@/i18n/navigation";
 import { dirOf } from "@/i18n/locales";
 import { routing } from "@/i18n/routing";
@@ -137,6 +138,7 @@ export default async function LocaleLayout({ children, params }: Props) {
                   <div>
                     <h4>{f("contact")}</h4>
                     <ul>
+                      <SupportFooterLinks />
                       <li><a href={`mailto:${company.email}`}>{company.email}</a></li>
                       <li>{company.address}</li>
                     </ul>

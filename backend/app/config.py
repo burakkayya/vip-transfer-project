@@ -105,6 +105,34 @@ class Settings(BaseSettings):
     netgsm_password: str = ""
     netgsm_header: str = ""
 
+    # K-92: uygulama bildirimi alamayan müşteriye WhatsApp (Netgsm WhatsApp Business API), teslim edilemezse SMS.
+    # "off": WhatsApp kapalı, doğrudan SMS. "console": geliştirme ve test (gönderim bellekte). "netgsm": canlı.
+    # Kimlik bilgisi SMS ile aynı Netgsm hesabıdır (GETAWAY_NETGSM_USERCODE/PASSWORD).
+    whatsapp_provider: Literal["off", "console", "netgsm"] = "off"
+    # Hesapta birden fazla WhatsApp numarası varsa gönderen numara (ör. 90850XXXXXXX); boşsa hesabın varsayılanı.
+    netgsm_whatsapp_from: str = ""
+    # Meta'da onaylı şablon dilleri (virgüllü). Müşterinin dili listede yoksa İngilizce şablon kullanılır.
+    whatsapp_template_languages: str = "tr,en,de,ru,es,fr,it,pt,ar,zh,ja,ko"
+    # Netgsm teslim bildirimi adresi: /api/v1/webhooks/netgsm/whatsapp/{gizli}. Gizli boşsa uç kapalıdır.
+    whatsapp_webhook_secret: str = ""
+    # WhatsApp iletisi bu süre içinde "teslim edildi" olmazsa aynı içerik SMS ile gider (yolcu veri dolaşımı kapalı
+    # inmiş olabilir; SMS hücresel ağdan ulaşır). Teslim edilemedi bildirimi gelirse SMS hemen gider.
+    whatsapp_sms_fallback_minutes: int = 5
+
+    # K-92 maskeli arama: Netgsm Netsantral çağrı bağlama (linkup). İki taraf da santral numarasını görür.
+    # "off": arama düğmeleri gizli. "console": geliştirme ve test. "netgsm": canlı.
+    call_provider: Literal["off", "console", "netgsm"] = "off"
+    # Netsantral API kullanıcısı (boşsa GETAWAY_NETGSM_USERCODE) ve parolası (boşsa GETAWAY_NETGSM_PASSWORD).
+    netsantral_username: str = ""
+    netsantral_password: str = ""
+    # İki tarafta görünen santral numarası (ör. 850XXXXXXX).
+    netsantral_trunk: str = ""
+    netsantral_ring_timeout: int = 30
+    # Arama düğmesi alıştan kaç dakika önce açılır; yolculuk bitince kapanır.
+    call_window_before_minutes: int = 180
+    # Aynı iş için bir tarafın saatte en fazla kaç arama başlatabileceği (kötüye kullanım sınırı).
+    call_max_per_hour: int = 6
+
     # Mobil bildirim: "console" (geliştirme) veya "fcm" (Firebase Cloud Messaging HTTP v1).
     # Servis hesabı JSON'u repo dışında durur; yalnızca dosya yolu verilir.
     push_provider: Literal["console", "fcm"] = "console"
@@ -343,6 +371,15 @@ class Settings(BaseSettings):
             raise ValueError("üretimde konsol SMS sağlayıcısı kullanılamaz (GETAWAY_SMS_PROVIDER)")
         if self.sms_provider == "netgsm" and not (self.netgsm_usercode and self.netgsm_password and self.netgsm_header):
             raise ValueError("Netgsm seçiliyken kullanıcı kodu, parola ve başlık boş olamaz (GETAWAY_NETGSM_*)")
+        if self.whatsapp_provider == "console":
+            raise ValueError("üretimde konsol WhatsApp sağlayıcısı kullanılamaz (GETAWAY_WHATSAPP_PROVIDER)")
+        if self.whatsapp_provider == "netgsm" and len(self.whatsapp_webhook_secret.encode("utf-8")) < 24:
+            raise ValueError("WhatsApp açıkken teslim bildirimi gizli değeri en az 24 bayt olmalı "
+                             "(GETAWAY_WHATSAPP_WEBHOOK_SECRET)")
+        if self.call_provider == "console":
+            raise ValueError("üretimde konsol arama sağlayıcısı kullanılamaz (GETAWAY_CALL_PROVIDER)")
+        if self.call_provider == "netgsm" and not self.netsantral_trunk:
+            raise ValueError("maskeli arama açıkken santral numarası boş olamaz (GETAWAY_NETSANTRAL_TRUNK)")
         if self.paytr_test_mode:
             raise ValueError("üretimde PayTR test modu kapalı olmalı (GETAWAY_PAYTR_TEST_MODE=false)")
         if self.payment_provider == "paytr":

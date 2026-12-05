@@ -46,6 +46,8 @@ geçmez (KVKK m.4, GDPR m.5).
 | Uçuş bilgisi | Yolculuk tamamlanınca (bildirim gerekiyorsa bildirimden sonra) | Silinir | K-31 |
 | Sohbet mesajları | Yolculuktan 30 gün | Silinir | K-50 |
 | SMS doğrulama kodları | 1 gün | Silinir | Kimlik doğrulama |
+| Müşteri WhatsApp/SMS bildirim kaydı (`outbound_messages`, şifreli metin, numaranın kör dizini) | 30 gün | Silinir; müşteri silinince hemen | Teslim takibi ve SMS yedeği (K-92) |
+| Maskeli arama kaydı (`call_sessions`, numara yok) | 180 gün | Silinir | Kötüye kullanım ve şikâyet incelemesi (K-92) |
 | Rezervasyon, ödeme ve fatura | 10 yıl | Saklanır; silme talebinde kişisel alanlar anonimleşir (K-70) | VUK 253, TTK 82 |
 | Müşteri hesabı | Son rezervasyondan itibaren belirlenecek süre | Henüz uygulanmadı | Hukukçu teyidi |
 | Sürücü belgeleri | Sürücü aktif olduğu süre + yasal saklama süresi | Henüz uygulanmadı | Hukukçu teyidi |
@@ -67,5 +69,7 @@ birlikte güncellenir. Aydınlatma metni hukukçu onayındadır.
 | Yolculuğu yapan sürücü | Yolcu adı, yolcu ve bagaj sayısı, alış ve bırakış adresi, uçuş bilgisi, müşteri notu, uygulama içi mesajlar (telefon paylaşılmaz) |
 | PayTR | Ad, telefon, e-posta, IP adresi, ödeme tutarı (kart bilgisi yalnızca PayTR sayfasında) |
 | Netgsm, Firebase | Telefon numarası ya da cihaz jetonu, bildirim metni |
+| Netgsm WhatsApp Business, Meta (yurt dışı) | Uygulamasız müşteriye yolculuk bildiriminde telefon numarası, sürücü adı, araç ve plaka, rezervasyon kodu ve bağlantısı (K-92) |
+| Netgsm Netsantral | Maskeli aramada müşteri ve sürücünün telefon numarası (iki taraf birbirinin numarasını görmez, K-92) |
 | Google | Yazılan adres metni, rota koordinatları |
 | AeroDataBox | Uçuş numarası ve tarih |

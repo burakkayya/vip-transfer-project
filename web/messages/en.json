@@ -380,7 +380,12 @@
     "finishDone": "Your trip is completed. Have a nice day.",
     "chatOriginal": "Original",
     "showMore": "Show more",
-    "loadedMore": "New bookings loaded: {count}"
+    "loadedMore": "New bookings loaded: {count}",
+    "callDriver": "Call your driver",
+    "callStarting": "Connecting…",
+    "callCalling": "Your phone will ring shortly. Answer it and you will be connected to your driver.",
+    "callPrivacy": "Your number is not shown to the driver; the call goes through our company line.",
+    "callOpensAt": "You can call your driver from here from {time}."
   },
   "account": {
     "title": "My account",
@@ -546,7 +551,12 @@
     "daily_lead_time_too_short": "Day hire must be booked at least 24 hours ahead.",
     "invalid_days": "Choose between 1 and 14 days.",
     "daily_rate_unavailable": "Day hire is not available for this vehicle right now.",
-    "instant_not_allowed": "On-demand pick-ups are not available: bookings must be made at least {hours, plural, one {# hour} other {# hours}} before pick-up."
+    "instant_not_allowed": "On-demand pick-ups are not available: bookings must be made at least {hours, plural, one {# hour} other {# hours}} before pick-up.",
+    "calls_unavailable": "Calling is not available right now. You can message your driver in the chat or contact our support line.",
+    "call_not_allowed": "Calls are not available for this trip.",
+    "call_too_early": "Calling opens closer to your pick-up time.",
+    "call_rate_limited": "Too many call attempts in a short time. Please try again shortly or use the chat.",
+    "call_failed": "The call could not be started. Please try again or use the chat."
   },
   "meet": {
     "speaks": "Speaks: {languages}",
@@ -600,5 +610,15 @@
     "trackGoneText": "The transfer may be finished or sharing was turned off.",
     "trackError": "Couldn't load the details; still trying.",
     "trackPrivacy": "This page only shows the transfer status; it contains no personal details."
+  },
+  "support": {
+    "title": "Need help?",
+    "intro": "Message or call our team about anything to do with your booking.",
+    "whatsapp": "Message us on WhatsApp",
+    "call": "Call us",
+    "hours24": "Available 24/7",
+    "hours": "Opening hours: {hours} (Türkiye time)",
+    "footerWhatsapp": "WhatsApp support",
+    "footerPhone": "Support line"
   }
 }

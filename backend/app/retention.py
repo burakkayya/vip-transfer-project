@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, text, update
 from sqlalchemy.orm import Session
 
-from app.models import AuthSession, Incident, IncidentOccurrence, TripEvent
+from app.models import AuthSession, CallSession, Incident, IncidentOccurrence, OutboundMessage, TripEvent
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +47,10 @@ POLICY: tuple[Rule, ...] = (
     Rule("Uçuş bilgisi", None, "yolculuk bitince silinir", "K-31", "jobs.purge_flight_data"),
     Rule("Sohbet mesajları", 30, "silinir (yolculuktan)", "K-50", "jobs.purge_trip_messages"),
     Rule("SMS doğrulama kodları", 1, "silinir", "kimlik doğrulama", "jobs.purge_otp_challenges"),
+    Rule("Müşteri WhatsApp/SMS bildirim kaydı (outbound_messages, şifreli metin)", 30, "silinir",
+         "teslim takibi ve SMS yedeği (K-92)", "retention.purge"),
+    Rule("Maskeli arama kaydı (call_sessions, numarasız)", 180, "silinir",
+         "kötüye kullanım ve şikâyet incelemesi (K-92)", "retention.purge"),
     Rule("Rezervasyon, ödeme ve fatura", 3650, "saklanır; silme talebinde kişisel alanlar anonimleşir (K-70)",
          "VUK 253, TTK 82", "privacy.anonymize_customer"),
 )
@@ -66,6 +70,8 @@ AUDIT_DAYS = _days("Denetim kaydı")
 OCCURRENCE_DAYS = _days("Olay tekrarları")
 INCIDENT_DAYS = _days("Olay (incidents)")
 SESSION_DAYS = _days("Biten oturumlar")
+OUTBOUND_DAYS = _days("Müşteri WhatsApp/SMS")
+CALL_DAYS = _days("Maskeli arama")
 
 
 def purge(db: Session, now: datetime) -> int:
@@ -89,6 +95,10 @@ def purge(db: Session, now: datetime) -> int:
             Incident.last_seen_at < now - timedelta(days=INCIDENT_DAYS))).rowcount,
         "sessions": db.execute(delete(AuthSession).where(
             AuthSession.expires_at < now - timedelta(days=SESSION_DAYS))).rowcount,
+        "outbound_messages": db.execute(delete(OutboundMessage).where(
+            OutboundMessage.created_at < now - timedelta(days=OUTBOUND_DAYS))).rowcount,
+        "call_sessions": db.execute(delete(CallSession).where(
+            CallSession.created_at < now - timedelta(days=CALL_DAYS))).rowcount,
     }
     total = sum(counts.values())
     if total:

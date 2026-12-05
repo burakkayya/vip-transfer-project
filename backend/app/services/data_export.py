@@ -20,6 +20,7 @@ from app.models import (
     AuthSession,
     Booking,
     BookingActivity,
+    CallSession,
     BookingLeg,
     Consent,
     Customer,
@@ -27,6 +28,7 @@ from app.models import (
     Invoice,
     Notification,
     Payment,
+    OutboundMessage,
     Refund,
     TripEvent,
     TripMessage,
@@ -48,6 +50,10 @@ RECIPIENTS = [
     "uygulama içi mesajlar (telefon numarası paylaşılmaz)"),
     "PayTR (ödeme kuruluşu): ad, telefon, e-posta, IP adresi, ödeme tutarı (kart bilgisi yalnızca PayTR sayfasında girilir)",
     "Netgsm (SMS) ve Firebase (bildirim): telefon numarası ya da cihaz jetonu ve bildirim metni",
+    ("Netgsm WhatsApp Business ve Meta (WhatsApp, yurt dışı): uygulamasız müşteriye yolculuk bildiriminde telefon "
+     "numarası, sürücü adı, araç ve plaka, rezervasyon kodu ve bağlantısı"),
+    ("Netgsm Netsantral (maskeli arama): arama başlatıldığında müşteri ve sürücünün telefon numarası (iki taraf da "
+     "birbirinin numarasını görmez)"),
     "Google (adres arama ve harita): yazılan adres metni ve rota koordinatları",
     "AeroDataBox (uçuş durumu): uçuş numarası ve tarih",
 ]
@@ -148,6 +154,15 @@ def build_customer_export(db: Session, c: Customer, now: datetime) -> dict:
         "trip_messages": [{"booking_code": leg_code[m.booking_leg_id],
                            **_row(m, ["sender", "body", "translated_body", "translated_lang", "created_at"])}
                           for m in messages],
+        # K-92: WhatsApp/SMS bildirim kaydı (metin hariç) ve müşterinin başlattığı maskeli aramalar.
+        "notifications_sent": [{"booking_code": leg_code.get(n.booking_leg_id),
+                                **_row(n, ["code", "channel", "status", "sms_fallback_at", "created_at"])}
+                               for n in db.scalars(select(OutboundMessage).where(OutboundMessage.customer_id == c.id)
+                                                   .order_by(OutboundMessage.created_at))],
+        "calls": [{"booking_code": leg_code[x.booking_leg_id], **_row(x, ["status", "created_at"])}
+                  for x in db.scalars(select(CallSession).where(CallSession.booking_leg_id.in_(leg_ids),
+                                                                CallSession.initiator == "customer")
+                                      .order_by(CallSession.created_at))],
         "ratings": [{"booking_code": leg_code[r.booking_leg_id],
                      **_row(r, ["stars", "comment", "tip_amount", "currency", "tip_status", "created_at"])}
                     for r in ratings],

@@ -203,6 +203,13 @@ def send_driver_cards(db: Session, now: datetime) -> int:
     return meeting.send_driver_cards(db, now)
 
 
+def whatsapp_sms_fallback(db: Session, now: datetime) -> int:
+    """K-92: süresinde teslim edilmeyen ya da teslim edilemeyen WhatsApp bildirimini SMS ile yineler."""
+    from app.services import customer_alerts
+
+    return customer_alerts.run_fallbacks(db, now)
+
+
 def send_daily_plans(db: Session, now: datetime) -> int:
     """K-63: akşam, ertesi gün işi olan sürücüye özet."""
     return driver_tools.send_daily_plans(db, now)
@@ -219,4 +226,5 @@ ALL_JOBS = (
     mark_stuck_refunds_unknown,
     send_driver_cards,
     send_daily_plans,
+    whatsapp_sms_fallback,
 )

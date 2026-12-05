@@ -17,6 +17,7 @@ import { clock, dateTime, money } from "@/lib/format";
 import { errorTextTr, t } from "@/lib/i18n";
 import { driverLiveProps, endLiveTrip, showLiveTrip } from "@/lib/liveTrip";
 import { CustomerNoteCard, DayReportCard, DepartureCard, WaitCard } from "@/components/DriverTripTools";
+import { OpsSupportCard } from "@/components/SupportCard";
 import { apiPath, parseLegId } from "@/lib/routeParams";
 import { backgroundSupported, distanceM, navigationUrls, startBackgroundTracking, stopBackgroundTracking } from "@/lib/tracking";
 import type { Approach, Trip } from "@/lib/types";
@@ -88,9 +89,27 @@ function TripDetail({ legId }: { legId: string }) {
   const [position, setPosition] = useState<LatLng | null>(null);
   const [approach, setApproach] = useState<Approach | null>(null);
   const [unread, setUnread] = useState(0);
+  const [callState, setCallState] = useState<"idle" | "busy" | "calling">("idle");
+  const callTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(callTimer.current), []);
   const [sign, setSign] = useState(false);
   const [simulated, setSimulated] = useState(0);
   const positionRef = useRef<LatLng | null>(null);
+
+  // K-92 maskeli arama: santral önce sürücünün telefonunu çalar, açınca yolcuya bağlar.
+  async function callPassenger() {
+    if (callState === "busy") return;
+    setCallState("busy");
+    setError(null);
+    try {
+      await api(apiPath`driver/trips/${legId}/call`, { method: "POST" });
+      setCallState("calling");
+      callTimer.current = setTimeout(() => setCallState("idle"), 60_000);
+    } catch (e) {
+      setError(errorTextTr(e));
+      setCallState("idle");
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -426,8 +445,20 @@ function TripDetail({ legId }: { legId: string }) {
               <T style={{ fontWeight: "700" }}>Karşılama tabelası</T>
             </Pressable>
           </View>
-          <T style={s.hint}>Yolcu bilgileri yalnızca bu iş için gösterilir; telefon numaraları paylaşılmaz.</T>
+          {trip.call_available && callState !== "calling" ? (
+            <Button title={callState === "busy" ? "Bağlanıyor…" : "Yolcuyu ara"} icon="call-outline" variant="secondary"
+              busy={callState === "busy"} onPress={() => void callPassenger()}
+              accessibilityHint="Önce sizin telefonunuz çalar, açınca yolcuya bağlanırsınız" />
+          ) : trip.call_opens_at && OPEN.includes(trip.status) ? (
+            <T style={s.hint}>Yolcuyu arama {clock(trip.call_opens_at)} itibarıyla açılır.</T>
+          ) : null}
+          {callState === "calling" ? (
+            <Alert tone="ok" text="Telefonunuz birazdan çalacak. Açtığınızda yolcuya bağlanacaksınız." />
+          ) : null}
+          <T style={s.hint}>Yolcu bilgileri yalnızca bu iş için gösterilir. Arama şirket santrali üzerinden yapılır; iki taraf da birbirinin numarasını görmez.</T>
         </Card>
+
+        <OpsSupportCard delay={100} text="Yolcuya ulaşamıyorsanız, yolda sorun ya da kaza olursa bize hemen ulaşın." />
 
         <Card delay={120}>
           <H2>Rota</H2>

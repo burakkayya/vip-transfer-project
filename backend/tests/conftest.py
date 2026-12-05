@@ -119,11 +119,12 @@ def _generous_rate_limits(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _drain_push():
-    """Commit sonrası arka planda giden push'lar test bitmeden tamamlanır (push_outbox)."""
+    """Commit sonrası arka planda giden push'lar ve WhatsApp/SMS bildirimleri (K-92) test bitmeden tamamlanır."""
     yield
-    from app.services import push_outbox
+    from app.services import customer_alerts, push_outbox
 
     push_outbox.drain()
+    customer_alerts.drain()
 
 
 @pytest.fixture

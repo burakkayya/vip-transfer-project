@@ -44,6 +44,9 @@ export interface BookingLeg {
   flight: { flight_no: string; status: string | null; estimated_at: string | null } | null;
   driver: DriverBrief | null;
   passenger_status?: string | null;
+  /** K-92 maskeli arama: düğme gösterilsin mi ve hangi andan itibaren açılır. */
+  call_available?: boolean;
+  call_opens_at?: string | null;
   /** Ayağın rota çizgisi (Google encoded polyline). Yalnız detay ucunda dolu; listelerde null. */
   route_polyline?: string | null;
 }
@@ -160,6 +163,9 @@ export interface Trip {
   passenger_status_at?: string | null;
   customer_locale?: string | null;
   customer_note?: string | null;
+  /** K-92 maskeli arama: yolcuyu arama düğmesi ve açılış anı. */
+  call_available?: boolean;
+  call_opens_at?: string | null;
   arrived_at?: string | null;
   no_show_after?: string | null;
   no_show?: boolean;

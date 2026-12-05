@@ -380,7 +380,12 @@
     "finishDone": "乗車が完了しました。良い一日をお過ごしください。",
     "chatOriginal": "原文",
     "showMore": "さらに表示",
-    "loadedMore": "読み込んだ予約：{count}"
+    "loadedMore": "読み込んだ予約：{count}",
+    "callDriver": "ドライバーに電話する",
+    "callStarting": "接続しています…",
+    "callCalling": "まもなくお客様の電話が鳴ります。応答するとドライバーにつながります。",
+    "callPrivacy": "お客様の番号はドライバーに表示されません。通話は当社の代表回線を経由します。",
+    "callOpensAt": "{time} 以降、ここからドライバーに電話できます。"
   },
   "account": {
     "title": "マイアカウント",
@@ -546,7 +551,12 @@
     "daily_lead_time_too_short": "日単位貸切は24時間前までにご予約ください。",
     "invalid_days": "1〜14日の間で選択してください。",
     "daily_rate_unavailable": "この車種の日単位貸切は現在ご利用いただけません。",
-    "instant_not_allowed": "即時の配車はできません。お迎えの {hours} 時間前までにご予約ください。"
+    "instant_not_allowed": "即時の配車はできません。お迎えの {hours} 時間前までにご予約ください。",
+    "calls_unavailable": "現在通話はご利用いただけません。チャットでドライバーにメッセージを送るか、サポートにご連絡ください。",
+    "call_not_allowed": "この乗車では通話をご利用いただけません。",
+    "call_too_early": "通話はお迎え時刻が近づくとご利用いただけます。",
+    "call_rate_limited": "短時間に何度も発信されました。しばらくしてから再度お試しいただくか、チャットをご利用ください。",
+    "call_failed": "通話を開始できませんでした。もう一度お試しいただくか、チャットをご利用ください。"
   },
   "meet": {
     "speaks": "対応言語：{languages}",
@@ -600,5 +610,15 @@
     "trackGoneText": "送迎が終了したか、共有が停止された可能性があります。",
     "trackError": "詳細を読み込めませんでした。再試行しています。",
     "trackPrivacy": "このページには送迎の状況のみが表示され、個人情報は含まれません。"
+  },
+  "support": {
+    "title": "お困りですか？",
+    "intro": "ご予約に関することは何でも、メッセージまたはお電話でお問い合わせください。",
+    "whatsapp": "WhatsApp で問い合わせる",
+    "call": "電話する",
+    "hours24": "24時間対応",
+    "hours": "受付時間：{hours}（トルコ時間）",
+    "footerWhatsapp": "WhatsApp サポート",
+    "footerPhone": "サポート窓口"
   }
 }
