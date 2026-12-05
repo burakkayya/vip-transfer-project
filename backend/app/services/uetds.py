@@ -196,6 +196,11 @@ def _claim(db: Session, leg_id: uuid.UUID, now: datetime, before: timedelta) -> 
         sub = UetdsSubmission(booking_leg_id=leg.id, status=ERROR, last_error=IN_FLIGHT, attempts=0,
                               driver_id=leg.driver_id, vehicle_id=leg.vehicle_id)
         db.add(sub)
+    elif action == "create" and sub.status == CANCELLED:
+        # Sürücüsü kaldırılıp seferi kapatılan bacak yeniden atandı: eski (kapalı) sefer referansı bırakılır,
+        # kayıt yeni bir ilk gönderim gibi yer tutucuya döner (aksi halde kapalı sefer yeniden iptal edilmeye çalışılır).
+        sub.trip_ref, sub.status, sub.last_error, sub.attempts = None, ERROR, IN_FLIGHT, 0
+        sub.driver_id, sub.vehicle_id, sub.submitted_at = leg.driver_id, leg.vehicle_id, None
     prev_attempts, prev_error = sub.attempts or 0, sub.last_error
     if action in ("create", "recreate") and prev_error == DRIVER_TC_MISSING and _driver_tc_ok(leg.driver):
         prev_attempts = sub.attempts = 0  # TC girildi: hata dönemi kapandı, sonraki hata yeniden alarm verir

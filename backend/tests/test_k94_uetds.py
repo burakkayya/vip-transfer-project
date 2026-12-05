@@ -961,3 +961,60 @@ def test_attempts_reset_after_tc_fixed_and_manual_retry(client, db, ops, fake_ue
     jobs.submit_uetds(db, now + timedelta(minutes=9))
     assert _leg_ops(fake_uetds, leg.id) == ["create"] and _sub(db, leg.id).status == "gonderildi"
     assert uetds_service.request_retry(db, uuid.uuid4(), now) is None
+
+
+def _release_and_reassign(client, db, ops, fake, *, second_tc: str | None):
+    """Gönderilmiş bacağın sürücüsü kaldırılır (sefer iptal edilir) ve bacak ikinci sürücüye atanır."""
+    from app.models import DriverVehicleAssignment
+    from app.services import dispatch
+
+    first = _driver(client, db, ops)
+    second = _driver(client, db, ops, tc=second_tc)
+    _, code, leg = _assigned(client, db, ops, first)
+    now = leg.pickup_at - timedelta(minutes=110)
+    jobs.submit_uetds(db, now)
+    old_ref = _sub(db, leg.id).trip_ref
+    dispatch.release_driver(db, db.get(Driver, uuid.UUID(first)), actor_id=None, ip=None, now=now)
+    db.commit()
+    jobs.submit_uetds(db, now + timedelta(minutes=1))
+    assert _leg_ops(fake, leg.id) == ["create", "cancel"] and _sub(db, leg.id).status == "iptal"
+    row = db.get(BookingLeg, leg.id)
+    row.driver_id = uuid.UUID(second)
+    row.vehicle_id = db.scalar(select(DriverVehicleAssignment.vehicle_id)
+                               .where(DriverVehicleAssignment.driver_id == uuid.UUID(second)))
+    row.status = LegStatus.ASSIGNED
+    db.commit()
+    return leg, second, old_ref, now
+
+
+def _old_ref_cancels(fake, ref) -> int:
+    return sum(1 for op, r, _ in fake.calls if op == "cancel" and r == ref)
+
+
+def test_recreate_after_release_failure_does_not_recancel_old_trip(client, db, ops, fake_uetds, alarms):
+    leg, second, old_ref, now = _release_and_reassign(client, db, ops, fake_uetds, second_tc=VALID_TC)
+    fake_uetds.fail_next = ServiceUnavailable("U-ETDS yanıt vermedi")
+    jobs.submit_uetds(db, now + timedelta(minutes=2))
+    sub = _sub(db, leg.id)
+    assert sub.status == "hata" and sub.trip_ref is None and str(sub.driver_id) == second
+    assert uetds_service.leg_status(db, db.get(BookingLeg, leg.id)) == "hata"
+    jobs.submit_uetds(db, now + timedelta(minutes=8))
+    sub = _sub(db, leg.id)
+    assert sub.status == "gonderildi" and sub.trip_ref not in (None, old_ref) and str(sub.driver_id) == second
+    assert _old_ref_cancels(fake_uetds, old_ref) == 1
+    assert _leg_ops(fake_uetds, leg.id) == ["create", "cancel", "create"]  # sahte, başarısız çağrıyı kaydetmez
+
+
+def test_reassigned_to_driver_without_tc_creates_once_tc_entered(client, db, ops, fake_uetds, alarms):
+    leg, second, old_ref, now = _release_and_reassign(client, db, ops, fake_uetds, second_tc=None)
+    jobs.submit_uetds(db, now + timedelta(minutes=2))
+    sub = _sub(db, leg.id)
+    assert sub.status == "hata" and sub.last_error == "surucu_tc_eksik" and sub.trip_ref is None
+    d = db.get(Driver, uuid.UUID(second))
+    d.national_id = VALID_TC
+    db.commit()
+    jobs.submit_uetds(db, now + timedelta(minutes=3))
+    sub = _sub(db, leg.id)
+    assert sub.status == "gonderildi" and sub.trip_ref != old_ref and str(sub.driver_id) == second
+    assert _old_ref_cancels(fake_uetds, old_ref) == 1
+    assert _leg_ops(fake_uetds, leg.id) == ["create", "cancel", "create"]
