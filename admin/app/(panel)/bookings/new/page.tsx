@@ -81,7 +81,7 @@ export default function NewBookingPage() {
   const [service, setService] = useState("transfer");
   const [days, setDays] = useState("1");
   const [pkg, setPkg] = useState("tam");
-  // K-91: mevzuat gereği anlık çağırma yoktur; tüm rezervasyonlar planlıdır ve en az 1 saat önceden yapılır.
+  // K-91: mevzuat gereği anlık çağırma yoktur; tüm rezervasyonlar planlıdır ve en az 2 saat önceden yapılır (yasal alt sınır).
   const type = "planli";
   const [pickup, setPickup] = useState<PlaceValue | null>(null);
   const [dropoff, setDropoff] = useState<PlaceValue | null>(null);

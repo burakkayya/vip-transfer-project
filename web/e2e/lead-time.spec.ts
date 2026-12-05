@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./a11y";
 import { gotoStable } from "./nav";
 
-// K-91: mevzuat gereği anlık çağırma yok; rezervasyon alış saatinden en az 1 saat önce yapılır.
+// K-91: mevzuat gereği anlık çağırma yok; rezervasyon alış saatinden en az 2 saat önce yapılır (yasal alt sınır).
 // Müşteri bunu formda görür, uygunsuz saat seçemez ve sunucu reddederse neden açıkça söylenir.
 
 /** Türkiye saatiyle `m` dakika sonrası, `datetime-local` biçiminde. */
@@ -13,23 +13,25 @@ function istanbulIn(m: number): string {
   return f.format(new Date(Date.now() + m * 60_000)).replace(" ", "T");
 }
 
-test("booking rules endpoint states a one hour minimum and no instant pick-up", async ({ request }) => {
+test("booking rules endpoint states a two hour minimum and no instant pick-up", async ({ request }) => {
   const r = await request.get("/bff/booking-rules");
   expect(r.status()).toBe(200);
-  expect(await r.json()).toEqual({ min_lead_hours: 1, daily_min_lead_hours: 24, instant_allowed: false });
+  expect(await r.json()).toEqual({ min_lead_hours: 2, daily_min_lead_hours: 24, instant_allowed: false });
 });
 
-test("trip form states the rule and blocks a pick-up inside the first hour", async ({ page }) => {
+test("trip form states the rule and blocks a pick-up inside the first two hours", async ({ page }) => {
   test.setTimeout(90_000);
   await gotoStable(page, "/en/book");
   const at = page.locator("#at");
   await expect(at).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("On-demand pick-ups are not available", { exact: false })).toBeVisible();
-  await expect(page.getByText("at least 1 hour before pick-up")).toBeVisible();
-  // Seçilebilen en erken saat şimdi + 1 saatten önce olamaz.
-  await expect.poll(async () => ((await at.getAttribute("min")) ?? "") >= istanbulIn(59)).toBe(true);
+  await expect(page.getByText("at least 2 hours before pick-up")).toBeVisible();
+  // Seçilebilen en erken saat şimdi + 2 saatten önce olamaz.
+  await expect.poll(async () => ((await at.getAttribute("min")) ?? "") >= istanbulIn(119)).toBe(true);
 
-  await at.fill(istanbulIn(20));
+  // 1,5 saat sonrası reddedilir. Form en erken saati şimdi + 2 saat + 10 dk tampon olarak çeyrek saate yukarı yuvarlar
+  // (en geç ~2 saat 25 dk); 2,5 saat sonrası her zaman kabul edilir.
+  await at.fill(istanbulIn(90));
   const err = page.locator("#at-error");
   await expect(err).toBeVisible();
   await expect(err).toContainText("The earliest pick-up time is");
@@ -45,7 +47,7 @@ test("trip form states the rule and blocks a pick-up inside the first hour", asy
 test("the notice is translated (Turkish)", async ({ page }) => {
   await gotoStable(page, "/tr/book");
   await expect(page.locator("#at")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Anlık çağırma yapılamaz: rezervasyon, alış saatinden en az 1 saat önce yapılmalıdır.")).toBeVisible();
+  await expect(page.getByText("Anlık çağırma yapılamaz: rezervasyon, alış saatinden en az 2 saat önce yapılmalıdır.")).toBeVisible();
   await page.locator("#at").fill(istanbulIn(10));
   await expect(page.locator("#at-error")).toContainText("Alış saati en erken");
 });
@@ -65,12 +67,12 @@ test("wizard explains a too-soon pick-up and sends the customer back to choose a
   await page.route("**/bff/quotes", (route) =>
     route.fulfill({
       status: 400, contentType: "application/json",
-      body: JSON.stringify({ error: { code: "lead_time_too_short", message: "x", details: { hours: 1, earliest: new Date().toISOString() } } }),
+      body: JSON.stringify({ error: { code: "lead_time_too_short", message: "x", details: { hours: 2, earliest: new Date().toISOString() } } }),
     }));
   await gotoStable(page, `/en/book?from=ayt&to=kemer&at=${istanbulIn(30)}`);
   const alert = page.locator(".alert", { hasText: "The pick-up time you chose is too soon" });
   await expect(alert).toBeVisible({ timeout: 30_000 });
-  await expect(alert).toContainText("at least 1 hour before pick-up");
+  await expect(alert).toContainText("at least 2 hours before pick-up");
   await expect(page.locator(".vehicle-list")).toBeHidden();
   await expectNoAxeViolations(page);
   await alert.getByRole("button", { name: "Change pick-up time" }).click();
