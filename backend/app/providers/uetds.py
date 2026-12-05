@@ -52,6 +52,7 @@ RESULT_OK = "0"
 # ---------------------------------------------------------------------------------------------------------------
 
 _SOAP_ENV = "http://schemas.xmlsoap.org/soap/envelope/"
+_TRANSIENT_4XX = frozenset({408, 429})
 
 
 class UetdsRejected(DomainError):
@@ -193,6 +194,24 @@ class SoapUetdsProvider:
         }}
 
     # --- çağrı --------------------------------------------------------------------------------------------------
+    @staticmethod
+    def _raise_fault(operation: str, root: ET.Element, secrets: list[str]) -> None:
+        """SOAP Fault (1.1 faultcode/faultstring, 1.2 Code/Reason). İstemci kaynaklı (Client/Sender) hata veri
+        hatasıdır, kalıcı; sunucu kaynaklı hata geçicidir."""
+        fault = next((el for el in root.iter() if _local(el.tag) == "Fault"), None)
+        if fault is None:
+            return
+        leaves = [(_local(el.tag), (el.text or "").strip()) for el in fault.iter() if len(el) == 0]
+        code = next((t for tag, t in leaves if tag in ("faultcode", "Value") and t), "")
+        text = next((t for tag, t in leaves if tag in ("faultstring", "Text") and t), "")
+        local_code = code.rsplit(":", 1)[-1]
+        if local_code in ("Client", "Sender"):
+            log.info("uetds %s: SOAP Fault (%s)", operation, local_code)
+            raise UetdsRejected(_mask(text or "U-ETDS isteği reddetti", secrets), code="uetds_rejected",
+                                details={"soap_fault": local_code, "operation": operation})
+        log.warning("uetds %s: SOAP Fault (%s)", operation, local_code or "?")
+        raise ServiceUnavailable("U-ETDS yanıt vermedi")
+
     def _call(self, operation: str, params: dict, secrets: list[str] = ()) -> dict[str, str]:
         envelope = self._envelope(operation, params, (self.username, self.password))
         headers = {"Content-Type": "text/xml; charset=utf-8", "SOAPAction": f'"{operation}"'}
@@ -202,14 +221,24 @@ class SoapUetdsProvider:
         except httpx.HTTPError as exc:
             log.warning("uetds %s: bağlantı hatası (%s)", operation, type(exc).__name__)
             raise ServiceUnavailable("U-ETDS yanıt vermedi") from None
-        if resp.status_code >= 400:
-            log.warning("uetds %s: HTTP %s", operation, resp.status_code)
-            raise ServiceUnavailable("U-ETDS yanıt vermedi")
         try:
             root = ET.fromstring(resp.content)
         except ET.ParseError:
+            root = None
+        if root is not None:
+            self._raise_fault(operation, root, list(secrets))
+        status = resp.status_code
+        if status >= 400:
+            log.warning("uetds %s: HTTP %s", operation, status)
+            if status >= 500 or status in _TRANSIENT_4XX:
+                raise ServiceUnavailable("U-ETDS yanıt vermedi")
+            # 401/403: kullanıcı, parola ya da tanımsız IP; diğer 4xx: istek biçimi. Yeniden denemek düzeltmez.
+            reason = "yetki hatası" if status in (401, 403) else "isteği kabul etmedi"
+            raise UetdsRejected(f"U-ETDS {reason} (HTTP {status})", code="uetds_config",
+                                details={"http_status": status, "operation": operation})
+        if root is None:
             log.warning("uetds %s: okunamayan yanıt", operation)
-            raise ServiceUnavailable("U-ETDS yanıtı okunamadı") from None
+            raise ServiceUnavailable("U-ETDS yanıtı okunamadı")
         result = {_local(el.tag): (el.text or "").strip() for el in root.iter() if len(el) == 0}
         code = result.get(F_RESULT_CODE)
         if code is None:
@@ -232,11 +261,11 @@ class SoapUetdsProvider:
             self._call(OP_ADD_STAFF, self._staff_params(trip_ref, trip), secrets)
             for p in trip.passengers:
                 self._call(OP_ADD_PASSENGER, self._passenger_params(trip_ref, p), secrets)
-        except DomainError:
+        except Exception:
             # Yarım kalan sefer geri alınır; yeniden denemede çift sefer açık kalmasın.
             try:
                 self.cancel(trip_ref, "kayıt tamamlanamadı")
-            except DomainError:
+            except Exception:  # noqa: BLE001 - geri alma en iyi çaba; asıl hata aşağıda yeniden fırlatılır
                 log.warning("uetds: yarım sefer iptal edilemedi")
             raise
         return trip_ref

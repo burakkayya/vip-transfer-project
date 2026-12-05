@@ -429,3 +429,62 @@ def test_soap_error_mapping(caplog):
             _soap(handler).cancel("998877", "x")
     assert _PW not in caplog.text
     assert uetds.TIMEOUT_SECONDS == 15
+
+
+def _fault(code: str, text: str) -> str:
+    return ('<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><S:Fault>'
+            f'<faultcode>S:{code}</faultcode><faultstring>{text}</faultstring></S:Fault></S:Body></S:Envelope>')
+
+
+def test_soap_faults_and_4xx_classified():
+    # Şema/doğrulama hatası: JAX-WS HTTP 500 + Client Fault döner; veri hatasıdır, kalıcı.
+    client_fault = _soap(lambda r: httpx.Response(500, text=_fault("Client", "aracPlaka alanı zorunludur")))
+    with pytest.raises(uetds.UetdsRejected) as exc:
+        client_fault.cancel("998877", "x")
+    assert "aracPlaka alanı zorunludur" in exc.value.message
+    # HTTP 200 ile gelen Client Fault da aynı; kimlik no iletide maskelenir.
+    sent: list[str] = []
+
+    def fault_on_passenger(request):
+        sent.append(_op(request))
+        if _op(request) == uetds.OP_ADD_PASSENGER:
+            return httpx.Response(200, text=_fault("Client", "C01X000T47 geçersiz"))
+        return httpx.Response(200, text=_soap_ok(_op(request)))
+
+    with pytest.raises(uetds.UetdsRejected) as exc:
+        _soap(fault_on_passenger).create(_trip())
+    assert "C01X000T47" not in exc.value.message and sent[-1] == uetds.OP_CANCEL_TRIP
+    # Sunucu kaynaklı Fault geçicidir.
+    with pytest.raises(ServiceUnavailable):
+        _soap(lambda r: httpx.Response(500, text=_fault("Server", "iç hata"))).cancel("998877", "x")
+
+    for status in (401, 403, 400):
+        with pytest.raises(uetds.UetdsRejected) as exc:
+            _soap(lambda r, s=status: httpx.Response(s, text="yetkisiz")).cancel("998877", "x")
+        assert f"HTTP {status}" in exc.value.message and not isinstance(exc.value, ServiceUnavailable)
+        assert ("yetki hatası" in exc.value.message) == (status != 400)
+    for status in (408, 429):
+        with pytest.raises(ServiceUnavailable):
+            _soap(lambda r, s=status: httpx.Response(s, text="")).cancel("998877", "x")
+
+
+def test_soap_unexpected_error_still_rolls_back_trip():
+    sent: list[str] = []
+
+    def boom(request):
+        sent.append(_op(request))
+        if _op(request) == uetds.OP_ADD_STAFF:
+            raise RuntimeError("beklenmeyen")
+        return httpx.Response(200, text=_soap_ok(_op(request)))
+
+    with pytest.raises(RuntimeError):
+        _soap(boom).create(_trip())
+    assert sent == [uetds.OP_ADD_TRIP, uetds.OP_ADD_STAFF, uetds.OP_CANCEL_TRIP]
+
+
+def test_soap_envelope_escapes_xml():
+    p = passengers.PassengerInput("Seán", "O'Brien & <Co>", "IE", "E", "P1234567")
+    env = uetds.SoapUetdsProvider._envelope(uetds.OP_ADD_PASSENGER, uetds.SoapUetdsProvider._passenger_params("1", p))
+    assert "O'Brien &amp; &lt;Co&gt;" in env and "<Co>" not in env
+    import xml.etree.ElementTree as ET
+    assert any((el.text or "") == "O'Brien & <Co>" for el in ET.fromstring(env).iter())
