@@ -8,8 +8,9 @@ denenir. Günlük kiralamada her gün ayrı bacaktır, ayrı bildirilir.
 - Kayıt yoksa `create`. Gönderildikten sonra sürücü değişirse eski sefer iptal edilir ve yenisi açılır (sağlayıcı
   `update` yalnızca sefer bilgisini değiştirir); yalnızca araç değişirse `update`. Kayıt `next_attempt_at` ile
   açıkça yeniden istenirse (ör. saat değişikliği, elle yeniden dene) `update`.
-- Rezervasyon ya da bacak iptal edilirse iptal yolları gönderilmiş kaydı iptal kuyruğuna alır
-  (`queue_cancel`: `status` aynı, `next_attempt_at = now`) ve görev `cancel` çağırır → `iptal`.
+- Rezervasyon ya da bacak iptal edilirse ya da bacağın sürücüsü kaldırılırsa (askıya alma, dispatch.release_driver)
+  ilgili yol gönderilmiş kaydı iptal kuyruğuna alır (`queue_cancel`: `status` aynı, `next_attempt_at = now`) ve
+  görev `cancel` çağırır → `iptal`. Sürücüsü kaldırılan bacak yeniden atanınca yeni sefer açılır.
 - Geçici hata (`ServiceUnavailable`, beklenmeyen hata): `hata`, 5 dk sonra yeniden denenir, alarm `warning`.
   Kalıcı hata (`UetdsRejected`): `hata`, kendiliğinden yeniden denenmez (elle yeniden dene `next_attempt_at`'i
   şimdiye çeker), alarm `error`. Alarm hata dönemi başına birdir (deneme sayısı 0'dan 1'e geçerken ya da red).
@@ -46,7 +47,11 @@ log = logging.getLogger(__name__)
 SENT, ERROR, CANCELLED = "gonderildi", "hata", "iptal"
 ACTIVE_BOOKING = (BookingStatus.CONFIRMED, BookingStatus.ASSIGNED, BookingStatus.IN_PROGRESS)
 RETRY_AFTER = timedelta(minutes=5)
-LEASE = timedelta(minutes=5)  # sağlayıcı çağrısı (en çok birkaç × 15 sn) bundan kısa sürer
+# Kira: sağlayıcı çağrısı sürerken kaydı başka çalıştırma almasın. SOAP'ta her istek en çok 15 sn sürer;
+# create = sefer + personel + yolcu başına bir istek (+ hata halinde geri alma iptali), recreate bir iptal fazla.
+LEASE_MIN = timedelta(minutes=5)
+LEASE_PER_CALL = timedelta(seconds=20)
+LEASE_MARGIN = timedelta(seconds=60)
 SUBMIT_UNTIL_AFTER_PICKUP = timedelta(hours=6)
 IN_FLIGHT = "gonderiliyor"  # ilk gönderim sürerken kaydın yer tutucu iletisi
 DRIVER_TC_MISSING = "surucu_tc_eksik"
@@ -74,12 +79,12 @@ def due_legs(db: Session, now: datetime) -> list[BookingLeg]:
 
 
 def _cancel_queue(db: Session, now: datetime) -> list[uuid.UUID]:
-    """İptal edilen bacağın bakanlıkta açık kalan seferi."""
+    """İptal edilen ya da sürücüsü kaldırılan bacağın bakanlıkta açık kalan seferi."""
     return list(db.scalars(
         select(UetdsSubmission.booking_leg_id)
         .join(BookingLeg, BookingLeg.id == UetdsSubmission.booking_leg_id)
         .where(UetdsSubmission.trip_ref.is_not(None), UetdsSubmission.status != CANCELLED,
-               BookingLeg.status == LegStatus.CANCELLED,
+               or_(BookingLeg.status == LegStatus.CANCELLED, BookingLeg.driver_id.is_(None)),
                or_(and_(UetdsSubmission.status == SENT,
                         or_(UetdsSubmission.next_attempt_at.is_(None), UetdsSubmission.next_attempt_at <= now)),
                    and_(UetdsSubmission.status == ERROR, UetdsSubmission.next_attempt_at <= now)))
@@ -95,8 +100,14 @@ def _is_cancelled(leg: BookingLeg) -> bool:
     return leg.status is LegStatus.CANCELLED
 
 
+def _lease(action: Action, passenger_count: int) -> timedelta:
+    calls = {"create": 3 + passenger_count, "recreate": 4 + passenger_count}.get(action, 1)
+    return max(LEASE_MIN, calls * LEASE_PER_CALL + LEASE_MARGIN)
+
+
 def _plan(leg: BookingLeg, sub: UetdsSubmission | None, now: datetime, before: timedelta) -> Action | None:
-    if _is_cancelled(leg):
+    if _is_cancelled(leg) or leg.driver_id is None:
+        # İptal edildi ya da sürücüsü kaldırıldı: bakanlıkta açık kalan sefer kapatılır.
         if sub is None or not sub.trip_ref or sub.status == CANCELLED:
             return None
         if sub.status == SENT and (sub.next_attempt_at is None or sub.next_attempt_at <= now):
@@ -110,7 +121,7 @@ def _plan(leg: BookingLeg, sub: UetdsSubmission | None, now: datetime, before: t
     if sub is None:
         return "create"
     if sub.status == CANCELLED:
-        return None
+        return "create"  # sürücüsü kaldırılıp seferi iptal edilen bacak yeniden atandı (iptal bacak buraya gelmez)
     if sub.next_attempt_at is not None and sub.next_attempt_at > now:
         return None  # yeniden deneme beklemesi ya da süren çağrının kirası
     explicit = sub.next_attempt_at is not None
@@ -160,6 +171,7 @@ class _Claim:
     driver_id: uuid.UUID | None
     vehicle_id: uuid.UUID | None
     prev_attempts: int
+    cancel_reason: str
 
 
 def _alarm(booking_id, leg_id, action: str, error_code: str, level: str) -> None:
@@ -185,6 +197,8 @@ def _claim(db: Session, leg_id: uuid.UUID, now: datetime, before: timedelta) -> 
                               driver_id=leg.driver_id, vehicle_id=leg.vehicle_id)
         db.add(sub)
     prev_attempts, prev_error = sub.attempts or 0, sub.last_error
+    if action in ("create", "recreate") and prev_error == DRIVER_TC_MISSING and _driver_tc_ok(leg.driver):
+        prev_attempts = sub.attempts = 0  # TC girildi: hata dönemi kapandı, sonraki hata yeniden alarm verir
 
     if action in ("create", "recreate") and not _driver_tc_ok(leg.driver):
         sub.status, sub.last_error, sub.next_attempt_at = ERROR, DRIVER_TC_MISSING, None
@@ -199,10 +213,11 @@ def _claim(db: Session, leg_id: uuid.UUID, now: datetime, before: timedelta) -> 
         return None
 
     trip = None if action == "cancel" else _trip(leg)
-    sub.next_attempt_at = now + LEASE
+    sub.next_attempt_at = now + _lease(action, len(trip.passengers) if trip else 0)
     db.flush()
     claim = _Claim(sub_id=sub.id, booking_id=leg.booking_id, leg_id=leg.id, action=action, trip_ref=sub.trip_ref,
-                   trip=trip, driver_id=leg.driver_id, vehicle_id=leg.vehicle_id, prev_attempts=prev_attempts)
+                   trip=trip, driver_id=leg.driver_id, vehicle_id=leg.vehicle_id, prev_attempts=prev_attempts,
+                   cancel_reason=CANCEL_REASON if _is_cancelled(leg) else DRIVER_CHANGED_REASON)
     db.commit()
     return claim
 
@@ -216,7 +231,7 @@ def _process(db: Session, provider: UetdsProvider, leg_id: uuid.UUID, now: datet
     trip_ref, error = claim.trip_ref, None
     try:
         if claim.action == "cancel":
-            provider.cancel(trip_ref, CANCEL_REASON)
+            provider.cancel(trip_ref, claim.cancel_reason)
         elif claim.action == "update":
             provider.update(trip_ref, claim.trip)
         else:
@@ -243,8 +258,11 @@ def _process(db: Session, provider: UetdsProvider, leg_id: uuid.UUID, now: datet
         log.info("uetds %s: tamam leg=%s", claim.action, claim.leg_id)
         return True
 
-    if sub.status == CANCELLED and not sub.trip_ref:
-        db.commit()  # çağrı sürerken bacak iptal edildi ve açık sefer yok: yapılacak bir şey kalmadı
+    leg_status = db.scalar(select(BookingLeg.status).where(BookingLeg.id == claim.leg_id))
+    if not sub.trip_ref and leg_status is LegStatus.CANCELLED:
+        # İlk gönderim sürerken bacak iptal edildi ve gönderim başarısız: açık sefer yok, yapılacak bir şey kalmadı.
+        sub.status, sub.next_attempt_at, sub.attempts = CANCELLED, None, 0
+        db.commit()
         return True
     rejected = isinstance(error, UetdsRejected)
     if rejected:
@@ -286,17 +304,34 @@ def submit_due(db: Session, now: datetime) -> int:
 
 
 def queue_cancel(db: Session, legs: list[BookingLeg], now: datetime) -> None:
-    """İptal yolları: gönderilmiş seferi iptal kuyruğuna alır (görev `cancel` çağırır); hiç gönderilmemiş
-    kayıt doğrudan `iptal` olur. Çağıranın işleminde çalışır."""
+    """İptal ve sürücü kaldırma yolları: gönderilmiş seferi iptal kuyruğuna alır (görev `cancel` çağırır); hiç
+    gönderilmemiş kayıt doğrudan `iptal` olur. Çağıranın işleminde çalışır.
+
+    Kayıt satırı kilitlenir: ilk gönderim sürerken (`IN_FLIGHT`) görev sonucu yazıyorsa onun commit'i beklenir ve
+    güncel satır okunur (aksi halde eski okumayla `iptal` yazılır, açılan sefer kapatılmadan kalırdı). Süren ilk
+    gönderim `iptal` yapılmaz; kuyruğa alınır, sefer açılırsa sonraki çalıştırmada iptal edilir."""
     leg_ids = [leg.id for leg in legs]
     if not leg_ids:
         return
     for sub in db.scalars(select(UetdsSubmission).where(UetdsSubmission.booking_leg_id.in_(leg_ids),
-                                                        UetdsSubmission.status != CANCELLED)):
-        if sub.trip_ref:
+                                                        UetdsSubmission.status != CANCELLED)
+                          .with_for_update(of=UetdsSubmission).execution_options(populate_existing=True)):
+        sub.attempts = 0  # yeni dönem: iptal hatası yeniden alarm verir
+        if sub.trip_ref or sub.last_error == IN_FLIGHT:
             sub.next_attempt_at = now
         else:
             sub.status, sub.next_attempt_at = CANCELLED, None
+
+
+def request_retry(db: Session, leg_id: uuid.UUID, now: datetime) -> UetdsSubmission | None:
+    """Elle yeniden dene (admin, Görev 5): kayıt sonraki dakikalık çalıştırmada yeniden işlenir; yeni hata dönemi
+    başlar (ilk hatada yine alarm). Kayıt yoksa ya da iptal edildiyse None. Çağıran commit eder."""
+    sub = db.scalar(select(UetdsSubmission).where(UetdsSubmission.booking_leg_id == leg_id)
+                    .with_for_update(of=UetdsSubmission).execution_options(populate_existing=True))
+    if sub is None or sub.status == CANCELLED:
+        return None
+    sub.next_attempt_at, sub.attempts = now, 0
+    return sub
 
 
 def alarm_unassigned(db: Session, now: datetime) -> int:

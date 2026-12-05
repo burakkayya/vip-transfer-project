@@ -942,12 +942,18 @@ def release_driver(
         leg.vehicle = None
         leg.assigned_at = None
         leg.status = LegStatus.PENDING
+        leg.unassigned_alarm_at = None  # K-94: yeniden atanmazsa atanmamış iş alarmı yeniden verilir
         eta.clear(leg)
         live_location.clear(leg)
         _refresh_booking_status(leg.booking)
         audit.record(db, actor_id=actor_id, action="booking_leg.release_suspended_driver",
                      entity_type="booking_leg", entity_id=leg.id,
                      changes={"driver_id": driver.id, "old_status": old_status, "pickup_at": leg.pickup_at}, ip=ip)
+
+    if legs:
+        from app.services import uetds
+
+        uetds.queue_cancel(db, legs, now)  # K-94: sürücüsü kaldırılan bacağın U-ETDS seferi kapatılır
 
     started = list(db.scalars(
         select(BookingLeg.id).where(BookingLeg.driver_id == driver.id, BookingLeg.status == LegStatus.STARTED)

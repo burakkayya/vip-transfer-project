@@ -160,7 +160,7 @@ def cancel_unpaid_bookings(db: Session, now: datetime) -> int:
             leg.status = LegStatus.CANCELLED
             if leg.flight is not None:
                 leg.flight.purge_at = now  # PRIV-10: iptal edilen yolculuğun uçuş verisi beklemeden silinir
-        passengers.reschedule_purge(db, b)  # K-94: yolcu kimlikleri iptalden 24 saat sonra silinir
+        passengers.reschedule_purge(db, b, now)  # K-94: yolcu kimlikleri iptalden 24 saat sonra silinir
     return len(bookings)
 
 

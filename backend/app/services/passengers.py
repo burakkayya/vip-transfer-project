@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from sqlalchemy import update
@@ -60,25 +60,25 @@ def validate_passengers(items: list[PassengerInput], passenger_count: int) -> No
                               details={"position": index})
 
 
-def purge_at_for(booking: Booking) -> datetime:
+def purge_at_for(booking: Booking, now: datetime) -> datetime:
     """Yolcu kimliğinin silineceği an: iptal edildiyse iptalden, değilse iptal edilmemiş son bacağın alışından
-    24 saat sonra (günlük kiralamada iptal edilen gün sayılmaz). Bütün bacaklar iptalse şimdiden 24 saat sonra."""
+    24 saat sonra (günlük kiralamada iptal edilen gün sayılmaz). Bütün bacaklar iptalse `now`'dan 24 saat sonra."""
     from app.models.enums import LegStatus
 
     if booking.cancelled_at is not None:
         return booking.cancelled_at + PURGE_AFTER
     open_pickups = [leg.pickup_at for leg in booking.legs if leg.status is not LegStatus.CANCELLED]
     if not open_pickups:
-        return datetime.now(timezone.utc) + PURGE_AFTER
+        return now + PURGE_AFTER
     return max(open_pickups) + PURGE_AFTER
 
 
-def reschedule_purge(db: Session, booking: Booking) -> None:
+def reschedule_purge(db: Session, booking: Booking, now: datetime) -> None:
     """Rezervasyon iptal edildiğinde (ya da tarihi değiştiğinde) silme anını yeniden hesaplar."""
     from app.models import BookingPassenger
 
     db.execute(update(BookingPassenger).where(BookingPassenger.booking_id == booking.id)
-               .values(purge_at=purge_at_for(booking)).execution_options(synchronize_session="fetch"))
+               .values(purge_at=purge_at_for(booking, now)).execution_options(synchronize_session="fetch"))
 
 
 def mask_id_number(no: str) -> str:

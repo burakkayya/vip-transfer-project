@@ -296,7 +296,7 @@ def create_booking(
             scheduled_at=f.scheduled_at,
             purge_at=leg.pickup_at + FLIGHT_PURGE_FALLBACK,
         )
-    purge_at = passenger_ids.purge_at_for(booking)
+    purge_at = passenger_ids.purge_at_for(booking, now)
     for position, p in enumerate(passengers, start=1):
         booking.passengers.append(BookingPassenger(
             position=position, first_name=p.first_name, last_name=p.last_name, nationality=p.nationality,
@@ -455,7 +455,7 @@ def cancel_booking(
         if was_assigned:
             trip_updates.to_driver(db, leg, "trip_cancelled",
                                    pickup_at=leg.pickup_at.astimezone(LOCAL_TZ).strftime("%d.%m %H:%M"))
-    passenger_ids.reschedule_purge(db, booking)  # K-94: yolcu kimlikleri iptalden 24 saat sonra silinir
+    passenger_ids.reschedule_purge(db, booking, now)  # K-94: yolcu kimlikleri iptalden 24 saat sonra silinir
     # K-94: iptal edilen bacakların gönderilmiş U-ETDS seferi iptal edilir (dakikalık görev); tamamlanan bacak kalır.
     uetds.queue_cancel(db, [leg for leg in booking.legs if leg.status is LegStatus.CANCELLED], now)
     for offer in db.scalars(
@@ -581,7 +581,7 @@ def cancel_day(
                                                         DispatchOffer.status == OfferStatus.SENT)):
         offer.status = OfferStatus.WITHDRAWN
     _refresh_booking_status(booking)
-    passenger_ids.reschedule_purge(db, booking)  # K-94: silme anı kalan günlerin son alışına göre
+    passenger_ids.reschedule_purge(db, booking, now)  # K-94: silme anı kalan günlerin son alışına göre
     uetds.queue_cancel(db, [leg], now)  # K-94: o günün gönderilmiş U-ETDS seferi iptal edilir
 
     refund = None
