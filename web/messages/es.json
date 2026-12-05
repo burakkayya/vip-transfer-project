@@ -380,7 +380,12 @@
     "finishDone": "Su trayecto ha terminado. Que tenga un buen día.",
     "chatOriginal": "Original",
     "showMore": "Mostrar más",
-    "loadedMore": "Reservas cargadas: {count}"
+    "loadedMore": "Reservas cargadas: {count}",
+    "callDriver": "Llamar a su conductor",
+    "callStarting": "Conectando…",
+    "callCalling": "Su teléfono sonará en breve. Al contestar, le pondremos en contacto con su conductor.",
+    "callPrivacy": "Su número no se muestra al conductor; la llamada pasa por la centralita de la empresa.",
+    "callOpensAt": "Podrá llamar a su conductor desde aquí a partir de las {time}."
   },
   "account": {
     "title": "Mi cuenta",
@@ -546,7 +551,12 @@
     "daily_lead_time_too_short": "El alquiler por días se reserva con al menos 24 horas de antelación.",
     "invalid_days": "Elija entre 1 y 14 días.",
     "daily_rate_unavailable": "El alquiler por días no está disponible ahora para este vehículo.",
-    "instant_not_allowed": "No hay recogida inmediata: la reserva debe hacerse con al menos {hours, plural, one {# hora} other {# horas}} de antelación."
+    "instant_not_allowed": "No hay recogida inmediata: la reserva debe hacerse con al menos {hours, plural, one {# hora} other {# horas}} de antelación.",
+    "calls_unavailable": "Las llamadas no están disponibles ahora. Puede escribir a su conductor en el chat o contactar con asistencia.",
+    "call_not_allowed": "Las llamadas no están disponibles para este viaje.",
+    "call_too_early": "Las llamadas se habilitan cerca de la hora de recogida.",
+    "call_rate_limited": "Demasiados intentos de llamada en poco tiempo. Inténtelo de nuevo en breve o use el chat.",
+    "call_failed": "No se pudo iniciar la llamada. Inténtelo de nuevo o use el chat."
   },
   "meet": {
     "speaks": "Idiomas: {languages}",
@@ -600,5 +610,15 @@
     "trackGoneText": "Puede que el traslado haya terminado o que se haya dejado de compartir.",
     "trackError": "No se han podido cargar los datos; seguimos intentándolo.",
     "trackPrivacy": "Esta página solo muestra el estado del traslado; no contiene datos personales."
+  },
+  "support": {
+    "title": "¿Necesita ayuda?",
+    "intro": "Escriba o llame a nuestro equipo para cualquier cuestión sobre su reserva.",
+    "whatsapp": "Escríbanos por WhatsApp",
+    "call": "Llámenos",
+    "hours24": "Disponibles 24/7",
+    "hours": "Horario: {hours} (hora de Turquía)",
+    "footerWhatsapp": "Asistencia por WhatsApp",
+    "footerPhone": "Línea de asistencia"
   }
 }

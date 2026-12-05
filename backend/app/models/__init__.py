@@ -12,6 +12,7 @@ from app.models.booking import (
     TripRating,
     TripUpdate,
 )
+from app.models.contact import CallSession, OutboundMessage
 from app.models.customer import Consent, Customer, DataRequest
 from app.models.finance import (
     DriverLedger,
@@ -50,6 +51,7 @@ __all__ = [
     "AuthSession",
     "Base",
     "Booking",
+    "CallSession",
     "BookingActivity",
     "BookingLeg",
     "CancellationPolicy",
@@ -73,6 +75,7 @@ __all__ = [
     "Invoice",
     "MeetingGuide",
     "Notification",
+    "OutboundMessage",
     "NotificationTemplate",
     "OtpChallenge",
     "Payment",

@@ -241,6 +241,21 @@ CUSTOMER_TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "ja": ("担当ドライバー：{driver}", "{color}{vehicle} · {plate}。対応言語：{languages}。"),
         "ko": ("담당 기사님: {driver}", "{color}{vehicle} · {plate}. 사용 언어: {languages}."),
     },
+    # K-92: uygulaması olmayan müşteriye WhatsApp/SMS ile giden "sürücünüz yazdı" (bağlantı web'deki sohbete açılır).
+    "new_message_offline": {
+        "tr": ("Sürücünüz size yazdı", "{driver} size bir mesaj gönderdi. Okumak ve yanıtlamak için rezervasyon sayfanızı açın."),
+        "en": ("Your driver sent you a message", "{driver} sent you a message. Open your booking page to read and reply."),
+        "de": ("Ihr Fahrer hat Ihnen geschrieben", "{driver} hat Ihnen eine Nachricht gesendet. Öffnen Sie Ihre Buchungsseite, um sie zu lesen und zu antworten."),
+        "ru": ("Водитель написал вам", "{driver} отправил вам сообщение. Откройте страницу бронирования, чтобы прочитать и ответить."),
+        "es": ("Su conductor le ha escrito", "{driver} le ha enviado un mensaje. Abra la página de su reserva para leerlo y responder."),
+        "fr": ("Votre chauffeur vous a écrit", "{driver} vous a envoyé un message. Ouvrez la page de votre réservation pour le lire et répondre."),
+        "it": ("Il suo autista le ha scritto", "{driver} le ha inviato un messaggio. Apra la pagina della prenotazione per leggerlo e rispondere."),
+        "pt": ("Seu motorista enviou uma mensagem", "{driver} enviou uma mensagem para você. Abra a página da sua reserva para ler e responder."),
+        "ar": ("أرسل لك سائقك رسالة", "أرسل لك {driver} رسالة. افتح صفحة حجزك لقراءتها والرد عليها."),
+        "zh": ("司机给您发了消息", "{driver} 给您发了一条消息，请打开预订页面查看并回复。"),
+        "ja": ("ドライバーからメッセージが届きました", "{driver} からメッセージが届きました。予約ページを開いて確認・返信してください。"),
+        "ko": ("기사님이 메시지를 보냈습니다", "{driver} 기사님이 메시지를 보냈습니다. 예약 페이지에서 확인하고 답장해 주세요."),
+    },
     # PRIV-04: mesaj metni ve gönderen adı bildirime (trip_updates.body, FCM) kopyalanmaz;
     # içerik uygulamada şifreli kaynaktan (trip_messages) okunur.
     "new_message": {
@@ -313,6 +328,11 @@ def to_customer(db: Session, leg: BookingLeg, code: str, *, text_key: str | None
                         recipient_id=booking.customer_id, code=code, title=title, body=body, data=data)
     db.add(update)
     push_outbox.enqueue(db, booking.customer, code, title, body, {**data, "update_id": str(update.id)})
+    if not booking.customer.push_token:
+        # K-92: uygulaması olmayan müşteriye kritik bildirim WhatsApp (teslim edilemezse SMS) ile gider.
+        from app.services import customer_alerts
+
+        customer_alerts.deliver(db, leg, code, text_key or code, dict(values))
     return update
 
 

@@ -338,10 +338,18 @@ class BookingLegOut(BaseModel):
     driver: DriverBrief | None
     route_polyline: str | None = None
     passenger_status: str | None = None
+    # K-92 maskeli arama: düğme gösterilsin mi ve hangi andan itibaren açılır (sürücü atanmışsa).
+    call_available: bool = False
+    call_opens_at: datetime | None = None
 
     @classmethod
     def build(cls, leg: BookingLeg, with_route: bool = False) -> "BookingLegOut":
+        from app.services import calls
+
+        now = datetime.now(timezone.utc)
         return cls(
+            call_available=calls.available(leg, now),
+            call_opens_at=calls.opens_at_for_client(leg),
             id=leg.id,
             leg_order=leg.leg_order,
             status=leg.status,

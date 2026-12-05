@@ -380,7 +380,12 @@
     "finishDone": "Sua viagem foi concluída. Tenha um ótimo dia.",
     "chatOriginal": "Original",
     "showMore": "Mostrar mais",
-    "loadedMore": "Reservas carregadas: {count}"
+    "loadedMore": "Reservas carregadas: {count}",
+    "callDriver": "Ligar para o motorista",
+    "callStarting": "Conectando…",
+    "callCalling": "Seu telefone vai tocar em instantes. Atenda e você será conectado ao seu motorista.",
+    "callPrivacy": "Seu número não é mostrado ao motorista; a ligação passa pela central da empresa.",
+    "callOpensAt": "Você pode ligar para o motorista por aqui a partir das {time}."
   },
   "account": {
     "title": "Minha conta",
@@ -546,7 +551,12 @@
     "daily_lead_time_too_short": "O aluguer por dia é reservado com pelo menos 24 horas de antecedência.",
     "invalid_days": "Escolha entre 1 e 14 dias.",
     "daily_rate_unavailable": "O aluguer por dia não está disponível para este veículo neste momento.",
-    "instant_not_allowed": "A recolha imediata não está disponível: reserve com pelo menos {hours, plural, one {# hora} other {# horas}} de antecedência."
+    "instant_not_allowed": "A recolha imediata não está disponível: reserve com pelo menos {hours, plural, one {# hora} other {# horas}} de antecedência.",
+    "calls_unavailable": "As ligações não estão disponíveis agora. Você pode escrever ao motorista no chat ou falar com o suporte.",
+    "call_not_allowed": "Ligações não estão disponíveis para esta viagem.",
+    "call_too_early": "As ligações são liberadas perto do horário de embarque.",
+    "call_rate_limited": "Muitas tentativas de ligação em pouco tempo. Tente novamente em instantes ou use o chat.",
+    "call_failed": "Não foi possível iniciar a ligação. Tente novamente ou use o chat."
   },
   "meet": {
     "speaks": "Idiomas: {languages}",
@@ -600,5 +610,15 @@
     "trackGoneText": "O transfer pode ter terminado ou o compartilhamento foi desativado.",
     "trackError": "Não foi possível carregar os detalhes; tentando novamente.",
     "trackPrivacy": "Esta página mostra apenas o status do transfer; não contém dados pessoais."
+  },
+  "support": {
+    "title": "Precisa de ajuda?",
+    "intro": "Escreva ou ligue para nossa equipe sobre qualquer assunto da sua reserva.",
+    "whatsapp": "Fale conosco pelo WhatsApp",
+    "call": "Ligue para nós",
+    "hours24": "Atendimento 24 horas",
+    "hours": "Horário: {hours} (horário da Turquia)",
+    "footerWhatsapp": "Suporte pelo WhatsApp",
+    "footerPhone": "Central de atendimento"
   }
 }

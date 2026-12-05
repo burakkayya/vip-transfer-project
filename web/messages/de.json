@@ -380,7 +380,12 @@
     "finishDone": "Ihre Fahrt ist abgeschlossen. Einen schönen Tag!",
     "chatOriginal": "Original",
     "showMore": "Mehr anzeigen",
-    "loadedMore": "Weitere Buchungen geladen: {count}"
+    "loadedMore": "Weitere Buchungen geladen: {count}",
+    "callDriver": "Fahrer anrufen",
+    "callStarting": "Verbindung wird hergestellt…",
+    "callCalling": "Ihr Telefon klingelt gleich. Nehmen Sie ab, dann werden Sie mit Ihrem Fahrer verbunden.",
+    "callPrivacy": "Ihre Nummer wird dem Fahrer nicht angezeigt; der Anruf läuft über unsere Firmenleitung.",
+    "callOpensAt": "Ab {time} können Sie Ihren Fahrer hier anrufen."
   },
   "account": {
     "title": "Mein Konto",
@@ -546,7 +551,12 @@
     "daily_lead_time_too_short": "Tagesbuchungen mindestens 24 Stunden im Voraus.",
     "invalid_days": "Bitte 1 bis 14 Tage wählen.",
     "daily_rate_unavailable": "Für dieses Fahrzeug ist die Tagesmiete derzeit nicht verfügbar.",
-    "instant_not_allowed": "Sofortabholung ist nicht möglich: Buchungen müssen mindestens {hours, plural, one {# Stunde} other {# Stunden}} vor der Abholung erfolgen."
+    "instant_not_allowed": "Sofortabholung ist nicht möglich: Buchungen müssen mindestens {hours, plural, one {# Stunde} other {# Stunden}} vor der Abholung erfolgen.",
+    "calls_unavailable": "Anrufe sind gerade nicht möglich. Schreiben Sie Ihrem Fahrer im Chat oder kontaktieren Sie unseren Support.",
+    "call_not_allowed": "Für diese Fahrt sind keine Anrufe möglich.",
+    "call_too_early": "Anrufe sind erst kurz vor der Abholzeit möglich.",
+    "call_rate_limited": "Zu viele Anrufversuche in kurzer Zeit. Bitte versuchen Sie es gleich erneut oder nutzen Sie den Chat.",
+    "call_failed": "Der Anruf konnte nicht gestartet werden. Bitte erneut versuchen oder den Chat nutzen."
   },
   "meet": {
     "speaks": "Sprachen: {languages}",
@@ -600,5 +610,15 @@
     "trackGoneText": "Der Transfer ist beendet oder das Teilen wurde beendet.",
     "trackError": "Daten konnten nicht geladen werden; neuer Versuch läuft.",
     "trackPrivacy": "Diese Seite zeigt nur den Transferstatus und enthält keine persönlichen Daten."
+  },
+  "support": {
+    "title": "Brauchen Sie Hilfe?",
+    "intro": "Schreiben Sie uns oder rufen Sie an, bei allen Fragen zu Ihrer Buchung.",
+    "whatsapp": "Per WhatsApp schreiben",
+    "call": "Rufen Sie uns an",
+    "hours24": "Rund um die Uhr erreichbar",
+    "hours": "Erreichbar: {hours} (Ortszeit Türkei)",
+    "footerWhatsapp": "WhatsApp-Support",
+    "footerPhone": "Support-Hotline"
   }
 }

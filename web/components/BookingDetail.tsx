@@ -19,6 +19,8 @@ import { useSessionExpired } from "./RequireLogin";
 import { LoadingState } from "./States";
 import { DriverCard, MeetingGuidePanel, PassengerStatus, RatingPanel, SharePanel, showPassengerStatus } from "./MeetingTools";
 import { DayCancel, canCancelDay } from "./DayCancel";
+import DriverCall from "./DriverCall";
+import { SupportCard } from "./SupportContact";
 import { CHAT_OPEN, ChatPanel, EtaLine, FinishPanel, useTripEta, useUnread } from "./TripTools";
 
 const TRACKABLE = new Set(["yolda", "vardi", "basladi"]);
@@ -465,6 +467,7 @@ export default function BookingDetail(props: { code: string; justPaid?: boolean 
           )}
         </div>
       )}
+      {ACTIVE.has(booking.status) && !chatOpen && !finishing && <DriverCall code={props.code} legs={booking.legs} />}
       {chatOpen && (
         <ChatPanel
           code={props.code}
@@ -491,6 +494,7 @@ export default function BookingDetail(props: { code: string; justPaid?: boolean 
 
       {ACTIVE.has(booking.status) && <SharePanel code={props.code} active={booking.share_active ?? false} />}
       {booking.status === "tamamlandi" && <RatingPanel code={props.code} booking={booking} />}
+      <SupportCard />
 
       <section className="card" aria-label={t("details")}>
         <dl className="summary booking-facts">

@@ -7,6 +7,7 @@ rezervasyonların hangi kuralla hesaplandığı izlenebilir (veritabani.md).
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -32,6 +33,7 @@ from app.models import (
 )
 from app.provinces import PROVINCE_PATTERN
 from app.models.enums import CommissionScope, DiscountType, DocumentOwner, DocumentType, NotificationChannel, RegionType
+from app.security.crypto import normalize_phone
 from app.services import audit, documents, system_settings
 
 router = APIRouter(tags=["admin:catalog"])
@@ -438,6 +440,27 @@ def _check_override_percents(db, key: str, value: Any) -> None:
         raise DomainError("alt sınır 1-100, üst sınır 100-1000 arasında olmalı", code="invalid_setting_value")
 
 
+_HOURS = re.compile(r"[0-9:\-–. ]{0,40}")
+
+
+def _check_support_value(key: str, value: Any) -> Any:
+    """K-92: destek numaraları uluslararası biçime getirilir (boş bırakılabilir); saat yalnızca rakam ve ayraç."""
+    if key in system_settings.SUPPORT_PHONE_KEYS:
+        if not value.strip():
+            return ""
+        try:
+            return normalize_phone(value)
+        except ValueError:
+            raise DomainError("numara uluslararası biçimde olmalı (ör. +905321234567)",
+                              code="invalid_setting_value") from None
+    if key == "support_hours":
+        if not _HOURS.fullmatch(value.strip()):
+            raise DomainError("çalışma saati yalnızca saat aralığı olmalı (ör. 08:00-24:00); 7/24 için boş bırakın",
+                              code="invalid_setting_value")
+        return value.strip()
+    return value
+
+
 @router.put("/settings/{key}")
 def put_setting(key: str, body: SettingIn, staff: AdminOnly, db: DbSession, ip: ClientIp):
     default = system_settings.DEFAULTS.get(key)
@@ -449,6 +472,7 @@ def put_setting(key: str, body: SettingIn, staff: AdminOnly, db: DbSession, ip: 
     if key == "scheduled_min_lead_hours" and not 1 <= body.value <= 72:
         raise DomainError("ön süre 1-72 saat arasında olmalı (yasal alt sınır 1 saat)", code="invalid_setting_value")
     _check_override_percents(db, key, body.value)
-    system_settings.put(db, key, body.value, staff.id, ip)
+    value = _check_support_value(key, body.value)
+    system_settings.put(db, key, value, staff.id, ip)
     db.commit()
-    return {"key": key, "value": body.value}
+    return {"key": key, "value": value}

@@ -61,6 +61,30 @@ export function useSession() {
   return { loggedIn, setLoggedIn, error, check, recheck };
 }
 
+/** K-92: müşteri destek hattı. Boş kanal gösterilmez; `hours` boşsa 7/24. Bir kez okunur, sayfalar arasında paylaşılır. */
+export type Support = { phone: string | null; whatsapp: string | null; whatsapp_url: string | null; hours: string | null };
+let supportCache: Support | null = null;
+let supportLoad: Promise<Support> | null = null;
+
+export function useSupport(): Support | null {
+  const [support, setSupport] = useState<Support | null>(supportCache);
+  useEffect(() => {
+    if (supportCache) return;
+    let cancelled = false;
+    supportLoad ??= api<Support>("support").then((s) => (supportCache = s));
+    supportLoad.then(
+      (s) => !cancelled && setSupport(s),
+      () => {
+        supportLoad = null; // ulaşılamazsa destek bölümü gizli kalır, sonraki sayfada yeniden denenir
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return support;
+}
+
 /** K-91: rezervasyon zamanı kuralları. Mevzuat gereği anlık çağırma yoktur; en az ön süre sunucudan okunur. */
 export type BookingRules = { min_lead_hours: number; daily_min_lead_hours: number; instant_allowed: boolean };
 const DEFAULT_RULES: BookingRules = { min_lead_hours: 1, daily_min_lead_hours: 24, instant_allowed: false };

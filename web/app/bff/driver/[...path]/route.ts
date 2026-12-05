@@ -24,6 +24,7 @@ const ALLOWED: RegExp[] = [
   /^driver\/vehicles$/,
   new RegExp(`^driver/vehicles/${UUID}$`),
   /^driver\/earnings$/,
+  /^driver\/support$/, // K-92: sürücü operasyon hattı
   /^driver\/statement(\.xlsx)?$/,
 ];
 

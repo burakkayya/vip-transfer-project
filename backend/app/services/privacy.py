@@ -22,6 +22,7 @@ from app.models import (
     Customer,
     DataRequest,
     OtpChallenge,
+    OutboundMessage,
     Payment,
     Refund,
     TripEvent,
@@ -64,6 +65,10 @@ def anonymize_customer(db: Session, c: Customer, now: datetime) -> None:
     if c.user.phone_hash:
         db.execute(delete(OtpChallenge).where(OtpChallenge.phone_hash == c.user.phone_hash)
                    .execution_options(synchronize_session=False))
+
+    # K-92: bildirim kaydı (numaranın kör dizini, şifreli SMS metni) silinir.
+    db.execute(delete(OutboundMessage).where(OutboundMessage.customer_id == c.id)
+               .execution_options(synchronize_session=False))
 
     # Hesap
     c.full_name = None

@@ -48,7 +48,17 @@ DEFAULTS: dict[str, Any] = {
         DocumentType.VEHICLE_INSURANCE.value,
     ],
     "document_expiry_warning_days": 30,
+    # K-92 destek hatları (uluslararası biçim, ör. +905321234567). Boşsa o kanal hiçbir yerde gösterilmez.
+    # Müşteri hattı: web, müşteri uygulaması ve müşteri bildirimleri. Operasyon hattı: sürücü uygulaması ve paneli.
+    "support_phone": "",
+    "support_whatsapp": "",
+    # Çalışma saatleri (ör. "08:00-24:00"); boşsa 7/24 gösterilir.
+    "support_hours": "",
+    "driver_ops_phone": "",
+    "driver_ops_whatsapp": "",
 }
+
+SUPPORT_PHONE_KEYS = ("support_phone", "support_whatsapp", "driver_ops_phone", "driver_ops_whatsapp")
 
 
 def get(db: Session, key: str) -> Any:

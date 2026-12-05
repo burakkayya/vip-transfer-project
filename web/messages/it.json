@@ -380,7 +380,12 @@
     "finishDone": "Il suo viaggio è terminato. Buona giornata.",
     "chatOriginal": "Originale",
     "showMore": "Mostra altri",
-    "loadedMore": "Prenotazioni caricate: {count}"
+    "loadedMore": "Prenotazioni caricate: {count}",
+    "callDriver": "Chiami il suo autista",
+    "callStarting": "Connessione…",
+    "callCalling": "Il suo telefono squillerà a breve. Risponda e sarà messo in contatto con l'autista.",
+    "callPrivacy": "Il suo numero non viene mostrato all'autista; la chiamata passa dal nostro centralino.",
+    "callOpensAt": "Potrà chiamare l'autista da qui a partire dalle {time}."
   },
   "account": {
     "title": "Il mio account",
@@ -546,7 +551,12 @@
     "daily_lead_time_too_short": "Il noleggio a giornata si prenota con almeno 24 ore di anticipo.",
     "invalid_days": "Scelga tra 1 e 14 giorni.",
     "daily_rate_unavailable": "Il noleggio a giornata non è disponibile per questo veicolo al momento.",
-    "instant_not_allowed": "Il ritiro immediato non è disponibile: prenota almeno {hours, plural, one {# ora} other {# ore}} prima del ritiro."
+    "instant_not_allowed": "Il ritiro immediato non è disponibile: prenota almeno {hours, plural, one {# ora} other {# ore}} prima del ritiro.",
+    "calls_unavailable": "Le chiamate non sono disponibili al momento. Può scrivere all'autista in chat o contattare l'assistenza.",
+    "call_not_allowed": "Le chiamate non sono disponibili per questo viaggio.",
+    "call_too_early": "Le chiamate si attivano vicino all'orario di partenza.",
+    "call_rate_limited": "Troppi tentativi di chiamata in poco tempo. Riprovi tra poco o usi la chat.",
+    "call_failed": "Impossibile avviare la chiamata. Riprovi o usi la chat."
   },
   "meet": {
     "speaks": "Lingue: {languages}",
@@ -600,5 +610,15 @@
     "trackGoneText": "Il transfer potrebbe essere terminato o la condivisione è stata disattivata.",
     "trackError": "Impossibile caricare i dettagli; stiamo riprovando.",
     "trackPrivacy": "Questa pagina mostra solo lo stato del transfer; non contiene dati personali."
+  },
+  "support": {
+    "title": "Serve aiuto?",
+    "intro": "Scriva o chiami il nostro team per qualsiasi domanda sulla prenotazione.",
+    "whatsapp": "Ci scriva su WhatsApp",
+    "call": "Ci chiami",
+    "hours24": "Disponibili 24 ore su 24",
+    "hours": "Orari: {hours} (ora della Turchia)",
+    "footerWhatsapp": "Assistenza WhatsApp",
+    "footerPhone": "Linea di assistenza"
   }
 }

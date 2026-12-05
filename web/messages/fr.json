@@ -380,7 +380,12 @@
     "finishDone": "Votre trajet est terminé. Bonne journée.",
     "chatOriginal": "Original",
     "showMore": "Afficher plus",
-    "loadedMore": "Réservations chargées : {count}"
+    "loadedMore": "Réservations chargées : {count}",
+    "callDriver": "Appeler votre chauffeur",
+    "callStarting": "Connexion…",
+    "callCalling": "Votre téléphone va sonner. Décrochez et vous serez mis en relation avec votre chauffeur.",
+    "callPrivacy": "Votre numéro n'est pas communiqué au chauffeur ; l'appel passe par notre standard.",
+    "callOpensAt": "Vous pourrez appeler votre chauffeur d'ici à partir de {time}."
   },
   "account": {
     "title": "Mon compte",
@@ -546,7 +551,12 @@
     "daily_lead_time_too_short": "La location à la journée se réserve au moins 24 heures à l’avance.",
     "invalid_days": "Choisissez entre 1 et 14 jours.",
     "daily_rate_unavailable": "La location à la journée n’est pas disponible pour ce véhicule pour le moment.",
-    "instant_not_allowed": "La prise en charge immédiate n’est pas disponible : réservez au moins {hours, plural, one {# heure} other {# heures}} avant la prise en charge."
+    "instant_not_allowed": "La prise en charge immédiate n’est pas disponible : réservez au moins {hours, plural, one {# heure} other {# heures}} avant la prise en charge.",
+    "calls_unavailable": "Les appels ne sont pas disponibles pour le moment. Écrivez à votre chauffeur dans le chat ou contactez notre assistance.",
+    "call_not_allowed": "Les appels ne sont pas disponibles pour ce trajet.",
+    "call_too_early": "Les appels s'ouvrent peu avant l'heure de prise en charge.",
+    "call_rate_limited": "Trop de tentatives d'appel en peu de temps. Réessayez dans un instant ou utilisez le chat.",
+    "call_failed": "L'appel n'a pas pu être lancé. Réessayez ou utilisez le chat."
   },
   "meet": {
     "speaks": "Langues : {languages}",
@@ -600,5 +610,15 @@
     "trackGoneText": "Le transfert est peut-être terminé ou le partage a été désactivé.",
     "trackError": "Impossible de charger les détails ; nouvel essai en cours.",
     "trackPrivacy": "Cette page n'affiche que le statut du transfert ; elle ne contient aucune donnée personnelle."
+  },
+  "support": {
+    "title": "Besoin d'aide ?",
+    "intro": "Écrivez-nous ou appelez notre équipe pour toute question sur votre réservation.",
+    "whatsapp": "Nous écrire sur WhatsApp",
+    "call": "Nous appeler",
+    "hours24": "Joignables 24 h/24, 7 j/7",
+    "hours": "Horaires : {hours} (heure de Turquie)",
+    "footerWhatsapp": "Assistance WhatsApp",
+    "footerPhone": "Ligne d'assistance"
   }
 }

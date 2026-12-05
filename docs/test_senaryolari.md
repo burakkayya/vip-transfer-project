@@ -330,6 +330,16 @@ Hazırlık: müşterinin web'den açtığı ve ödediği bir rezervasyon; sürü
 13. **SMS kodu sınırı (2026-11-20):** aynı numaraya bir saatte 6. kod istendiğinde web ve mobil "Çok fazla deneme yapıldı. N dakika sonra tekrar deneyin." der (N, ilk kodun bir saati dolana kadar kalan dakika); yanıtta `Retry-After` başlığı vardır.
 14. **Sohbette okundu (2026-11-20):** sohbeti yalnızca açmak (GET) mesajları okundu yapmaz; web ve mobil sohbet ekranı okunmamış mesaj varsa `POST …/messages/read` çağırır, karşı tarafta "okundu" görünür. Admin işi başka sürücüye atarsa yeni sürücü sohbet ekranında önceki yazışmayı görmez, müşteri tümünü görür.
 
+### 24. Uygulamasız müşteri: WhatsApp/SMS bildirimi, maskeli arama, destek hattı (K-92)
+
+Geliştirmede sağlayıcılar kapalıdır; denemek için backend'i `GETAWAY_WHATSAPP_PROVIDER=console`, `GETAWAY_CALL_PROVIDER=console`, `GETAWAY_WHATSAPP_WEBHOOK_SECRET=<en az 24 karakter>` ile başlatın (iletiler ve aramalar backend konsoluna yazılır, gerçek gönderim olmaz).
+
+1. Admin > **Ayarlar > Destek hatları**: `support_whatsapp` = `+90 532 000 11 22`, `support_phone`, `support_hours` (boş = 7/24), `driver_ops_whatsapp`. Yanlış numara "uluslararası biçimde olmalı" hatası verir; boş bırakılan kanal hiçbir yerde görünmez.
+2. Web alt bilgisi: **WhatsApp destek** ve **Destek hattı** bağlantıları (wa.me ve tel:) ve çalışma saati. Rezervasyon ve takip sayfasının altında **Yardıma mı ihtiyacınız var?** kartı. Mobil müşteri: rezervasyon ekranının altında aynı kart, **Profil**'de WhatsApp ve telefon satırları.
+3. Uygulamasız müşteri (web'den rezervasyon, mobilde giriş yok): sürücü işi kabul edince backend konsolunda `WhatsApp (console) -> ***1234: gt_driver_assigned/<dil>` görünür. WhatsApp kapalıysa aynı içerik SMS olarak gider (sürücü adı, plaka, rezervasyon bağlantısı, "Yardım: ..." satırı). 5 dakika içinde teslim bildirimi gelmezse işçi aynı içeriği bir kez SMS ile yineler. Mobil uygulamaya giriş yapmış müşteri yalnızca push alır.
+4. Maskeli arama: alıştan 3 saatten fazla varken rezervasyon sayfası "Sürücünüzü … itibarıyla buradan arayabilirsiniz" yazar. Pencere açılınca **Sürücünüzü arayın** → "Telefonunuz birazdan çalacak…" (konsolda `Arama (console): ***müşteri -> ***sürücü`). Sürücü uygulamasında yolculuk ekranında **Yolcuyu ara** (önce sürücünün telefonu çalar). Saatte 6 denemeden sonra "çok fazla arama" uyarısı; yolculuk bitince düğme kalkar.
+5. Sürücü uygulaması yolculuk ve Profil ekranlarında, sürücü web panelinin Özet sayfasında **Operasyon hattı** kartı.
+
 ## Otomatik testler
 
 - **Güvenlik testleri (2026-11-14):** backend tam süit 422 test (`tests/test_*phase1*.py`, `test_phase2_*.py`, `test_review_*.py`, `test_payments_hardening.py` dahil). Mobil 108 test (`routeParams`, `signout`, `tracking-task`, `urlPolicy`, `app-config`, `liveSocket`, `booking-deeplink`). Web `npx playwright test bff-hardening csp-fallback`, admin `npx playwright test e2e/security.spec.ts --project=desktop --no-deps` (giriş ve backend gerekmez). CI güvenlik taraması: `.github/workflows/security.yml` (gitleaks, bandit, pip-audit, npm audit, CodeQL). Kontrol listesi: `docs/security/checklist.md`.

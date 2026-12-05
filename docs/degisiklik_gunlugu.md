@@ -2,6 +2,13 @@
 
 En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
+## 2026-12-05
+
+- **Netgsm yurt dışı ücretleri ve IP kısıtı araştırıldı (K-92).** Netgsm sitesindeki yurt dışı SMS kademeleri (10,02–65,53 TL/adet) ve yurt dışı ses tarifesi (ör. Almanya 3,85, Birleşik Krallık 26,60, Rusya 49,78 TL/dk) ile API IP kısıtının tanımlanma yolu `acik_konular.md` ve `hesap_kurulumu.md` 7a'ya işlendi. Yabancı numaraya SMS yedeğinin maliyeti için karar maddesi açıldı.
+
+- **Uygulamasız müşteriyle iletişim (K-92).** Web'den rezervasyon yapıp uygulamayı indirmeyen müşteriye kritik yolculuk bildirimleri artık WhatsApp (Netgsm WhatsApp Business API, Meta onaylı `gt_<kod>` şablonları, 12 dil) ile, teslim edilemezse SMS ile gidiyor (`services/customer_alerts.py`, dakikalık SMS yedeği, `POST /webhooks/netgsm/whatsapp/{gizli}`). Müşteri ile sürücü arasında maskeli arama (Netgsm Netsantral çağrı bağlama; web ve mobilde "Sürücünüzü arayın", sürücü uygulamasında "Yolcuyu ara"; alıştan 3 saat önce açılır, saatte 6 deneme). Destek hatları admin Ayarlar'dan: web alt bilgisi, rezervasyon/takip sayfası, mobil rezervasyon ve profil, onay SMS'i ve bildirimler; sürücüye operasyon hattı (uygulama ve panel). Migration 0028 (`outbound_messages` 30 gün, `call_sessions` 180 gün). CLI `whatsapp-templates`. Testler: `backend/tests/test_k92_contact.py`, `web/e2e/support-contact.spec.ts`.
+  - **İnceleme:** `code-reviewer` 8 bulgu (kritik yok), hepsi düzeltildi: WhatsApp/SMS gönderimi commit sonrasına alındı (geri alınan olayın bildirimi gitmez, satır kilidi beklemez), sağlayıcı kapalıyken arama açılış saati gösterilmiyor, KVKK dökümü ve aktarılan taraflar listesi güncellendi, numarayla teslim eşleştirmesi yalnızca "teslim edildi"/"edilemedi" için ve en eski bekleyen iletiye, hatalı bildirim gövdesi tolere ediliyor, SMS yedeği `skip_locked`, arama sınırı kilitle sayılıyor, "sürücünüz yazdı" iletisi web'e yönlendiriyor. `ui-auditor` 6 bulgu (kritik yok), düzeltildi.
+
 ## 2026-12-01
 
 - **Anlık çağırma yok, en az 1 saat önceden rezervasyon (K-91).** Mevzuat gereği rezervasyon alış saatinden en az 1 saat önce yapılır (yasal alt sınır `services/booking_rules.py`'de, `scheduled_min_lead_hours` varsayılanı 2'den 1'e indi, ayar 1-72). Kural teklif aşamasında da uygulanır; `anlik` tür reddedilir (`instant_not_allowed`), eski anlık akış `GETAWAY_ALLOW_INSTANT_BOOKINGS` ile kapalı tutulur. `GET /booking-rules`. Web: tarih seçici alt sınırı, canlı hata, kural notu, "Hemen al" kalktı, sihirbazda süre dolarsa saat değiştirme; mobil müşteri ve admin manuel rezervasyonda aynı; 12 dilde metin. Testler: `backend/tests/test_k91_lead_time.py`, `web/e2e/lead-time.spec.ts`.

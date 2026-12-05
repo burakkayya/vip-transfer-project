@@ -11,6 +11,8 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 
 ## Hukuki
 
+- [ ] (K-92) WhatsApp bildirimi (Meta, yurt dışı aktarım) ve maskeli aramanın (santral, arama kaydı) aydınlatma metnine eklenmesi; WhatsApp utility iletisinin ticari elektronik ileti sayılmadığının (İYS gerekmez) teyidi (`docs/hukukcu_sorulari.md` madde 17).
+
 - [ ] (K-91) Mevzuattaki 1 saatlik alt sınırın dayanağı (hangi düzenleme, hangi hizmet türleri, havalimanı karşılamasında istisna var mı) hukukçuyla teyit edilecek; süre `scheduled_min_lead_hours` ayarıyla ve yasal alt sınır olarak `services/booking_rules.py` içinde tutulur (`docs/hukukcu_sorulari.md` madde 16).
 
 - [ ] TÜRSAB üyeliği ile hizmetin satış modelinin doğrulanması.
@@ -228,3 +230,14 @@ Hukukçu ve muhasebeciye sorulacaklar ayrı dosyalarda toplanır: `docs/hukukcu_
 - [ ] Yedek kalanları: sunucu dışı depoda 14 günlük yaşam döngüsü kuralı (depo seçilince), geri yükleme sonrası silme taleplerini yeniden uygulayan komut (SEC-INF-12, şimdilik runbook adımı), aylık geri yükleme denemesi.
 - [ ] Mobil: belge seçici önbellek kopyalarının silinmesi (expo-file-system, SEC-MOB-4), kök rota oturum koruması (SEC-MOB-7), yolların `apiPath` ile kurulması (SEC-MOB-8).
 - [ ] Refresh yeniden kullanım geçmişi (SEC-AUTH-9), pytest'in üretim imajından çıkarılması (SEC-INF-8), CI yapıtlarında gizli değer taraması (SEC-INF-13), admin middleware statik uzantı listesi (SEC-WEB-5), Next 16 geçişi (SEC-WEB-6).
+
+## Müşteri iletişimi (K-92)
+
+- [ ] Netgsm WhatsApp Business: Meta işletme doğrulaması (acente adına), WhatsApp numarası, `python -m app.cli whatsapp-templates --create` ile şablonların onaya gönderilmesi; onaylanan dillerin `GETAWAY_WHATSAPP_TEMPLATE_LANGUAGES`'a yazılması. Portalda bildirim adresi `https://api.<alan adı>/api/v1/webhooks/netgsm/whatsapp/<GETAWAY_WHATSAPP_WEBHOOK_SECRET>`.
+- [ ] Netgsm teslim bildirimi biçimi canlıda doğrulanacak: belgedeki gönderim yanıtı kimliği (UUID) ile bildirimdeki kimlik (wamid) farklı görünüyor; kod önce kimlikle, olmazsa alıcı numarasıyla son iletiye bağlar. Bildirim hiç gelmezse 5 dakika sonra SMS gider (çifte ileti olabilir).
+- [ ] Netgsm Netsantral: sanal santral, API alt kullanıcısı, gösterilecek santral numarası (`GETAWAY_NETSANTRAL_TRUNK`). Çağrı bağlama (linkup) uç biçimi Netgsm'in resmi istemcisinden (netgsm/netsantral) alındı; yurt dışı numara biçimi (`00` ile) ve hesapta yurt dışı arama yetkisinin açık olduğu Netgsm ile teyit edilecek. Kimlik bilgisi Netgsm'in tasarımı gereği sorgu dizesinde gider; Netgsm'de API kullanıcısına IP kısıtı tanımlanmalı (aşağıdaki IP maddesi).
+- [ ] Netgsm IP kısıtı (2026-12-05 araştırıldı, Netgsm Bilgi Bankası "API Entegrasyonu Hazırlık Rehberi" ve api-docs.netgsm.com.tr): zorunlu değil, Netgsm öneriyor. Tekil IPv4 adresi portalda (Online İşlemler, Abonelik İşlemleri > API İşlemleri) ana kullanıcıyla tanımlanır; CIDR aralığını Netgsm tanımlar. İzinsiz IP'den istek eski API'lerde hata 30/331, v3 API'de 403 `ip_not_allowed` döner; ayrıca hesapta yurt dışından erişim kapalıysa 403 `country_not_allowed`. Yapılacak: üretim sunucusunun çıkış IP'si API alt kullanıcısına tanımlanacak (SMS, WhatsApp, Netsantral aynı alt kullanıcıyla).
+- [ ] Yurt dışı SMS ücreti yüksek (Netgsm sitesi, 2026-12-05, ÖİV+KDV dahil, adet başı): Kademe 1 10,02 TL (Almanya, Birleşik Krallık, Fransa, İtalya, İspanya, İsviçre, Polonya, Portekiz, İsveç, Japonya, Güney Kore, Çin, Brezilya), Kademe 2 16,96 TL (Hollanda, Belçika, BAE), Kademe 3 33,15 TL (Suudi Arabistan, İsrail, Irak, Ukrayna), Kademe 4 65,53 TL (Rusya, Mısır, İran). ABD listede yok. Paket SMS'leri yurt dışında geçmez. WhatsApp bilgilendirme iletisi aynı ülkelerde 1–3,5 TL olduğundan yabancı numaraya SMS yedeği WhatsApp'ın 3–25 katı; yedeğin yalnızca Türkiye numaralarıyla sınırlanması ya da tutar tavanı kararı bekliyor.
+- [ ] Yurt dışı arama ücreti (Netgsm ses tarifesi, 2026-12-05, dakika başı, sabit/mobil ayrımı yok): Almanya 3,85, Fransa 3,95, İtalya 0,24, ABD 0,41, Suudi Arabistan 7,19, BAE 12,86, Hollanda 20,40, Birleşik Krallık 26,60, Rusya 49,78 TL. Maskeli aramada iki bacak ücretlenir (yurt içi bacak 1,10 TL/dk). Paket dakikaları yurt dışında geçmez.
+- [ ] SMS yedeğinde Kiril, Arapça, Çince metinler: Netgsm `encoding: TR` ile Unicode karakterlerin gönderimi canlıda denenecek (gerekirse Unicode kodlama).
+- [ ] Destek numaraları (müşteri telefon/WhatsApp, çalışma saati, sürücü operasyon hattı) admin Ayarlar'dan girilecek.

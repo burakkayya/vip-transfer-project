@@ -23,6 +23,7 @@ import { customerLiveProps, endLiveTrip, showLiveTrip } from "@/lib/liveTrip";
 import { apiPath, consumeAutoPay, parseBookingCode } from "@/lib/routeParams";
 import type { Booking, DriverLocation, Eta, RefundQuote } from "@/lib/types";
 import { VEHICLE_IMAGE, vehicleName } from "@/lib/vehicles";
+import SupportCard from "@/components/SupportCard";
 
 const TRACKABLE = ["yolda", "vardi", "basladi"];
 const CANCELLABLE = ["odeme_bekliyor", "onaylandi", "atandi"];
@@ -88,9 +89,30 @@ function BookingDetail({ code }: { code: string }) {
   const [waitingPayment, setWaitingPayment] = useState(false);
   const [eta, setEta] = useState<Eta | null>(null);
   const [unread, setUnread] = useState(0);
+  const [calling, setCalling] = useState<"idle" | "busy" | "calling">("idle");
+  const callTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(callTimer.current), []);
   // Otomatik ödeme yalnızca uygulama içi rezervasyon akışından istenir; derin bağlantıdaki `pay=1` yok sayılır.
   const [autoPayRequested] = useState(() => consumeAutoPay(code));
   const autoPay = useRef(autoPayRequested);
+
+  // K-92 maskeli arama: santral önce müşterinin telefonunu çalar, açınca sürücüye bağlar; numaralar gizli kalır.
+  async function callDriver(legId: string) {
+    if (calling !== "idle") return;
+    setCalling("busy");
+    setError(null);
+    setNotice(null);
+    try {
+      await api(apiPath`me/bookings/${code}/call`, { method: "POST", body: { leg_id: legId } });
+      setNotice(t("bookings.callCalling"));
+      setCalling("calling");
+      // Santral birkaç saniye içinde arar; bir dakika sonra düğme yeniden görünür.
+      callTimer.current = setTimeout(() => setCalling("idle"), 60_000);
+    } catch (e) {
+      setError(errorText(e));
+      setCalling("idle");
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -372,6 +394,16 @@ function BookingDetail({ code }: { code: string }) {
                 ) : null}
               </Pressable>
             ) : null}
+            {leg.call_available && calling !== "calling" ? (
+              <View style={{ gap: 6 }}>
+                <Button title={calling === "busy" ? t("bookings.callStarting") : t("bookings.callDriver")} icon="call-outline"
+                  variant="secondary" busy={calling === "busy"} onPress={() => void callDriver(leg.id)}
+                  accessibilityHint={t("bookings.callPrivacy")} />
+                <T style={s.hint}>{t("bookings.callPrivacy")}</T>
+              </View>
+            ) : leg.call_opens_at && !["bitti", "iptal"].includes(leg.status) ? (
+              <T style={s.hint}>{t("bookings.callOpensAt", { time: clock(leg.call_opens_at, LOCALE) })}</T>
+            ) : null}
             {showPassengerStatus(leg) ? (
               <PassengerStatus code={booking.booking_code} leg={leg}
                 onChange={(st) => setBooking((b) => b && { ...b, legs: b.legs.map((x) => (x.id === leg.id ? { ...x, passenger_status: st } : x)) })} />
@@ -481,6 +513,8 @@ function BookingDetail({ code }: { code: string }) {
           <Timeline current={leg.status} steps={LEG_FLOW.map((k) => ({ key: k, label: statusLabel("leg", k) }))} />
         </Card>
       )}
+
+      {booking.status !== "odeme_bekliyor" ? <SupportCard delay={240} /> : null}
 
       {CANCELLABLE.includes(booking.status) && !refund && (
         <Pressable onPress={previewCancel} style={{ alignSelf: "center", padding: 10, flexDirection: "row", gap: 6, alignItems: "center" }}>

@@ -3015,3 +3015,93 @@ html:lang(ko) * {
 .daily-terms p {
   margin: 0;
 }
+
+/* K-92 destek hattı ve maskeli arama. WhatsApp düğmesi koyu yeşil (--ok, beyaz yazıyla AA); marka rengi taklit edilmez. */
+.support-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+.support-card h2 {
+  margin: 0 0 4px;
+  font-size: 1.1rem;
+}
+
+.support-card p {
+  margin: 0;
+}
+
+.support-copy {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.support-hours {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.support-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.support-number {
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn.whatsapp {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: var(--paper);
+}
+
+.btn.whatsapp:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ok) 86%, black);
+}
+
+.driver-call {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.driver-call .alert,
+.driver-call .hint,
+.call-note {
+  margin: 0;
+}
+
+.call-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+
+@media (max-width: 560px) {
+  .support-actions,
+  .support-actions .btn,
+  .driver-call,
+  .driver-call .btn {
+    width: 100%;
+  }
+
+  .support-actions .btn {
+    white-space: normal;
+  }
+}
+
+.footer-phone {
+  white-space: nowrap;
+}

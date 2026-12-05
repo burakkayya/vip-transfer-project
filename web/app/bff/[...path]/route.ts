@@ -10,6 +10,7 @@ const ALLOWED: RegExp[] = [
   /^regions$/,
   /^vehicle-types$/,
   /^booking-rules$/, // K-91: rezervasyon zamanı kuralları (en az ön süre)
+  /^support$/, // K-92: müşteri destek hattı (telefon, WhatsApp)
   /^quotes$/,
   /^daily-quotes$/,
   /^routes\/preview$/,

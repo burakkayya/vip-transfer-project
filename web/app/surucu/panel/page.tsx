@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import { LoadingState } from "@/components/States";
 import DriverFrame, { useDriver } from "@/components/driver/DriverFrame";
+import OpsSupport from "@/components/driver/OpsSupport";
 import { DOC_LABEL, dapi, errorText, tl, trDate, type DocAlert, type DriverVehicle, type Earnings } from "@/lib/driver";
 
 function Overview() {
@@ -49,7 +50,7 @@ function Overview() {
         </div>
       )}
       {(me.status === "askida" || me.status === "pasif") && (
-        <div className="alert error">Hesabınız {me.status === "askida" ? "askıda" : "pasif"}. Yeni iş alamazsınız; hakediş dökümünüzü görmeye devam edebilirsiniz. Ayrıntı için destekle görüşün.</div>
+        <div className="alert error">Hesabınız {me.status === "askida" ? "askıda" : "pasif"}. Yeni iş alamazsınız; hakediş dökümünüzü görmeye devam edebilirsiniz. Ayrıntı için aşağıdaki operasyon hattından bize ulaşın.</div>
       )}
 
       <section className="dp-figures" aria-label="Hakediş özeti">
@@ -113,6 +114,8 @@ function Overview() {
           <p className="hint">Puanınız: {me.rating_avg ? `${Number(me.rating_avg).toFixed(1)} / 5 (${me.rating_count} değerlendirme)` : "henüz değerlendirme yok"}</p>
         </section>
       </div>
+
+      <OpsSupport />
 
       <p className="muted dp-app-note">
         <Icon name="phone" size={18} /> İş teklifleri, yolculuk adımları ve canlı konum yalnızca Getaway Sürücü uygulamasında.

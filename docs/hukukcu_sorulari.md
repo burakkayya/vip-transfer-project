@@ -49,6 +49,11 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
     yapılır. Dayanak düzenleme nedir, 1 saat tüm hizmet türleri için mi (havalimanı karşılaması, şehir içi, günlük kiralama)?
     Süre sınırı kaç saat olmalı, mevzuat değişirse güncelleme yükümlülüğü ve müşteriye bildirim metni?
 
+17. **WhatsApp bildirimi ve maskeli arama (K-92):** uygulamasız müşteriye yolculuk bildirimi WhatsApp (Meta, yurt dışı)
+    ile gider, olmazsa SMS. Aydınlatma metnine eklenecek madde; yurt dışı aktarım için açık rıza gerekir mi?
+    Rezervasyonla ilgili bilgilendirme (utility) iletisi ticari elektronik ileti sayılır mı (İYS)? Maskeli aramada
+    santral sağlayıcısının (Netgsm) arama kayıtları ve bizim numarasız arama kaydımız (180 gün) için yükümlülükler?
+
 ## Yanıtlandı
 
 (Henüz yok.)

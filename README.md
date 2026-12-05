@@ -87,6 +87,7 @@ Tek yerden özet: `docs/proje_rehberi.md`. Değişiklik kaydı: `docs/degisiklik
 | Güvenlik | 2026-11-14 uçtan uca denetim ve 2026-11-30 canlı öncesi tarama (`docs/security/findings.md`); CI güvenlik taraması, Dependabot, `SECURITY.md`; personel ilk parola zorunluluğu, otomatik şifreli yedek (K-86), tek tuşla KVKK veri dökümü (K-87). Kalanlar: `docs/acik_konular.md` "Güvenlik taraması kalanları"; hukukçu ve muhasebeci soruları `docs/hukukcu_sorulari.md`, `docs/muhasebeci_sorulari.md` |
 | Sürücü web paneli | `driver.` alan adında (K-89, K-90): web'den başvuru, hakediş dökümü ve Excel/PDF, belge yükleme, hesap ve araçlar, giriş yapılan cihazlar ve tüm cihazlardan çıkış, yeni cihaz SMS'i; iş alma yalnızca uygulamada |
 | İş kuralları | Kur: müşteri TCMB efektif satış, hakediş TCMB alış (iş bittiği an); araç çarpanları kesin; nakit işte yolcu gelmedi kararını operasyon verir (K-88); anlık çağırma yok, rezervasyon alış saatinden en az 1 saat önce (K-91) |
+| Müşteri iletişimi | Uygulaması olmayan müşteriye WhatsApp (teslim edilemezse SMS) yolculuk bildirimi, müşteri ile sürücü arasında maskeli arama (Netgsm santral), web, uygulama ve bildirimlerde destek hattı; sürücüye operasyon hattı (K-92). Netgsm WhatsApp ve santral hesapları canlıda açılacak |
 | Yasal metinler | Taslak; hukukçu onayı bekliyor (`web/lib/site.ts` içinde yer tutucular) |
 
 Araç tipleri: Minivan, VIP Van, Minibüs, VIP Minibüs (K-35). Sedan hizmetten kaldırıldı.

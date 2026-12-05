@@ -5,7 +5,7 @@ from __future__ import annotations
 from starlette.concurrency import run_in_threadpool
 import json
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Annotated
 
@@ -467,6 +467,9 @@ class TripOut(BaseModel):
     duration_minutes: int | None = None
     # K-29: transfer | gunluk (günlük kiralamada süre paket saati, mesafe km sınırı; bitiş yeri serbest).
     service_type: str = "transfer"
+    # K-92 maskeli arama: yolcuyu arama düğmesi ve açılış anı.
+    call_available: bool = False
+    call_opens_at: datetime | None = None
     # K-79: gün sonu km (sürücünün girdiği).
     day_km_used: int | None = None
 
@@ -474,7 +477,11 @@ class TripOut(BaseModel):
 def _trip_out(leg: BookingLeg, *, with_route: bool = False) -> TripOut:
     """`with_route` yalnızca tekil yolculuk yanıtlarında (kabul, durum adımı) doldurulur; listelerde None kalır."""
     b = leg.booking
+    from app.services import calls
+
     return TripOut(
+        call_available=calls.available(leg, datetime.now(timezone.utc)),
+        call_opens_at=calls.opens_at_for_client(leg),
         leg_id=leg.id,
         booking_code=b.booking_code,
         status=leg.status,

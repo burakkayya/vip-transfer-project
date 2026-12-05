@@ -105,8 +105,14 @@ def notify_customer(db: Session, booking: Booking, code: str) -> None:
     if rendered is None or not phone:
         _record(db, "customer", customer.id, NotificationChannel.SMS, code, False, "şablon yok")
         return
+    text = rendered[1]
+    from app.services import support_contacts
+
+    if support_contacts.customer_lines(db).any:
+        # K-92: müşteri sorun yaşarsa ulaşacağı destek hattı.
+        text = f"{text}\n{support_contacts.help_line(db, booking.locale)}"
     try:
-        get_sms_sender().send(phone, rendered[1])
+        get_sms_sender().send(phone, text)
         _record(db, "customer", customer.id, NotificationChannel.SMS, code, True, None)
     except Exception as exc:  # noqa: BLE001 - bildirim hatası işlemi bozmamalı
         log.exception("SMS bildirimi gönderilemedi")

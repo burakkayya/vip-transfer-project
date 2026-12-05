@@ -380,7 +380,12 @@
     "finishDone": "您的行程已完成，祝您愉快。",
     "chatOriginal": "原文",
     "showMore": "显示更多",
-    "loadedMore": "已加载的预订：{count}"
+    "loadedMore": "已加载的预订：{count}",
+    "callDriver": "致电司机",
+    "callStarting": "正在连接…",
+    "callCalling": "您的电话即将响起，接听后即可与司机通话。",
+    "callPrivacy": "司机看不到您的号码，通话经由本公司总机转接。",
+    "callOpensAt": "您可在 {time} 起从此处致电司机。"
   },
   "account": {
     "title": "我的账户",
@@ -546,7 +551,12 @@
     "daily_lead_time_too_short": "按天包车需至少提前 24 小时预订。",
     "invalid_days": "请选择 1 到 14 天。",
     "daily_rate_unavailable": "该车型暂不提供按天包车。",
-    "instant_not_allowed": "不提供即时叫车：须至少提前 {hours} 小时预订。"
+    "instant_not_allowed": "不提供即时叫车：须至少提前 {hours} 小时预订。",
+    "calls_unavailable": "暂时无法通话。您可以在聊天中给司机留言，或联系我们的客服。",
+    "call_not_allowed": "此行程无法通话。",
+    "call_too_early": "临近上车时间时才可通话。",
+    "call_rate_limited": "短时间内呼叫次数过多，请稍后再试或使用聊天。",
+    "call_failed": "无法发起通话，请重试或使用聊天。"
   },
   "meet": {
     "speaks": "语言：{languages}",
@@ -600,5 +610,15 @@
     "trackGoneText": "接送可能已结束，或分享已关闭。",
     "trackError": "无法加载详情，正在重试。",
     "trackPrivacy": "此页面仅显示接送状态，不包含任何个人信息。"
+  },
+  "support": {
+    "title": "需要帮助？",
+    "intro": "如对预订有任何问题，请给我们发消息或致电。",
+    "whatsapp": "通过 WhatsApp 联系我们",
+    "call": "致电我们",
+    "hours24": "全天候 24 小时服务",
+    "hours": "服务时间：{hours}（土耳其时间）",
+    "footerWhatsapp": "WhatsApp 客服",
+    "footerPhone": "客服热线"
   }
 }
