@@ -182,6 +182,29 @@
     "leadTooShort": "La hora de recogida elegida es demasiado próxima. La reserva debe hacerse con al menos {hours, plural, one {# hora} other {# horas}} de antelación; elija una hora posterior.",
     "changeTime": "Cambiar la hora de recogida"
   },
+  "passengers": {
+    "title": "Datos de los pasajeros",
+    "passenger": "Pasajero {n}",
+    "legalNote": "Obligación legal: los datos de los pasajeros se comunican antes del viaje al sistema U-ETDS del Ministerio de Transporte de Turquía y se eliminan después del trayecto.",
+    "firstName": "Nombre",
+    "lastName": "Apellidos",
+    "nationality": "Nacionalidad",
+    "gender": "Sexo",
+    "genderChoose": "Seleccione",
+    "male": "Hombre",
+    "female": "Mujer",
+    "tcNo": "Número de identidad turco",
+    "passportNo": "Número de pasaporte",
+    "tcHint": "Número de identidad turco (T.C. kimlik) de 11 dígitos.",
+    "passportHint": "El número del pasaporte: 5-20 letras y números.",
+    "firstRequired": "Escriba el nombre.",
+    "lastRequired": "Escriba los apellidos.",
+    "genderRequired": "Seleccione el sexo.",
+    "idRequired": "Escriba el número de documento.",
+    "invalidTc": "El número de identidad turco no es válido. Revise los 11 dígitos.",
+    "invalidPassport": "El número de pasaporte debe tener 5-20 letras y números.",
+    "listMismatch": "Introduzca los datos de identidad de cada pasajero."
+  },
   "daily": {
     "title": "Coche con conductor por días",
     "intro": "Coche y conductor con usted todo el día. Excursiones, reuniones o compras: usted decide el plan.",
@@ -556,7 +579,10 @@
     "call_not_allowed": "Las llamadas no están disponibles para este viaje.",
     "call_too_early": "Las llamadas se habilitan cerca de la hora de recogida.",
     "call_rate_limited": "Demasiados intentos de llamada en poco tiempo. Inténtelo de nuevo en breve o use el chat.",
-    "call_failed": "No se pudo iniciar la llamada. Inténtelo de nuevo o use el chat."
+    "call_failed": "No se pudo iniciar la llamada. Inténtelo de nuevo o use el chat.",
+    "passenger_list_mismatch": "Introduzca los datos de identidad de cada pasajero.",
+    "invalid_tc_number": "El número de identidad turco no es válido.",
+    "invalid_passport_number": "El número de pasaporte debe tener 5-20 letras y números."
   },
   "meet": {
     "speaks": "Idiomas: {languages}",

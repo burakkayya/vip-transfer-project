@@ -15,7 +15,7 @@ export function useApiError() {
           return t("too_many_requests_wait", { minutes: Math.max(1, Math.ceil(e.retryAfter / 60)) });
         }
         // K-91: ön süre hatalarında metin gerçek süreyi (ayara göre 2 saat ya da daha uzun) söyler.
-        const hours = typeof e.details?.hours === "number" ? e.details.hours : 1;
+        const hours = typeof e.details?.hours === "number" ? e.details.hours : 2;
         return t.has(e.code) ? t(e.code, { hours }) : t("unknown");
       }
       return t("network");

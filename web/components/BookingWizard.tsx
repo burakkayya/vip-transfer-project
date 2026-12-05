@@ -18,6 +18,7 @@ import { LoadingState } from "./States";
 import { vehicleImage } from "@/lib/vehicles";
 import Icon, { vehicleIcon } from "./Icon";
 import OtpLogin from "./OtpLogin";
+import PassengerIdentityFields, { usePassengerIdentities } from "./PassengerIdentityFields";
 import RouteMap, { type MapPoint } from "./RouteMap";
 import TripForm, { useRegions } from "./TripForm";
 
@@ -109,6 +110,8 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
     marketStop: false,
   });
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  // K-94: yolcu sayısı kadar yolcu kimliği (U-ETDS).
+  const pax = usePassengerIdentities("p", trip.pax, details.country, details.passengerName);
   const [finalQuote, setFinalQuote] = useState<Quote | null>(null);
   const [consents, setConsents] = useState({ disclosure: false, distanceSales: false, marketing: false });
   const [busy, setBusy] = useState(false);
@@ -241,7 +244,8 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
     if (trip.roundTrip && details.flightNoReturn.trim() && !FLIGHT_RE.test(details.flightNoReturn.trim()))
       errs["flight-return"] = t("flightInvalid");
     setFieldErrors(errs);
-    const first = (["name", "flight", "flight-return"] as const).find((k) => errs[k]);
+    const paxError = pax.validate();
+    const first = errs.name ? "name" : paxError ?? (["flight", "flight-return"] as const).find((k) => errs[k]);
     if (first) {
       document.getElementById(first)?.focus();
       return;
@@ -276,6 +280,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
         locale,
         accept_disclosure: consents.disclosure,
         accept_distance_sales: consents.distanceSales,
+        passengers: pax.body(),
       };
       try {
         const booking = await api<Booking>("me/bookings", { body, timeoutMs: CREATE_TIMEOUT_MS });
@@ -297,6 +302,13 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
           const q = await api<Quote>("quotes", { body: req });
           setFinalQuote(q);
           throw new Shown(t("priceChanged", { total: fmt(q.total, q.currency) }));
+        }
+        const paxField = pax.applyApiError(e);
+        if (paxField) {
+          // K-94: yolcu kimliği hatası bilgiler adımındaki ilgili alanın altında gösterilir.
+          setStep("details");
+          window.setTimeout(() => document.getElementById(paxField)?.focus(), 80);
+          return;
         }
         if (isAbort(e)) {
           // Sonuç belirsiz: aynı isteği yeniden göndermek ikinci rezervasyon açabilir; müşteri önce listesine bakar.
@@ -560,6 +572,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
                 </div>
               )}
             </div>
+            <PassengerIdentityFields prefix="p" rows={pax.rows} errors={pax.errors} listError={pax.listError} onChange={pax.onChange} />
             <fieldset className="extras">
               <legend>{tm("extrasTitle")}</legend>
               <div className="field">

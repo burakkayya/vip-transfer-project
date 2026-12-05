@@ -182,6 +182,29 @@
     "leadTooShort": "Seçtiğiniz alış saati çok yakın. Rezervasyon, alış saatinden en az {hours} saat önce yapılmalıdır; lütfen daha ileri bir saat seçin.",
     "changeTime": "Alış saatini değiştir"
   },
+  "passengers": {
+    "title": "Yolcu bilgileri",
+    "passenger": "{n}. yolcu",
+    "legalNote": "Yasal zorunluluk: yolcu bilgileri sefer öncesi Ulaştırma Bakanlığı U-ETDS sistemine bildirilir ve yolculuktan sonra silinir.",
+    "firstName": "Ad",
+    "lastName": "Soyad",
+    "nationality": "Uyruk",
+    "gender": "Cinsiyet",
+    "genderChoose": "Seçin",
+    "male": "Erkek",
+    "female": "Kadın",
+    "tcNo": "T.C. kimlik no",
+    "passportNo": "Pasaport no",
+    "tcHint": "11 haneli T.C. kimlik numarası.",
+    "passportHint": "Pasaporttaki numara: 5-20 harf ve rakam.",
+    "firstRequired": "Adı yazın.",
+    "lastRequired": "Soyadı yazın.",
+    "genderRequired": "Cinsiyeti seçin.",
+    "idRequired": "Kimlik numarasını yazın.",
+    "invalidTc": "T.C. kimlik numarası geçersiz. 11 haneyi kontrol edin.",
+    "invalidPassport": "Pasaport numarası 5-20 harf ve rakamdan oluşmalı.",
+    "listMismatch": "Her yolcu için kimlik bilgilerini girin."
+  },
   "daily": {
     "title": "Şoförlü günlük kiralama",
     "intro": "Araç ve sürücü gün boyu sizinle. Gezi, toplantı ya da alışveriş: planı siz yaparsınız.",
@@ -556,7 +579,10 @@
     "call_not_allowed": "Bu yolculuk için arama yapılamıyor.",
     "call_too_early": "Arama alış saatine yakın açılır.",
     "call_rate_limited": "Kısa sürede çok fazla arama denendi. Lütfen biraz sonra tekrar deneyin ya da sohbetten yazın.",
-    "call_failed": "Arama başlatılamadı. Lütfen tekrar deneyin ya da sohbetten yazın."
+    "call_failed": "Arama başlatılamadı. Lütfen tekrar deneyin ya da sohbetten yazın.",
+    "passenger_list_mismatch": "Her yolcu için kimlik bilgilerini girin.",
+    "invalid_tc_number": "T.C. kimlik numarası geçersiz.",
+    "invalid_passport_number": "Pasaport numarası 5-20 harf ve rakamdan oluşmalı."
   },
   "meet": {
     "speaks": "Konuştuğu diller: {languages}",

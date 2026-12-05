@@ -182,6 +182,29 @@
     "leadTooShort": "選択されたお迎え時刻が近すぎます。お迎えの {hours} 時間前までにご予約いただく必要があります。より後の時刻をお選びください。",
     "changeTime": "お迎え時刻を変更"
   },
+  "passengers": {
+    "title": "乗客情報",
+    "passenger": "乗客 {n}",
+    "legalNote": "法的義務：乗客情報は乗車前にトルコ運輸省の U-ETDS システムに報告され、乗車後に削除されます。",
+    "firstName": "名",
+    "lastName": "姓",
+    "nationality": "国籍",
+    "gender": "性別",
+    "genderChoose": "選択してください",
+    "male": "男性",
+    "female": "女性",
+    "tcNo": "トルコ国民ID番号",
+    "passportNo": "パスポート番号",
+    "tcHint": "11桁のトルコ国民ID番号（T.C. kimlik）。",
+    "passportHint": "パスポートに記載の番号：英数字5〜20文字。",
+    "firstRequired": "名を入力してください。",
+    "lastRequired": "姓を入力してください。",
+    "genderRequired": "性別を選択してください。",
+    "idRequired": "身分証番号を入力してください。",
+    "invalidTc": "トルコ国民ID番号が正しくありません。11桁を確認してください。",
+    "invalidPassport": "パスポート番号は英数字5〜20文字で入力してください。",
+    "listMismatch": "乗客全員の身分証情報を入力してください。"
+  },
   "daily": {
     "title": "ドライバー付き日単位貸切",
     "intro": "車とドライバーが一日中ご一緒します。観光、会議、ショッピングなど、予定はご自由に。",
@@ -556,7 +579,10 @@
     "call_not_allowed": "この乗車では通話をご利用いただけません。",
     "call_too_early": "通話はお迎え時刻が近づくとご利用いただけます。",
     "call_rate_limited": "短時間に何度も発信されました。しばらくしてから再度お試しいただくか、チャットをご利用ください。",
-    "call_failed": "通話を開始できませんでした。もう一度お試しいただくか、チャットをご利用ください。"
+    "call_failed": "通話を開始できませんでした。もう一度お試しいただくか、チャットをご利用ください。",
+    "passenger_list_mismatch": "乗客全員の身分証情報を入力してください。",
+    "invalid_tc_number": "トルコ国民ID番号が正しくありません。",
+    "invalid_passport_number": "パスポート番号は英数字5〜20文字で入力してください。"
   },
   "meet": {
     "speaks": "対応言語：{languages}",

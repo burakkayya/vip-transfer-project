@@ -182,6 +182,29 @@
     "leadTooShort": "The pick-up time you chose is too soon. Bookings must be made at least {hours, plural, one {# hour} other {# hours}} before pick-up; please choose a later time.",
     "changeTime": "Change pick-up time"
   },
+  "passengers": {
+    "title": "Passenger details",
+    "passenger": "Passenger {n}",
+    "legalNote": "Legal requirement: passenger details are reported to the Turkish Ministry of Transport's U-ETDS system before the trip and deleted after the journey.",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "nationality": "Nationality",
+    "gender": "Gender",
+    "genderChoose": "Select",
+    "male": "Male",
+    "female": "Female",
+    "tcNo": "Turkish ID number",
+    "passportNo": "Passport number",
+    "tcHint": "11-digit Turkish ID (T.C. kimlik) number.",
+    "passportHint": "The number in the passport: 5-20 letters and digits.",
+    "firstRequired": "Enter the first name.",
+    "lastRequired": "Enter the last name.",
+    "genderRequired": "Select the gender.",
+    "idRequired": "Enter the ID number.",
+    "invalidTc": "This Turkish ID number is not valid. Check the 11 digits.",
+    "invalidPassport": "The passport number must be 5-20 letters and digits.",
+    "listMismatch": "Enter the ID details for every passenger."
+  },
   "daily": {
     "title": "Chauffeured car by the day",
     "intro": "A car and driver with you all day. Sightseeing, meetings or shopping: you set the plan.",
@@ -556,7 +579,10 @@
     "call_not_allowed": "Calls are not available for this trip.",
     "call_too_early": "Calling opens closer to your pick-up time.",
     "call_rate_limited": "Too many call attempts in a short time. Please try again shortly or use the chat.",
-    "call_failed": "The call could not be started. Please try again or use the chat."
+    "call_failed": "The call could not be started. Please try again or use the chat.",
+    "passenger_list_mismatch": "Enter the ID details for every passenger.",
+    "invalid_tc_number": "This Turkish ID number is not valid.",
+    "invalid_passport_number": "The passport number must be 5-20 letters and digits."
   },
   "meet": {
     "speaks": "Speaks: {languages}",

@@ -182,6 +182,29 @@
     "leadTooShort": "Die gewählte Abholzeit ist zu kurzfristig. Buchungen müssen mindestens {hours, plural, one {# Stunde} other {# Stunden}} vor der Abholung erfolgen; bitte wählen Sie eine spätere Zeit.",
     "changeTime": "Abholzeit ändern"
   },
+  "passengers": {
+    "title": "Angaben zu den Fahrgästen",
+    "passenger": "Fahrgast {n}",
+    "legalNote": "Gesetzliche Pflicht: Die Fahrgastdaten werden vor der Fahrt an das U-ETDS-System des türkischen Verkehrsministeriums gemeldet und nach der Fahrt gelöscht.",
+    "firstName": "Vorname",
+    "lastName": "Nachname",
+    "nationality": "Staatsangehörigkeit",
+    "gender": "Geschlecht",
+    "genderChoose": "Bitte wählen",
+    "male": "Männlich",
+    "female": "Weiblich",
+    "tcNo": "Türkische Identitätsnummer",
+    "passportNo": "Reisepassnummer",
+    "tcHint": "11-stellige türkische Identitätsnummer (T.C. kimlik).",
+    "passportHint": "Die Nummer im Reisepass: 5-20 Buchstaben und Ziffern.",
+    "firstRequired": "Bitte Vornamen eingeben.",
+    "lastRequired": "Bitte Nachnamen eingeben.",
+    "genderRequired": "Bitte Geschlecht wählen.",
+    "idRequired": "Bitte Ausweisnummer eingeben.",
+    "invalidTc": "Diese türkische Identitätsnummer ist ungültig. Bitte die 11 Ziffern prüfen.",
+    "invalidPassport": "Die Reisepassnummer muss aus 5-20 Buchstaben und Ziffern bestehen.",
+    "listMismatch": "Bitte für jeden Fahrgast die Ausweisdaten eingeben."
+  },
   "daily": {
     "title": "Mietwagen mit Fahrer pro Tag",
     "intro": "Auto und Fahrer den ganzen Tag für Sie. Ausflug, Termin oder Einkauf: Sie planen.",
@@ -556,7 +579,10 @@
     "call_not_allowed": "Für diese Fahrt sind keine Anrufe möglich.",
     "call_too_early": "Anrufe sind erst kurz vor der Abholzeit möglich.",
     "call_rate_limited": "Zu viele Anrufversuche in kurzer Zeit. Bitte versuchen Sie es gleich erneut oder nutzen Sie den Chat.",
-    "call_failed": "Der Anruf konnte nicht gestartet werden. Bitte erneut versuchen oder den Chat nutzen."
+    "call_failed": "Der Anruf konnte nicht gestartet werden. Bitte erneut versuchen oder den Chat nutzen.",
+    "passenger_list_mismatch": "Bitte für jeden Fahrgast die Ausweisdaten eingeben.",
+    "invalid_tc_number": "Diese türkische Identitätsnummer ist ungültig.",
+    "invalid_passport_number": "Die Reisepassnummer muss aus 5-20 Buchstaben und Ziffern bestehen."
   },
   "meet": {
     "speaks": "Sprachen: {languages}",

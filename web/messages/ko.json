@@ -182,6 +182,29 @@
     "leadTooShort": "선택한 픽업 시간이 너무 가깝습니다. 픽업 {hours}시간 전까지 예약해야 하니 더 늦은 시간을 선택해 주세요.",
     "changeTime": "픽업 시간 변경"
   },
+  "passengers": {
+    "title": "승객 정보",
+    "passenger": "승객 {n}",
+    "legalNote": "법적 의무: 승객 정보는 운행 전 튀르키예 교통부 U-ETDS 시스템에 신고되며 여행이 끝난 후 삭제됩니다.",
+    "firstName": "이름",
+    "lastName": "성",
+    "nationality": "국적",
+    "gender": "성별",
+    "genderChoose": "선택하세요",
+    "male": "남성",
+    "female": "여성",
+    "tcNo": "튀르키예 신분증 번호",
+    "passportNo": "여권 번호",
+    "tcHint": "11자리 튀르키예 신분증 번호(T.C. kimlik).",
+    "passportHint": "여권에 적힌 번호: 영문자와 숫자 5~20자.",
+    "firstRequired": "이름을 입력하세요.",
+    "lastRequired": "성을 입력하세요.",
+    "genderRequired": "성별을 선택하세요.",
+    "idRequired": "신분증 번호를 입력하세요.",
+    "invalidTc": "튀르키예 신분증 번호가 올바르지 않습니다. 11자리를 확인하세요.",
+    "invalidPassport": "여권 번호는 영문자와 숫자 5~20자여야 합니다.",
+    "listMismatch": "모든 승객의 신분증 정보를 입력하세요."
+  },
   "daily": {
     "title": "기사 포함 일일 대절",
     "intro": "차량과 기사가 하루 종일 함께합니다. 관광, 회의, 쇼핑 등 일정은 직접 정하세요.",
@@ -556,7 +579,10 @@
     "call_not_allowed": "이 운행에서는 통화를 이용할 수 없습니다.",
     "call_too_early": "통화는 픽업 시간이 가까워지면 열립니다.",
     "call_rate_limited": "짧은 시간에 통화 시도가 너무 많습니다. 잠시 후 다시 시도하거나 채팅을 이용해 주세요.",
-    "call_failed": "통화를 시작하지 못했습니다. 다시 시도하거나 채팅을 이용해 주세요."
+    "call_failed": "통화를 시작하지 못했습니다. 다시 시도하거나 채팅을 이용해 주세요.",
+    "passenger_list_mismatch": "모든 승객의 신분증 정보를 입력하세요.",
+    "invalid_tc_number": "튀르키예 신분증 번호가 올바르지 않습니다.",
+    "invalid_passport_number": "여권 번호는 영문자와 숫자 5~20자여야 합니다."
   },
   "meet": {
     "speaks": "사용 언어: {languages}",
