@@ -136,7 +136,7 @@ def review_driver_photo(driver_id: uuid.UUID, body: PhotoReviewIn, staff: OpsSta
 
 
 class NationalIdIn(BaseModel):
-    national_id: str = Field(min_length=11, max_length=11)
+    national_id: str = Field(max_length=20)
 
 
 @router.put("/drivers/{driver_id}/national-id")

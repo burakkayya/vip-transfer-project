@@ -16,7 +16,7 @@ from app.api.admin import common
 from app.api.admin.common import Page, page
 from app.api.deps import ClientIp, DbSession, Now, OpsOrFinance, OpsOrSupport, OpsStaff
 from app.api.schemas import BookingOut, MoneyStr
-from app.errors import NotFound
+from app.errors import Conflict, NotFound
 from app.localtime import LOCAL_TZ
 from app.models import Booking, BookingLeg, DispatchOffer, Driver, DriverLedger, Payment, TripEvent, UetdsSubmission
 from app.models.enums import BookingSource, BookingStatus, LegStatus, PaymentStatus, RoleCode, ServiceType, TripEventType
@@ -180,7 +180,8 @@ def _uetds_out(db, b: Booking) -> list[dict]:
 
 
 def _mask_id(no: str) -> str:
-    return "*" * max(len(no) - 3, 0) + no[-3:]
+    # Kısa (en çok 4 hane) numara hiç gösterilmez; aksi halde yalnızca son 3 hane.
+    return "*" * len(no) if len(no) <= 4 else "*" * (len(no) - 3) + no[-3:]
 
 
 @router.get("/bookings/{booking_id}")
@@ -443,8 +444,9 @@ def force_advance(leg_id: uuid.UUID, body: ForceAdvanceIn, staff: OpsStaff, db: 
 def uetds_retry(leg_id: uuid.UUID, staff: OpsStaff, db: DbSession, ip: ClientIp, now: Now):
     """K-94: U-ETDS bildirimini elle yeniden dene; kayıt sonraki dakikalık çalıştırmada işlenir."""
     leg = _leg(db, leg_id)
-    if uetds.request_retry(db, leg.id, now) is None:
-        raise NotFound("bu bacak için yeniden denenecek U-ETDS kaydı yok", code="uetds_submission_missing")
+    # Yalnızca hatalı bildirim yeniden denenir (gönderilmiş, iptal, bekleyen, kayıtsız ve ilk gönderim sürerken değil).
+    if uetds.leg_status(db, leg) != "hata" or uetds.request_retry(db, leg.id, now) is None:
+        raise Conflict("yalnızca hata durumundaki U-ETDS bildirimi yeniden denenebilir", code="uetds_not_retryable")
     audit.record(db, actor_id=staff.id, action="uetds.retry", entity_type="booking_leg", entity_id=leg.id, ip=ip)
     db.commit()
     return {"leg_id": str(leg.id), "status": uetds.leg_status(db, leg)}

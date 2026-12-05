@@ -308,7 +308,8 @@ export default function BookingDetail({ id }: { id: string }) {
                   {u.status === "hata" && u.error && <span className="hint">{UETDS_ERROR[u.error] ?? u.error}</span>}
                   {u.status === "atanmamis" && <span className="hint">Sürücü ve araç atanınca bildirilir</span>}
                   {u.status === "hata" && can("operasyon") && (
-                    <button className="btn small secondary" disabled={action.busy} onClick={() => void retryUetds(l.id)}>
+                    <button className="btn small secondary" aria-label={`Bacak ${l.leg_order} U-ETDS yeniden dene`} disabled={action.busy}
+                      onClick={() => void retryUetds(l.id)}>
                       Yeniden dene
                     </button>
                   )}

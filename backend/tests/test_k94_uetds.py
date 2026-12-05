@@ -1061,10 +1061,16 @@ def test_admin_sees_uetds_status_and_can_retry(client, db, ops, fake_uetds, alar
     d = _detail(client, ops, booking_id)
     assert d["uetds"][0]["status"] == "gonderildi" and d["uetds"][0]["error"] is None
 
-    # Gönderilmiş bacak yeniden denenirse zaten gönderilmiş kalır; kaydı olmayan bacak 404.
+    # Gönderilmiş bacak yeniden denenemez (409) ve kayıt değişmez; kaydı olmayan bacak da 409.
+    sent = _sub(db, leg.id)
+    before = (sent.attempts, sent.next_attempt_at)
+    r = client.post(f"{API}/admin/legs/{leg.id}/uetds/retry", headers=ops)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "uetds_not_retryable", r.text
+    sent = _sub(db, leg.id)
+    assert (sent.attempts, sent.next_attempt_at) == before and sent.status == "gonderildi"
     _, code2 = _paid(client, db)
     leg2 = _booking(db, code2).legs[0]
-    assert client.post(f"{API}/admin/legs/{leg2.id}/uetds/retry", headers=ops).status_code == 404
+    assert client.post(f"{API}/admin/legs/{leg2.id}/uetds/retry", headers=ops).status_code == 409
     assert _detail(client, ops, str(leg2.booking_id))["uetds"][0]["status"] == "atanmamis"
 
 
@@ -1092,3 +1098,31 @@ def test_admin_driver_national_id_set_mask_invalid(client, db, ops, fake_uetds, 
     logs = list(db.scalars(select(AuditLog).where(AuditLog.action == "driver.national_id_set",
                                                   AuditLog.entity_id == driver_id)))
     assert len(logs) == 1 and VALID_TC not in json.dumps(logs[0].changes or {})
+
+
+def test_admin_retry_cancelled_record_conflicts(client, db, ops, fake_uetds, alarms):
+    driver_id = _driver(client, db, ops)
+    _, code, leg = _assigned(client, db, ops, driver_id)
+    now = leg.pickup_at - timedelta(minutes=115)
+    jobs.submit_uetds(db, now)
+    r = client.post(f"{API}/admin/bookings/{leg.booking_id}/cancel", headers=ops, json={"reason": "test iptali"})
+    assert r.status_code == 200, r.text
+    jobs.submit_uetds(db, now + timedelta(minutes=1))
+    assert _sub(db, leg.id).status == "iptal"
+    r = client.post(f"{API}/admin/legs/{leg.id}/uetds/retry", headers=ops)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "uetds_not_retryable", r.text
+
+
+def test_admin_national_id_wrong_length_is_domain_error(client, db, ops):
+    driver_id = _driver(client, db, ops, tc=None)
+    url = f"{API}/admin/drivers/{driver_id}/national-id"
+    for bad in ("123", "1" * 12, "abcdefghijk"):
+        r = client.put(url, headers=ops, json={"national_id": bad})
+        assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_tc_number", (bad, r.text)
+
+
+def test_mask_id_never_reveals_short_numbers():
+    from app.api.admin.operations import _mask_id
+
+    assert _mask_id("123") == "***" and _mask_id("1234") == "****" and _mask_id("") == ""
+    assert _mask_id("12345") == "**345" and _mask_id("10000000146") == "********146"
