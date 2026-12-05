@@ -2,6 +2,19 @@
 
 Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 
+## Sonra konuşulacaklar (öncelikli)
+
+- [ ] **Geçiş ücretleri (köprü, tünel, otoyol, havalimanı girişi, otopark), 2026-12-05 kullanıcı kararıyla ertelendi.** Araştırma: sektörde fiyat sabit ve her şey dahil (Blacklane, Trip.com). Google Routes API'nin geçiş ücreti desteklediği ülkeler arasında Türkiye yok, en fazla "ücretli yol var, tutar bilinmiyor" döner. Öneri: kendi ücret tablomuz (`toll_points`), fiyata gömülü, şoföre komisyonsuz aktarım. Açık sorular: müşteriye gömülü mü ayrı satır mı, komisyon uygulanır mı, havalimanı otoparkı eklenir mi.
+
+## B2B/B2C modülleri (K-94 ... K-99)
+
+- [ ] Tasarım onayı: `docs/superpowers/specs/2026-12-05-b2b-b2c-moduller-design.md`.
+- [ ] (K-95) Kart fiyatı / nakitte %10 indirim kurgusunun 5464 s. Kanun m.17'ye uygunluğu (`hukukcu_sorulari.md` 18). Teyide kadar özellik ayarla kapatılabilir.
+- [ ] (K-95) Platformun yalnızca %25'i faturalaması, şoförün %75'i belgelemesi (`muhasebeci_sorulari.md` 15).
+- [ ] (K-94) U-ETDS: şirket kullanıcı bilgileri, yolcu bildirimi teknik dokümanı (tarifesiz yolcu), kimlik verisi saklama süresi, 2 saat / 1 saat kuralının güncel durumu, ayrı TÜRSAB bildirimi var mı (`hukukcu_sorulari.md` 19).
+- [ ] (K-96) Otelin misafirden nakit tahsil edip platforma kartla ödemesi ve %10 payın faturalanması (`muhasebeci_sorulari.md` 16, `hukukcu_sorulari.md` 20).
+- [ ] (K-98) Dönüş kuponu iletisi için İYS kaydı ve pazarlama onay metni (`hukukcu_sorulari.md` 21).
+
 ## Ödeme
 
 - [ ] PayTR: EUR tahsilatının EUR olarak şirket hesabına geçtiğinin yazılı teyidi.
@@ -240,4 +253,11 @@ Hukukçu ve muhasebeciye sorulacaklar ayrı dosyalarda toplanır: `docs/hukukcu_
 - [ ] Yurt dışı SMS ücreti yüksek (Netgsm sitesi, 2026-12-05, ÖİV+KDV dahil, adet başı): Kademe 1 10,02 TL (Almanya, Birleşik Krallık, Fransa, İtalya, İspanya, İsviçre, Polonya, Portekiz, İsveç, Japonya, Güney Kore, Çin, Brezilya), Kademe 2 16,96 TL (Hollanda, Belçika, BAE), Kademe 3 33,15 TL (Suudi Arabistan, İsrail, Irak, Ukrayna), Kademe 4 65,53 TL (Rusya, Mısır, İran). ABD listede yok. Paket SMS'leri yurt dışında geçmez. WhatsApp bilgilendirme iletisi aynı ülkelerde 1–3,5 TL olduğundan yabancı numaraya SMS yedeği WhatsApp'ın 3–25 katı; yedeğin yalnızca Türkiye numaralarıyla sınırlanması ya da tutar tavanı kararı bekliyor.
 - [ ] Yurt dışı arama ücreti (Netgsm ses tarifesi, 2026-12-05, dakika başı, sabit/mobil ayrımı yok): Almanya 3,85, Fransa 3,95, İtalya 0,24, ABD 0,41, Suudi Arabistan 7,19, BAE 12,86, Hollanda 20,40, Birleşik Krallık 26,60, Rusya 49,78 TL. Maskeli aramada iki bacak ücretlenir (yurt içi bacak 1,10 TL/dk). Paket dakikaları yurt dışında geçmez.
 - [ ] SMS yedeğinde Kiril, Arapça, Çince metinler: Netgsm `encoding: TR` ile Unicode karakterlerin gönderimi canlıda denenecek (gerekirse Unicode kodlama).
+- [ ] (Ertelendi, K-93) İletişim maliyeti optimizasyonu. Netgsm'de kalınıyor; aşağıdakiler hacim artınca yeniden değerlendirilecek (tetikleyici: aylık WhatsApp+SMS+arama gideri yaklaşık 3.000 TL'yi ya da aylık 3.000 iletiyi aşınca, ya da yabancı numaraya SMS yedeği ilk büyük faturayı getirince). Tahmini kazanç ~1.500 TL/ay (300 transfer varsayımı, kesin değil):
+  1. Yabancı numaraya SMS yedeği yerine e-posta yedeği (SMS yalnızca TR numaralarına): en büyük kalem; yurt dışı SMS 10–65 TL/adet.
+  2. Transfer başına 2–3 ileti (atandı + takip bağlantısı, geldi, bulunamadı); sürücü kartı, yola çıktı, buluşma rehberi takip sayfasında kalır.
+  3. Müşteri-başlatmalı WhatsApp ("WhatsApp'tan yazın" bağlantısı, 24 saatlik pencerede serbest yanıt; Meta aylık 1.000 service mesajı ücretsiz, Ekim 2026 kuralı resmi sayfada doğrulanmadı). Gelen mesaj webhook'u gerekir.
+  4. Yabancı numaralarda maskeli arama kısıtı (pencere 3 saat → 1 saat, saatte 6 → 3, ya da yabancıda destek WhatsApp'ına yönlendirme). Yurt dışı arama 3,85 (Almanya) – 49,78 (Rusya) TL/dk.
+  5. Meta Cloud API'ye doğrudan geçiş: ileti başına ~1,4–2,3 kat ucuz (Meta rakamları üçüncü taraf bloglardan, resmi CSV okunamadı; kur 45 varsayımı), ama Meta işletme doğrulaması, USD kartı, yurt dışı fatura ve şablon yönetimi gerekir. Aylık 3.000 iletiden sonra değerlendirilir.
+  6. Netgsm'den kurumsal WhatsApp fiyatı istenmesi.
 - [ ] Destek numaraları (müşteri telefon/WhatsApp, çalışma saati, sürücü operasyon hattı) admin Ayarlar'dan girilecek.

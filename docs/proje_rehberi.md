@@ -61,6 +61,7 @@ Tam liste: `kararlar.md` (K-01 ... K-55). Son eklenenler (2026-10-31, 2026-11-02
 | K-35 | VIP Minibüs ayrı araç tipi | Uygulandı (çarpan 2,40 kesin, K-88) |
 | K-88 | Kur (müşteri efektif satış, hakediş alış), kesin araç çarpanları, nakit işte yolcu gelmedi kararı | Uygulandı 2026-11-30 (migration 0027) |
 | K-89 | Sürücü web paneli: web'den başvuru, hakediş dökümü (Excel/PDF), belgeler, hesap ve araçlar | Uygulandı 2026-11-30 |
+| K-94..K-99 | 2 saat + U-ETDS, hibrit ödeme ve %25 komisyon, otel/villa portalı, havalimanı buluşma noktası, dönüş kuponu, boş dönüş önceliği (tasarım `superpowers/specs/2026-12-05-b2b-b2c-moduller-design.md`) | Kararlar alındı 2026-12-05; tasarım onayı ve hukukçu/muhasebeci teyidi bekliyor, uygulanmadı |
 | K-92 | Uygulamasız müşteriye WhatsApp (olmazsa SMS) yolculuk bildirimi, maskeli arama (Netgsm santral), destek hatları (web, uygulama, bildirim, sürücü) | Uygulandı 2026-12-05; Netgsm hesapları ve numaralar canlıda girilecek |
 | K-91 | Anlık çağırma yok; rezervasyon alış saatinden en az 1 saat önce (web, mobil, admin; teklif aşamasında da) | Uygulandı 2026-12-01 |
 | K-90 | Sürücü paneli `driver.` alan adında, admin `ADMIN_HOST` bağlı; yeni cihaz SMS'i, cihaz listesi, tüm cihazlardan çıkış, sürücü web oturumu 14 gün | Uygulandı 2026-11-30 |
