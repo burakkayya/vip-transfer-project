@@ -1334,9 +1334,9 @@ export function errorText(e: unknown): string {
       return t("errors.too_many_requests_wait", { minutes: Math.max(1, Math.ceil(e.retryAfter / 60)) });
     }
     const key = `errors.${e.code}` as Key;
-    // K-91: ön süre hatalarında metin gerçek süreyi (en az 1 saat, ayara göre daha uzun) söyler.
+    // K-91: ön süre hatalarında metin gerçek süreyi (en az 2 saat, ayara göre daha uzun) söyler.
     const detailHours = (e.details as { hours?: unknown } | undefined)?.hours;
-    const hours = typeof detailHours === "number" ? detailHours : 1;
+    const hours = typeof detailHours === "number" ? detailHours : 2;
     return key in dict ? t(key, { hours }) : e.code === "network" ? dict["errors.network"] : dict["errors.unknown"];
   }
   return dict["errors.unknown"];

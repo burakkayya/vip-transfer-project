@@ -78,8 +78,8 @@ export default function Book() {
   const [at, setAt] = useState(inHours(24));
   const [roundTrip, setRoundTrip] = useState(false);
   const [returnAt, setReturnAt] = useState(inHours(24 * 8));
-  // K-91: anlık çağırma yok; rezervasyon en az `leadHours` saat önceden yapılır (sunucudan okunur, yasal alt sınır 1).
-  const [leadHours, setLeadHours] = useState(1);
+  // K-91: anlık çağırma yok; rezervasyon en az `leadHours` saat önceden yapılır (sunucudan okunur, yasal alt sınır 2).
+  const [leadHours, setLeadHours] = useState(2);
   const [pax, setPax] = useState(2);
   const [lug, setLug] = useState(2);
   const [quotes, setQuotes] = useState<Record<string, Quote | ApiError>>({});

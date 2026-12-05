@@ -14,7 +14,7 @@ export function useApiError() {
         if (e.code === "too_many_requests" && e.retryAfter) {
           return t("too_many_requests_wait", { minutes: Math.max(1, Math.ceil(e.retryAfter / 60)) });
         }
-        // K-91: ön süre hatalarında metin gerçek süreyi (ayara göre 1 saat ya da daha uzun) söyler.
+        // K-91: ön süre hatalarında metin gerçek süreyi (ayara göre 2 saat ya da daha uzun) söyler.
         const hours = typeof e.details?.hours === "number" ? e.details.hours : 1;
         return t.has(e.code) ? t(e.code, { hours }) : t("unknown");
       }
@@ -87,7 +87,7 @@ export function useSupport(): Support | null {
 
 /** K-91: rezervasyon zamanı kuralları. Mevzuat gereği anlık çağırma yoktur; en az ön süre sunucudan okunur. */
 export type BookingRules = { min_lead_hours: number; daily_min_lead_hours: number; instant_allowed: boolean };
-const DEFAULT_RULES: BookingRules = { min_lead_hours: 1, daily_min_lead_hours: 24, instant_allowed: false };
+const DEFAULT_RULES: BookingRules = { min_lead_hours: 2, daily_min_lead_hours: 24, instant_allowed: false };
 let rulesCache: BookingRules | null = null;
 
 export function useBookingRules(): BookingRules {

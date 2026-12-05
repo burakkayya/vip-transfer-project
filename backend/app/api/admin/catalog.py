@@ -469,8 +469,12 @@ def put_setting(key: str, body: SettingIn, staff: AdminOnly, db: DbSession, ip: 
     if type(body.value) is not type(default):
         raise DomainError(f"değer türü {type(default).__name__} olmalı", code="invalid_setting_type")
     _check_document_list(key, body.value)
-    if key == "scheduled_min_lead_hours" and not 1 <= body.value <= 72:
-        raise DomainError("ön süre 1-72 saat arasında olmalı (yasal alt sınır 1 saat)", code="invalid_setting_value")
+    if key == "scheduled_min_lead_hours" and not 2 <= body.value <= 72:
+        raise DomainError("ön süre 2-72 saat arasında olmalı (yasal alt sınır 2 saat)", code="invalid_setting_value")
+    if key == "uetds_submit_before_minutes" and not 60 <= body.value <= 1440:
+        raise DomainError("U-ETDS bildirim süresi 60-1440 dakika arasında olmalı", code="invalid_setting_value")
+    if key == "unassigned_alarm_hours" and not 2 <= body.value <= 24:
+        raise DomainError("sürücüsüz iş alarmı 2-24 saat arasında olmalı", code="invalid_setting_value")
     _check_override_percents(db, key, body.value)
     value = _check_support_value(key, body.value)
     system_settings.put(db, key, value, staff.id, ip)

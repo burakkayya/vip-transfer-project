@@ -99,9 +99,9 @@ export default function NewBookingPage() {
   const [copied, setCopied] = useState<string | null>(null);
 
   const daily = service === "gunluk";
-  // K-91: alış zamanı en erken şimdi + en az ön süre (sunucudan; yasal alt sınır 1 saat). Saat Türkiye saatiyle (UTC+3).
+  // K-91: alış zamanı en erken şimdi + en az ön süre (sunucudan; yasal alt sınır 2 saat). Saat Türkiye saatiyle (UTC+3).
   const rules = useData<{ min_lead_hours: number }>("booking-rules");
-  const minLead = rules.data?.min_lead_hours ?? 1;
+  const minLead = rules.data?.min_lead_hours ?? 2;
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setClock(Date.now()), 30_000);
