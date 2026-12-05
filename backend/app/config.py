@@ -9,7 +9,7 @@ from typing import Literal
 from functools import lru_cache
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from pydantic import field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Yalnızca geliştirme ve test için. Üretimde bu değerlerle uygulama açılmaz.
@@ -197,6 +197,14 @@ class Settings(BaseSettings):
     # Yalnızca gelen uçuş takip edildiği için müşteri zaten yoldadır; metin "değişebilir" der, söz vermez.
     flight_customer_delay_minutes: int = 30
 
+    # K-94 U-ETDS (tarifesiz/arızi yolcu taşımacılığı) bildirimi, şirketin U-ETDS kurum kullanıcısıyla.
+    # "off": bildirim yok. "fake": yalnızca testler (bellekte). "soap": canlı web servisi. Kullanıcı ve parola
+    # yalnızca ortam değişkeninden; parola loga ve hata iletisine yazılmaz.
+    uetds_provider: Literal["off", "fake", "soap"] = "off"
+    uetds_username: str = ""
+    uetds_password: SecretStr = SecretStr("")
+    uetds_endpoint: str = ""
+
     # K-62 sohbet çevirisi: "google" (Cloud Translation Basic), "fake" (yalnızca testler), "off" (kapalı).
     translation_provider: Literal["google", "fake", "off"] = "off"
     translation_api_key: str = ""
@@ -376,6 +384,14 @@ class Settings(BaseSettings):
         if self.whatsapp_provider == "netgsm" and len(self.whatsapp_webhook_secret.encode("utf-8")) < 24:
             raise ValueError("WhatsApp açıkken teslim bildirimi gizli değeri en az 24 bayt olmalı "
                              "(GETAWAY_WHATSAPP_WEBHOOK_SECRET)")
+        if self.uetds_provider == "fake":
+            raise ValueError("üretimde sahte U-ETDS sağlayıcısı kullanılamaz (GETAWAY_UETDS_PROVIDER)")
+        if self.uetds_provider == "soap" and not (
+                self.uetds_username and self.uetds_password.get_secret_value() and self.uetds_endpoint):
+            raise ValueError("U-ETDS açıkken kullanıcı, parola ve servis adresi boş olamaz "
+                             "(GETAWAY_UETDS_USERNAME, GETAWAY_UETDS_PASSWORD, GETAWAY_UETDS_ENDPOINT)")
+        if self.uetds_provider == "soap" and not self.uetds_endpoint.startswith("https://"):
+            raise ValueError("üretimde U-ETDS servis adresi https:// olmalı (GETAWAY_UETDS_ENDPOINT)")
         if self.call_provider == "console":
             raise ValueError("üretimde konsol arama sağlayıcısı kullanılamaz (GETAWAY_CALL_PROVIDER)")
         if self.call_provider == "netgsm" and not self.netsantral_trunk:

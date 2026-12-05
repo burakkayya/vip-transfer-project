@@ -4,12 +4,18 @@
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
+import httpx
+import pytest
+from pydantic import SecretStr
 from sqlalchemy import func, select, text
 
+from app.errors import DomainError, ServiceUnavailable
 from app.models import Booking, BookingPassenger, SystemSetting
+from app.providers import uetds
 from app.services import booking_rules, jobs, passengers, system_settings
 from tests.conftest import booking_body, future, otp_login, passenger_list, random_phone, region_id, staff_headers
 
@@ -265,3 +271,161 @@ def test_export_masks_id_number_and_anonymize_deletes(client, db):
     privacy.anonymize_customer(db, c, datetime.now(timezone.utc))
     db.commit()
     assert _passenger_rows(db, code) == 0
+
+
+# --- U-ETDS sağlayıcısı (Görev 3) ---------------------------------------------
+
+_PW = "cok-gizli-uetds-parolasi"
+
+
+def _trip(**over) -> uetds.UetdsTrip:
+    base = {
+        "departure_at": datetime(2026, 12, 20, 7, 30, tzinfo=timezone.utc),
+        "from_place": "İstanbul Havalimanı", "to_place": "Sultanahmet, Fatih", "plate": "34ABC123",
+        "driver_first_name": "Ali", "driver_last_name": "Yılmaz", "driver_tc": "10000000146",
+        "passengers": [passengers.PassengerInput("Anna", "Schmidt", "DE", "K", "C01X000T47"),
+                       passengers.PassengerInput("Mehmet", "Kaya", "TR", "E", "10000000146")],
+        "ref": "leg-1",
+    }
+    return uetds.UetdsTrip(**{**base, **over})
+
+
+def test_fake_provider_roundtrip():
+    fake = uetds.reset_fake_uetds()
+    trip = _trip()
+    ref = fake.create(trip)
+    assert ref and fake.trips[ref] == trip
+    moved = _trip(plate="34XYZ987")
+    fake.update(ref, moved)
+    fake.cancel(ref, "müşteri iptal etti")
+    assert [c[0] for c in fake.calls] == ["create", "update", "cancel"]
+    assert fake.trips[ref] == moved and fake.cancelled[ref] == "müşteri iptal etti"
+
+    fake.fail_next = ServiceUnavailable("U-ETDS yanıt vermedi")
+    with pytest.raises(ServiceUnavailable):
+        fake.create(trip)
+    assert fake.fail_next is None  # tek seferlik
+    assert fake.create(trip) != ref
+
+
+def test_get_uetds_provider_by_setting(monkeypatch):
+    from app.config import get_settings
+    s = get_settings()
+    monkeypatch.setattr(s, "uetds_provider", "off")
+    assert uetds.get_uetds_provider() is None
+    monkeypatch.setattr(s, "uetds_provider", "fake")
+    fake = uetds.reset_fake_uetds()
+    assert uetds.get_uetds_provider() is fake
+    monkeypatch.setattr(s, "uetds_provider", "soap")
+    monkeypatch.setattr(s, "uetds_username", "kurum")
+    monkeypatch.setattr(s, "uetds_password", SecretStr(_PW))
+    monkeypatch.setattr(s, "uetds_endpoint", "https://uetds.example.test/arizi")
+    assert isinstance(uetds.get_uetds_provider(), uetds.SoapUetdsProvider)
+    monkeypatch.setattr(s, "uetds_password", SecretStr(""))
+    with pytest.raises(RuntimeError):
+        uetds.get_uetds_provider()
+
+
+def test_uetds_soap_requires_credentials_in_prod(tmp_path):
+    from pydantic import ValidationError
+
+    from tests.test_security_config import _prod
+
+    sa = tmp_path / "sa.json"
+    sa.write_text("{}", encoding="utf-8")
+    assert _prod(str(sa)).uetds_provider == "off"
+    with pytest.raises(ValidationError, match="GETAWAY_UETDS"):
+        _prod(str(sa), uetds_provider="soap", uetds_endpoint="https://u.example.test")
+    with pytest.raises(ValidationError, match="https"):
+        _prod(str(sa), uetds_provider="soap", uetds_username="kurum", uetds_password=_PW,
+              uetds_endpoint="http://u.example.test")
+    with pytest.raises(ValidationError, match="sahte U-ETDS"):
+        _prod(str(sa), uetds_provider="fake")
+    s = _prod(str(sa), uetds_provider="soap", uetds_username="kurum", uetds_password=_PW,
+              uetds_endpoint="https://u.example.test")
+    assert _PW not in repr(s)
+
+
+def _soap_ok(op: str, ref: str = "998877") -> str:
+    return (f'<?xml version="1.0"?><S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body>'
+            f'<ns2:{op}Response xmlns:ns2="{uetds.SOAP_NS}"><return><sonucKodu>0</sonucKodu>'
+            f'<sonucMesaji>İşlem başarılı</sonucMesaji><uetdsSeferReferansNo>{ref}</uetdsSeferReferansNo>'
+            f'</return></ns2:{op}Response></S:Body></S:Envelope>')
+
+
+def _soap_err(op: str, msg: str) -> str:
+    return (f'<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body>'
+            f'<ns2:{op}Response xmlns:ns2="{uetds.SOAP_NS}"><return><sonucKodu>12</sonucKodu>'
+            f'<sonucMesaji>{msg}</sonucMesaji></return></ns2:{op}Response></S:Body></S:Envelope>')
+
+
+def _soap(handler) -> uetds.SoapUetdsProvider:
+    return uetds.SoapUetdsProvider(endpoint="https://uetds.example.test/arizi", username="kurum",
+                                   password=_PW, transport=httpx.MockTransport(handler))
+
+
+def _op(request: httpx.Request) -> str:
+    return request.headers["SOAPAction"].strip('"')
+
+
+def test_soap_envelope_contains_passengers(caplog):
+    prov = _soap(lambda r: httpx.Response(200, text=_soap_ok(_op(r))))
+    p = _trip().passengers[0]
+    env = prov._envelope(uetds.OP_ADD_PASSENGER, prov._passenger_params("998877", p))
+    assert "C01X000T47" in env and ">DE<" in env and "Schmidt" in env and "998877" in env
+    assert _PW not in env and "kurum" not in env
+
+    sent: list[httpx.Request] = []
+
+    def ok(request):
+        sent.append(request)
+        return httpx.Response(200, text=_soap_ok(_op(request)))
+
+    caplog.set_level(logging.DEBUG)
+    prov = _soap(ok)
+    assert prov.create(_trip()) == "998877"
+    ops = [_op(r) for r in sent]
+    assert ops == [uetds.OP_ADD_TRIP, uetds.OP_ADD_STAFF, uetds.OP_ADD_PASSENGER, uetds.OP_ADD_PASSENGER]
+    body = sent[0].content.decode()
+    assert "34ABC123" in body and "2026-12-20" in body and "10:30" in body  # İstanbul saati
+    assert _PW in body  # kimlik bilgisi yalnızca giden istekte
+    logs = caplog.text
+    assert _PW not in logs and "C01X000T47" not in logs and "10000000146" not in logs
+
+    sent.clear()
+    prov.update("998877", _trip(plate="34XYZ987"))
+    prov.cancel("998877", "müşteri iptal etti")
+    assert [_op(r) for r in sent] == [uetds.OP_UPDATE_TRIP, uetds.OP_CANCEL_TRIP]
+    assert "34XYZ987" in sent[0].content.decode() and "müşteri iptal etti" in sent[1].content.decode()
+
+
+def test_soap_error_mapping(caplog):
+    caplog.set_level(logging.DEBUG)
+    rejected = _soap(lambda r: httpx.Response(200, text=_soap_err(_op(r), "C01X000T47 nolu yolcu hatalı plaka")))
+    with pytest.raises(uetds.UetdsRejected) as exc:
+        rejected.cancel("998877", "x")
+    assert "hatalı plaka" in exc.value.message
+    assert isinstance(exc.value, DomainError) and not isinstance(exc.value, ServiceUnavailable)
+
+    # Yolcu eklenemezse açılan sefer geri alınır (yeniden denemede çift sefer kalmasın), hata korunur.
+    sent: list[str] = []
+
+    def passenger_fails(request):
+        sent.append(_op(request))
+        if _op(request) == uetds.OP_ADD_PASSENGER:
+            return httpx.Response(200, text=_soap_err(uetds.OP_ADD_PASSENGER, "C01X000T47 kimlik no geçersiz"))
+        return httpx.Response(200, text=_soap_ok(_op(request)))
+
+    with pytest.raises(uetds.UetdsRejected) as exc:
+        _soap(passenger_fails).create(_trip())
+    assert "C01X000T47" not in exc.value.message  # kimlik no iletiden ayıklanır
+    assert sent[-1] == uetds.OP_CANCEL_TRIP
+
+    for handler in (lambda r: httpx.Response(503, text="bakım"),
+                    lambda r: httpx.Response(500, text="<S:Envelope/>"),
+                    lambda r: httpx.Response(200, text="html değil xml"),
+                    lambda r: (_ for _ in ()).throw(httpx.ReadTimeout("zaman aşımı", request=r))):
+        with pytest.raises(ServiceUnavailable):
+            _soap(handler).cancel("998877", "x")
+    assert _PW not in caplog.text
+    assert uetds.TIMEOUT_SECONDS == 15
