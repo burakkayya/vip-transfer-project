@@ -24,6 +24,7 @@ from app.models.enums import DocumentOwner, DocumentStatus, DriverStatus, Review
 from app.providers.storage import get_storage
 from app.security.crypto import mask_phone
 from app.services import audit, dispatch, documents, system_settings
+from app.services.passengers import is_valid_tc
 
 router = APIRouter(tags=["admin:fleet"])
 
@@ -44,6 +45,8 @@ def _driver_row(db, d: Driver, today: date) -> dict:
         "photo_status": d.photo_status if d.photo_key else None,
         "photo_reject_reason": d.photo_reject_reason,
         "photo_version": photo_version(d),
+        # K-94: U-ETDS için T.C. kimlik no (şifreli); yalnızca son 3 hane görünür.
+        "national_id_masked": "********" + d.national_id[-3:] if d.national_id else None,
         "created_at": d.created_at,
     }
 
@@ -128,6 +131,26 @@ def review_driver_photo(driver_id: uuid.UUID, body: PhotoReviewIn, staff: OpsSta
     d.photo_reviewed_by = staff.id
     audit.record(db, actor_id=staff.id, action="driver.photo_review", entity_type="driver", entity_id=d.id,
                  changes={"approve": body.approve, "reason": d.photo_reject_reason}, ip=ip)
+    db.commit()
+    return _driver_row(db, d, local_date(now))
+
+
+class NationalIdIn(BaseModel):
+    national_id: str = Field(min_length=11, max_length=11)
+
+
+@router.put("/drivers/{driver_id}/national-id")
+def set_driver_national_id(driver_id: uuid.UUID, body: NationalIdIn, staff: OpsStaff, db: DbSession, ip: ClientIp,
+                           now: Now):
+    """K-94: sürücünün T.C. kimlik no'su (U-ETDS sefer bildirimi). Doğrulanır, şifreli saklanır; denetim kaydı ve
+    log değeri içermez. Kimlik hatalı nedeniyle bekleyen bildirimler sonraki dakikalık çalıştırmada kendiliğinden denenir."""
+    if not is_valid_tc(body.national_id):
+        raise DomainError("TC kimlik numarası geçersiz", code="invalid_tc_number")
+    d = db.get(Driver, driver_id, with_for_update={"of": Driver})
+    if d is None:
+        raise NotFound("sürücü bulunamadı")
+    d.national_id = body.national_id
+    audit.record(db, actor_id=staff.id, action="driver.national_id_set", entity_type="driver", entity_id=d.id, ip=ip)
     db.commit()
     return _driver_row(db, d, local_date(now))
 

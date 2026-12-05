@@ -58,6 +58,9 @@ test("admin manuel rezervasyon: müşteri ekle, fiyat, oluştur, elle tahsilat",
   // Geliştirme sunucusunda sayfa ilk açılışta derlenir.
   await expect(page.getByRole("heading", { level: 1, name: `Rezervasyon ${code}` })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Admin girişi · WhatsApp")).toBeVisible();
+  // K-94: bacak kartında U-ETDS rozeti (sağlayıcı kapalı/bekliyor/atanmamış fark etmez) ve maskeli yolcu kimlikleri
+  await expect(page.getByRole("columnheader", { name: "U-ETDS" })).toBeVisible();
+  await expect(page.getByTestId("uetds-1").locator(".badge")).toBeVisible();
   await page.getByLabel(/^Dekont \/ makbuz/).fill("DEKONT-E2E");
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Tahsilatı kaydet" }).click();

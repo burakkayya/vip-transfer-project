@@ -1018,3 +1018,77 @@ def test_reassigned_to_driver_without_tc_creates_once_tc_entered(client, db, ops
     assert sub.status == "gonderildi" and sub.trip_ref != old_ref and str(sub.driver_id) == second
     assert _old_ref_cancels(fake_uetds, old_ref) == 1
     assert _leg_ops(fake_uetds, leg.id) == ["create", "cancel", "create"]
+
+
+def _detail(client, ops, code_id):
+    r = client.get(f"{API}/admin/bookings/{code_id}", headers=ops)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_admin_sees_uetds_status_and_can_retry(client, db, ops, fake_uetds, alarms):
+    driver_id = _driver(client, db, ops, tc=None)
+    _, code, leg = _assigned(client, db, ops, driver_id)
+    booking_id = str(leg.booking_id)
+    now = leg.pickup_at - timedelta(minutes=115)
+
+    # Gönderim zamanı gelmeden: bekliyor, hata yok. Yolcu kimliği maskeli.
+    d = _detail(client, ops, booking_id)
+    assert d["uetds"][0]["leg_id"] == str(leg.id)
+    assert d["uetds"][0]["status"] == "bekliyor" and d["uetds"][0]["error"] is None
+    assert d["passengers"] and all(p["id_number"].startswith("*") and len(p["id_number"]) >= 4
+                                   for p in d["passengers"])
+    plain = [p.id_number for p in db.get(Booking, uuid.UUID(booking_id)).passengers]
+    assert all(x not in json.dumps(d) for x in plain)
+    assert all(p["id_number"][-3:] == x[-3:] for p, x in zip(d["passengers"], plain))
+
+    # Sürücü T.C.'si yok: hata + kod.
+    jobs.submit_uetds(db, now)
+    d = _detail(client, ops, booking_id)
+    assert d["uetds"][0]["status"] == "hata" and d["uetds"][0]["error"] == "surucu_tc_eksik"
+
+    # Elle yeniden dene: operasyon rolü; destek rolü yapamaz; olmayan bacak 404.
+    support = staff_headers(client, db, ["destek"])
+    assert client.post(f"{API}/admin/legs/{leg.id}/uetds/retry", headers=support).status_code == 403
+    assert client.post(f"{API}/admin/legs/{uuid.uuid4()}/uetds/retry", headers=ops).status_code == 404
+    d0 = db.get(Driver, uuid.UUID(driver_id))
+    d0.national_id = VALID_TC
+    db.commit()
+    r = client.post(f"{API}/admin/legs/{leg.id}/uetds/retry", headers=ops)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "hata" and _sub(db, leg.id).attempts == 0
+    jobs.submit_uetds(db, now + timedelta(minutes=1))
+    d = _detail(client, ops, booking_id)
+    assert d["uetds"][0]["status"] == "gonderildi" and d["uetds"][0]["error"] is None
+
+    # Gönderilmiş bacak yeniden denenirse zaten gönderilmiş kalır; kaydı olmayan bacak 404.
+    _, code2 = _paid(client, db)
+    leg2 = _booking(db, code2).legs[0]
+    assert client.post(f"{API}/admin/legs/{leg2.id}/uetds/retry", headers=ops).status_code == 404
+    assert _detail(client, ops, str(leg2.booking_id))["uetds"][0]["status"] == "atanmamis"
+
+
+def test_admin_driver_national_id_set_mask_invalid(client, db, ops, fake_uetds, alarms):
+    driver_id = _driver(client, db, ops, tc=None)
+    url = f"{API}/admin/drivers/{driver_id}/national-id"
+    assert client.get(f"{API}/admin/drivers/{driver_id}", headers=ops).json()["national_id_masked"] is None
+
+    r = client.put(url, headers=ops, json={"national_id": "12345678901"})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_tc_number", r.text
+    assert db.get(Driver, uuid.UUID(driver_id)).national_id is None
+
+    support = staff_headers(client, db, ["destek"])
+    assert client.put(url, headers=support, json={"national_id": VALID_TC}).status_code == 403
+
+    r = client.put(url, headers=ops, json={"national_id": VALID_TC})
+    assert r.status_code == 200, r.text
+    assert r.json()["national_id_masked"] == "********" + VALID_TC[-3:]
+    db.expire_all()
+    assert db.get(Driver, uuid.UUID(driver_id)).national_id == VALID_TC
+    detail = client.get(f"{API}/admin/drivers/{driver_id}", headers=ops).json()
+    assert detail["national_id_masked"] == "********" + VALID_TC[-3:] and VALID_TC not in json.dumps(detail)
+
+    from app.models import AuditLog
+    logs = list(db.scalars(select(AuditLog).where(AuditLog.action == "driver.national_id_set",
+                                                  AuditLog.entity_id == driver_id)))
+    assert len(logs) == 1 and VALID_TC not in json.dumps(logs[0].changes or {})

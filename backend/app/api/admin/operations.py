@@ -18,12 +18,12 @@ from app.api.deps import ClientIp, DbSession, Now, OpsOrFinance, OpsOrSupport, O
 from app.api.schemas import BookingOut, MoneyStr
 from app.errors import NotFound
 from app.localtime import LOCAL_TZ
-from app.models import Booking, BookingLeg, DispatchOffer, Driver, DriverLedger, Payment, TripEvent
+from app.models import Booking, BookingLeg, DispatchOffer, Driver, DriverLedger, Payment, TripEvent, UetdsSubmission
 from app.models.enums import BookingSource, BookingStatus, LegStatus, PaymentStatus, RoleCode, ServiceType, TripEventType
 from app.providers.routing import Point, haversine_km
 from app.providers.payments import get_payment_provider
 from app.security.crypto import mask_phone
-from app.services import bookings, daily_rental, dispatch, eta, live_location, ratings
+from app.services import audit, bookings, daily_rental, dispatch, eta, live_location, ratings, uetds
 
 router = APIRouter(tags=["admin:operations"])
 
@@ -166,6 +166,23 @@ def _day_usage(db, b: Booking) -> list[dict] | None:
     return out
 
 
+def _uetds_out(db, b: Booking) -> list[dict]:
+    """K-94: bacak başına U-ETDS durumu. `error` zaten maskeli (yer tutucu iletisi gösterilmez)."""
+    subs = {s.booking_leg_id: s for s in db.scalars(
+        select(UetdsSubmission).where(UetdsSubmission.booking_leg_id.in_([leg.id for leg in b.legs])))}
+    out = []
+    for leg in b.legs:
+        sub = subs.get(leg.id)
+        status = uetds.leg_status(db, leg)
+        error = sub.last_error if sub is not None and status == "hata" and sub.last_error != uetds.IN_FLIGHT else None
+        out.append({"leg_id": str(leg.id), "status": status, "error": error})
+    return out
+
+
+def _mask_id(no: str) -> str:
+    return "*" * max(len(no) - 3, 0) + no[-3:]
+
+
 @router.get("/bookings/{booking_id}")
 def booking_detail(booking_id: uuid.UUID, staff: OpsOrSupport, db: DbSession):
     b = _booking(db, booking_id)
@@ -183,6 +200,11 @@ def booking_detail(booking_id: uuid.UUID, staff: OpsOrSupport, db: DbSession):
         "commission_rate": str(b.commission_rate),
         "price_eur": f"{b.price_eur:.2f}",
         "cancel_reason": b.cancel_reason,
+        "uetds": _uetds_out(db, b),
+        # K-94: U-ETDS yolcu listesi (24 saat sonra silinir); kimlik no yalnızca son 3 hane.
+        "passengers": [{"position": p.position, "first_name": p.first_name, "last_name": p.last_name,
+                        "nationality": p.nationality, "gender": p.gender, "id_number": _mask_id(p.id_number)}
+                       for p in sorted(b.passengers, key=lambda x: x.position)],
         "customer_id": str(b.customer_id),
         "customer_name": (b.customer.full_name[:1] + "***") if b.customer.full_name else None,
         # K-54: kaynak, kanal, ödeme son anı, fiyat değişikliği, ödeme bağlantısı ve paylaşım metni.
@@ -415,6 +437,17 @@ def force_advance(leg_id: uuid.UUID, body: ForceAdvanceIn, staff: OpsStaff, db: 
     if leg.status is LegStatus.COMPLETED:
         live_location.clear(leg)
     return {"leg_id": str(leg.id), "status": leg.status.value}
+
+
+@router.post("/legs/{leg_id}/uetds/retry")
+def uetds_retry(leg_id: uuid.UUID, staff: OpsStaff, db: DbSession, ip: ClientIp, now: Now):
+    """K-94: U-ETDS bildirimini elle yeniden dene; kayıt sonraki dakikalık çalıştırmada işlenir."""
+    leg = _leg(db, leg_id)
+    if uetds.request_retry(db, leg.id, now) is None:
+        raise NotFound("bu bacak için yeniden denenecek U-ETDS kaydı yok", code="uetds_submission_missing")
+    audit.record(db, actor_id=staff.id, action="uetds.retry", entity_type="booking_leg", entity_id=leg.id, ip=ip)
+    db.commit()
+    return {"leg_id": str(leg.id), "status": uetds.leg_status(db, leg)}
 
 
 @router.get("/drivers/online")
