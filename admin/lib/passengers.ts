@@ -25,7 +25,7 @@ export interface PassengerRow {
   idNumber: string;
   /** Ad ve soyad elle değiştirildi: ilk satır artık yolcu adından doldurulmaz. */
   nameTouched?: boolean;
-  /** Uyruk elle seçildi: artık müşterinin ülkesini izlemez. */
+  /** Satıra bilgi girildi ya da uyruk seçildi: uyruk artık müşterinin ülkesini izlemez. */
   natTouched?: boolean;
 }
 
@@ -77,12 +77,16 @@ export function derivePassengers(rows: PassengerRow[], count: number, country: s
   });
 }
 
-/** Bir satırı değiştirir; değişen alan elle girilmiş sayılır. Saklanan dizi görünen satırlarla güncellenir. */
+/**
+ * Bir satırı değiştirir; değişen alan elle girilmiş sayılır. Saklanan dizi görünen satırlarla güncellenir.
+ * Satıra herhangi bir bilgi girilince uyruk o anki değerinde dondurulur: müşteri sonradan ülkeyi (para birimini)
+ * değiştirse de girilmiş TC numarası olan yolcu sessizce başka uyruğa geçmez.
+ */
 export function patchPassenger(shown: PassengerRow[], stored: PassengerRow[], index: number, patch: Partial<PassengerRow>): PassengerRow[] {
   const next = [...shown, ...stored.slice(shown.length)];
   const touched: Partial<PassengerRow> = {};
   if ("firstName" in patch || "lastName" in patch) touched.nameTouched = true;
-  if ("nationality" in patch) touched.natTouched = true;
+  touched.natTouched = true; // görünen uyruk (next[index].nationality) artık müşterinin ülkesini izlemez
   next[index] = { ...next[index], ...patch, ...touched };
   return next;
 }

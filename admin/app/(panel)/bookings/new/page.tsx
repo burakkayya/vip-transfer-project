@@ -413,7 +413,7 @@ export default function NewBookingPage() {
         {daily ? (
           <>
             <div className="row end">
-              <Field label="İlk gün başlangıcı (Türkiye saati)" hint="Müşteri sitesinde en az 24 saat önce; admin girişinde en az 1 saat">
+              <Field label="İlk gün başlangıcı (Türkiye saati)" hint={`Müşteri sitesinde en az 24 saat önce; admin girişinde en az ${minLead} saat`}>
                 <input type="datetime-local" value={pickupAt} onChange={(e) => setPickupAt(e.target.value)} />
               </Field>
               <Field label="Gün sayısı">

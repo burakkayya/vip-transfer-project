@@ -245,7 +245,8 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
       errs["flight-return"] = t("flightInvalid");
     setFieldErrors(errs);
     const paxError = pax.validate();
-    const first = errs.name ? "name" : paxError ?? (["flight", "flight-return"] as const).find((k) => errs[k]);
+    // Odak ekrandaki sıraya göre: ad, uçuş alanları, sonra yolcu kimlikleri.
+    const first = (["name", "flight", "flight-return"] as const).find((k) => errs[k]) ?? paxError;
     if (first) {
       document.getElementById(first)?.focus();
       return;

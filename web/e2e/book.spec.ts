@@ -163,6 +163,18 @@ test("passenger identity form has one row per passenger with the legal note", as
   await expectNoAxeViolations(page);
 });
 
+test("changing the customer's country does not re-label a passenger whose ID was entered", async ({ page }) => {
+  await detailsStep(page);
+  await page.fill("#name", "Test Yolcu");
+  await page.fill("#p-1-id", TC[0]);
+  // Müşteri euro ile ödemek için ülkeyi değiştirir: TC girilmiş yolcu Türk kalır, boş satır yeni ülkeyi izler.
+  await page.selectOption("#country", "DE");
+  await expect(page.locator("#p-1-nat")).toHaveValue("TR");
+  await expect(page.locator('label[for="p-1-id"]')).toHaveText("T.C. kimlik no");
+  await expect(page.locator("#p-1-id")).toHaveValue(TC[0]);
+  await expect(page.locator("#p-2-nat")).toHaveValue("DE");
+});
+
 test("invalid TC number shows a field-level error on that passenger", async ({ page }) => {
   await detailsStep(page);
   await page.fill("#name", "Test Yolcu");

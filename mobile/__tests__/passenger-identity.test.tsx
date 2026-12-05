@@ -87,6 +87,18 @@ test("eksik ve geçersiz alanlar ilgili yolcunun altında gösterilir, düzeltin
   ]);
 });
 
+test("bilgi girilmiş satırın uyruğu müşterinin ülkesi değişince değişmez", async () => {
+  await render(<Harness count={2} country="TR" lead="Test Yolcu" />);
+  await fireEvent.changeText(screen.getByTestId("pax-1-id"), "10000000146");
+  // Müşteri ödeme için ülkeyi (para birimini) değiştirir.
+  await screen.rerender(<Harness count={2} country="DE" lead="Test Yolcu" />);
+  expect(ids().rows[0].nationality).toBe("TR");
+  expect(screen.getAllByText("T.C. kimlik no")).toHaveLength(1);
+  // Bilgi girilmemiş satır hâlâ müşterinin ülkesini izler.
+  expect(ids().rows[1].nationality).toBe("DE");
+  expect(screen.getByText("Pasaport no")).toBeTruthy();
+});
+
 test("backend yolcu hatası `position` ile doğru satıra bağlanır", async () => {
   await render(<Harness count={2} country="TR" lead="Test Yolcu" />);
   let handled = false;

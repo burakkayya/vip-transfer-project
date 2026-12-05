@@ -201,6 +201,24 @@ def test_admin_daily_booking_with_manual_payment_and_override(client, db, ops): 
     assert sum(leg.leg_price for leg in booking.legs) == Decimal(new_total)
 
 
+def test_admin_daily_booking_respects_legal_lead_time(client, db, ops):  # noqa: F811
+    """K-94: admin günlük girişinde 24 saat koşulu yok ama yasal en az 2 saat ön süre geçerli."""
+    cid = _admin_customer(client, ops)
+    plan = {k: v for k, v in _quote_body(client, days=1, hours_ahead=6).items() if k != "vehicle_type_code"}
+    minivan = next(q for q in client.post(f"{API}/admin/daily-quotes", headers=ops, json=plan).json()
+                   if q["vehicle_type_code"] == "minivan")
+    body = {**plan, "vehicle_type_code": "minivan", "customer_id": cid, "channel": "telefon",
+            "consent_confirmed": True, "expected_total": minivan["quote"]["total"], "passenger_name": "Hans Müller",
+            "passengers": passenger_list(plan["passenger_count"])}
+    soon = client.post(f"{API}/admin/daily-bookings", headers=ops, json={**body, "start_at": future(1.5)})
+    assert soon.status_code == 400, soon.text
+    err = soon.json()["error"]
+    assert err["code"] == "daily_lead_time_too_short" and err["details"]["hours"] == 2
+    assert "2 saat" in err["message"]
+    ok = client.post(f"{API}/admin/daily-bookings", headers=ops, json={**body, "start_at": future(2.5)})
+    assert ok.status_code == 201, ok.text
+
+
 def test_admin_daily_booking_requires_consent_and_ops_role(client, db, ops):  # noqa: F811
     cid = _admin_customer(client, ops)
     plan = _quote_body(client, days=1)

@@ -44,7 +44,7 @@ from app.models import Booking, Customer, Refund, Region, User, VehicleType
 from app.models.enums import BookingChannel, BookingStatus, BookingType, ManualPaymentMethod, ServiceType
 from app.providers.routing import get_routing
 from app.security.crypto import blind_index, mask_email, mask_phone, normalize_email, normalize_phone
-from app.services import audit, auth, bookings, daily_rental, notifications, payments, quotes, system_settings
+from app.services import audit, auth, booking_rules, bookings, daily_rental, notifications, payments, quotes, system_settings
 
 router = APIRouter(tags=["admin:manual-booking"])
 
@@ -477,9 +477,12 @@ def create_manual_daily_booking(body: AdminDailyBookingIn, staff: OpsStaff, db: 
     req = to_daily_input(db, body)
     if req.country_code is None:
         req = dataclasses.replace(req, country_code=customer.country_code)
-    if req.start_at < now + PAYMENT_BEFORE_PICKUP:
-        raise DomainError("ilk gün en az 1 saat sonra başlamalı", code="daily_lead_time_too_short",
-                          details={"hours": 1})
+    # K-91/K-94: müşterideki 24 saat ön koşulu admin girişinde yok, ama yasal alt sınır (en az 2 saat, ayar daha
+    # uzun olabilir) transferdeki gibi burada da geçerli.
+    lead_hours = booking_rules.min_lead_hours(db)
+    if req.start_at < now + timedelta(hours=lead_hours):
+        raise DomainError(f"ilk gün en az {lead_hours} saat sonra başlamalı", code="daily_lead_time_too_short",
+                          details={"hours": lead_hours})
     q = daily_rental.build_daily_quote(db, req, now=now)
     entry = bookings.AdminEntry(
         staff_id=staff.id, channel=body.channel,
