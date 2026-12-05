@@ -6,8 +6,10 @@ Bildirim şirketin U-ETDS kurum kullanıcısıyla yapılır; kullanıcı ve paro
 Sağlayıcılar: `off` (bildirim yok, `get_uetds_provider()` None döner), `fake` (yalnızca testler; bellekte kayıt,
 `fail_next` ile hata enjekte edilir) ve `soap` (canlı web servisi, elle kurulan SOAP zarfı + httpx).
 
-Hatalar: `ServiceUnavailable` geçicidir (zaman aşımı, 4xx/5xx, okunamayan yanıt), yeniden denenir.
-`UetdsRejected` veri hatasıdır (U-ETDS sonucKodu != 0), yeniden denemek düzeltmeden işe yaramaz.
+Hatalar: `ServiceUnavailable` geçicidir (zaman aşımı, bağlantı hatası, HTTP 5xx/408/429, sunucu kaynaklı SOAP
+Fault, okunamayan yanıt), yeniden denenir. `UetdsRejected` kalıcıdır, yeniden denemek düzeltmeden işe yaramaz:
+`uetds_rejected` veri hatası (U-ETDS sonucKodu != 0, istemci kaynaklı Client/Sender SOAP Fault), `uetds_config`
+diğer 4xx (401/403 kullanıcı, parola ya da tanımsız IP; diğerleri istek biçimi).
 """
 
 from __future__ import annotations

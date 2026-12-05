@@ -1,0 +1,336 @@
+"""K-94: U-ETDS otomatik bildirimi ve atanmamış iş alarmı (dakikalık görevler, jobs.submit_uetds ve
+jobs.alarm_unassigned_legs).
+
+Bildirim: onaylı/atanmış/yolculuktaki rezervasyonun iptal olmayan, sürücü ve aracı atanmış bacağı alıştan
+`uetds_submit_before_minutes` dakika önce (varsayılan 120) bildirilir; alış saatinden 6 saat sonrasına kadar
+denenir. Günlük kiralamada her gün ayrı bacaktır, ayrı bildirilir.
+
+- Kayıt yoksa `create`. Gönderildikten sonra sürücü değişirse eski sefer iptal edilir ve yenisi açılır (sağlayıcı
+  `update` yalnızca sefer bilgisini değiştirir); yalnızca araç değişirse `update`. Kayıt `next_attempt_at` ile
+  açıkça yeniden istenirse (ör. saat değişikliği, elle yeniden dene) `update`.
+- Rezervasyon ya da bacak iptal edilirse iptal yolları gönderilmiş kaydı iptal kuyruğuna alır
+  (`queue_cancel`: `status` aynı, `next_attempt_at = now`) ve görev `cancel` çağırır → `iptal`.
+- Geçici hata (`ServiceUnavailable`, beklenmeyen hata): `hata`, 5 dk sonra yeniden denenir, alarm `warning`.
+  Kalıcı hata (`UetdsRejected`): `hata`, kendiliğinden yeniden denenmez (elle yeniden dene `next_attempt_at`'i
+  şimdiye çeker), alarm `error`. Alarm hata dönemi başına birdir (deneme sayısı 0'dan 1'e geçerken ya da red).
+- Sürücünün geçerli TC kimlik numarası yoksa sağlayıcı çağrılmaz: `hata`, `last_error = "surucu_tc_eksik"`,
+  tek alarm; numara girilince sonraki çalıştırmada kendiliğinden gönderilir.
+
+Sağlayıcı çağrısı veritabanı işlemi dışında yapılır (K-68 iade deseni): bacak satırı `skip_locked` ile kilitlenip
+kayıt bir kira süresiyle (`next_attempt_at = now + LEASE`) sahiplenilir ve commit edilir; çağrıdan sonra kayıt
+yeniden kilitlenip sonuç yazılır. Kimlik numaraları ve parola loga, `last_error`'a ve alarm bağlamına yazılmaz
+(sağlayıcının hata iletileri maskelidir).
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Literal
+
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.errors import ServiceUnavailable
+from app.models import Booking, BookingLeg, Driver, UetdsSubmission
+from app.models.enums import BookingStatus, LegStatus
+from app.providers.uetds import UetdsProvider, UetdsRejected, UetdsTrip, get_uetds_provider
+from app.services import incidents, system_settings
+from app.services.passengers import PassengerInput, is_valid_tc
+
+log = logging.getLogger(__name__)
+
+SENT, ERROR, CANCELLED = "gonderildi", "hata", "iptal"
+ACTIVE_BOOKING = (BookingStatus.CONFIRMED, BookingStatus.ASSIGNED, BookingStatus.IN_PROGRESS)
+RETRY_AFTER = timedelta(minutes=5)
+LEASE = timedelta(minutes=5)  # sağlayıcı çağrısı (en çok birkaç × 15 sn) bundan kısa sürer
+SUBMIT_UNTIL_AFTER_PICKUP = timedelta(hours=6)
+IN_FLIGHT = "gonderiliyor"  # ilk gönderim sürerken kaydın yer tutucu iletisi
+DRIVER_TC_MISSING = "surucu_tc_eksik"
+CANCEL_REASON = "rezervasyon iptal edildi"
+DRIVER_CHANGED_REASON = "sürücü değişti"
+
+Action = Literal["create", "recreate", "update", "cancel"]
+LegUetdsStatus = Literal["kapali", "bekliyor", "gonderildi", "hata", "iptal", "atanmamis"]
+
+
+def _before(db: Session) -> timedelta:
+    return timedelta(minutes=system_settings.get(db, "uetds_submit_before_minutes"))
+
+
+def due_legs(db: Session, now: datetime) -> list[BookingLeg]:
+    """Bildirim penceresindeki bacaklar (kayıt durumuna bakılmaksızın; ne yapılacağına `_plan` karar verir)."""
+    return list(db.scalars(
+        select(BookingLeg).join(Booking, Booking.id == BookingLeg.booking_id)
+        .where(Booking.status.in_(ACTIVE_BOOKING), BookingLeg.status != LegStatus.CANCELLED,
+               BookingLeg.driver_id.is_not(None), BookingLeg.vehicle_id.is_not(None),
+               BookingLeg.pickup_at <= now + _before(db),
+               BookingLeg.pickup_at > now - SUBMIT_UNTIL_AFTER_PICKUP)
+        .order_by(BookingLeg.pickup_at)
+    ))
+
+
+def _cancel_queue(db: Session, now: datetime) -> list[uuid.UUID]:
+    """İptal edilen bacağın bakanlıkta açık kalan seferi."""
+    return list(db.scalars(
+        select(UetdsSubmission.booking_leg_id)
+        .join(BookingLeg, BookingLeg.id == UetdsSubmission.booking_leg_id)
+        .where(UetdsSubmission.trip_ref.is_not(None), UetdsSubmission.status != CANCELLED,
+               BookingLeg.status == LegStatus.CANCELLED,
+               or_(and_(UetdsSubmission.status == SENT,
+                        or_(UetdsSubmission.next_attempt_at.is_(None), UetdsSubmission.next_attempt_at <= now)),
+                   and_(UetdsSubmission.status == ERROR, UetdsSubmission.next_attempt_at <= now)))
+    ))
+
+
+def _driver_tc_ok(driver: Driver | None) -> bool:
+    return driver is not None and bool(driver.national_id) and is_valid_tc(driver.national_id)
+
+
+def _is_cancelled(leg: BookingLeg) -> bool:
+    # Rezervasyon iptalinde tamamlanmamış bütün bacaklar iptal edilir; tamamlanmış bacağın bildirimi kalır.
+    return leg.status is LegStatus.CANCELLED
+
+
+def _plan(leg: BookingLeg, sub: UetdsSubmission | None, now: datetime, before: timedelta) -> Action | None:
+    if _is_cancelled(leg):
+        if sub is None or not sub.trip_ref or sub.status == CANCELLED:
+            return None
+        if sub.status == SENT and (sub.next_attempt_at is None or sub.next_attempt_at <= now):
+            return "cancel"
+        if sub.status == ERROR and sub.next_attempt_at is not None and sub.next_attempt_at <= now:
+            return "cancel"
+        return None
+    if (leg.booking.status not in ACTIVE_BOOKING or leg.driver_id is None or leg.vehicle_id is None
+            or not now - SUBMIT_UNTIL_AFTER_PICKUP < leg.pickup_at <= now + before):
+        return None
+    if sub is None:
+        return "create"
+    if sub.status == CANCELLED:
+        return None
+    if sub.next_attempt_at is not None and sub.next_attempt_at > now:
+        return None  # yeniden deneme beklemesi ya da süren çağrının kirası
+    explicit = sub.next_attempt_at is not None
+    if sub.status == ERROR and not explicit:
+        # Kalıcı hata kendiliğinden yinelenmez; yalnızca eksik sürücü TC'si girildiyse yeniden denenir.
+        if not (sub.last_error == DRIVER_TC_MISSING and _driver_tc_ok(leg.driver)):
+            return None
+        explicit = True
+    if not sub.trip_ref:
+        return "create"
+    if sub.driver_id != leg.driver_id:
+        return "recreate"
+    if sub.vehicle_id != leg.vehicle_id or explicit:
+        return "update"
+    return None
+
+
+def _split_name(full_name: str) -> tuple[str, str]:
+    first, _, last = (full_name or "").strip().rpartition(" ")
+    return (first, last) if first else (last, "")
+
+
+def _trip(leg: BookingLeg) -> UetdsTrip:
+    first, last = _split_name(leg.driver.full_name)
+    return UetdsTrip(
+        departure_at=leg.pickup_at,
+        from_place=leg.pickup_region.name,
+        to_place=leg.dropoff_region.name,
+        plate=leg.vehicle.plate,
+        driver_first_name=first,
+        driver_last_name=last,
+        driver_tc=leg.driver.national_id or "",
+        passengers=[PassengerInput(p.first_name, p.last_name, p.nationality, p.gender, p.id_number)
+                    for p in leg.booking.passengers],
+        ref=str(leg.id),
+    )
+
+
+@dataclass
+class _Claim:
+    sub_id: uuid.UUID
+    booking_id: uuid.UUID
+    leg_id: uuid.UUID
+    action: Action
+    trip_ref: str | None
+    trip: UetdsTrip | None
+    driver_id: uuid.UUID | None
+    vehicle_id: uuid.UUID | None
+    prev_attempts: int
+
+
+def _alarm(booking_id, leg_id, action: str, error_code: str, level: str) -> None:
+    incidents.alarm("uetds_submit_failed", "U-ETDS bildirimi yapılamadı", level=level, kind="provider",
+                    booking_id=booking_id, context={"leg_id": leg_id, "operation": action, "error": error_code})
+
+
+def _claim(db: Session, leg_id: uuid.UUID, now: datetime, before: timedelta) -> _Claim | None:
+    """Bacağı kilitler, yapılacak işi yeniden belirler ve kaydı kira süresiyle sahiplenir (commit edilir)."""
+    leg = db.scalar(select(BookingLeg).where(BookingLeg.id == leg_id)
+                    .with_for_update(of=BookingLeg, skip_locked=True).execution_options(populate_existing=True))
+    if leg is None:  # başka bir çalıştırma ya da iptal işlemi tutuyor; sonraki dakikada
+        db.rollback()
+        return None
+    sub = db.scalar(select(UetdsSubmission).where(UetdsSubmission.booking_leg_id == leg_id)
+                    .with_for_update(of=UetdsSubmission).execution_options(populate_existing=True))
+    action = _plan(leg, sub, now, before)
+    if action is None:
+        db.commit()
+        return None
+    if sub is None:
+        sub = UetdsSubmission(booking_leg_id=leg.id, status=ERROR, last_error=IN_FLIGHT, attempts=0,
+                              driver_id=leg.driver_id, vehicle_id=leg.vehicle_id)
+        db.add(sub)
+    prev_attempts, prev_error = sub.attempts or 0, sub.last_error
+
+    if action in ("create", "recreate") and not _driver_tc_ok(leg.driver):
+        sub.status, sub.last_error, sub.next_attempt_at = ERROR, DRIVER_TC_MISSING, None
+        sub.attempts = prev_attempts + 1
+        if not sub.trip_ref:
+            sub.driver_id, sub.vehicle_id = leg.driver_id, leg.vehicle_id
+        booking_id = leg.booking_id
+        db.commit()
+        log.warning("uetds: sürücü TC kimlik no eksik ya da geçersiz, bildirim yapılmadı: leg=%s", leg_id)
+        if prev_error != DRIVER_TC_MISSING:
+            _alarm(booking_id, leg_id, action, DRIVER_TC_MISSING, "error")
+        return None
+
+    trip = None if action == "cancel" else _trip(leg)
+    sub.next_attempt_at = now + LEASE
+    db.flush()
+    claim = _Claim(sub_id=sub.id, booking_id=leg.booking_id, leg_id=leg.id, action=action, trip_ref=sub.trip_ref,
+                   trip=trip, driver_id=leg.driver_id, vehicle_id=leg.vehicle_id, prev_attempts=prev_attempts)
+    db.commit()
+    return claim
+
+
+def _process(db: Session, provider: UetdsProvider, leg_id: uuid.UUID, now: datetime, before: timedelta) -> bool:
+    claim = _claim(db, leg_id, now, before)
+    if claim is None:
+        return False
+
+    # --- sağlayıcı: açık işlem ve kilit yok ---
+    trip_ref, error = claim.trip_ref, None
+    try:
+        if claim.action == "cancel":
+            provider.cancel(trip_ref, CANCEL_REASON)
+        elif claim.action == "update":
+            provider.update(trip_ref, claim.trip)
+        else:
+            if claim.action == "recreate":
+                provider.cancel(trip_ref, DRIVER_CHANGED_REASON)
+                trip_ref = None  # eski sefer kapandı; yenisi açılamazsa kayıt yeniden `create` bekler
+            trip_ref = provider.create(claim.trip)
+    except Exception as exc:  # noqa: BLE001 - sonuç kayda yazılır, görev diğer bacaklara devam eder
+        error = exc
+
+    sub = db.scalar(select(UetdsSubmission).where(UetdsSubmission.id == claim.sub_id)
+                    .with_for_update(of=UetdsSubmission).execution_options(populate_existing=True))
+    sub.trip_ref = trip_ref
+    if error is None:
+        if claim.action == "cancel":
+            sub.status = CANCELLED
+        else:
+            sub.status = SENT
+            sub.driver_id, sub.vehicle_id = claim.driver_id, claim.vehicle_id
+            if claim.action != "update":
+                sub.submitted_at = now
+        sub.attempts, sub.last_error, sub.next_attempt_at = 0, None, None
+        db.commit()
+        log.info("uetds %s: tamam leg=%s", claim.action, claim.leg_id)
+        return True
+
+    if sub.status == CANCELLED and not sub.trip_ref:
+        db.commit()  # çağrı sürerken bacak iptal edildi ve açık sefer yok: yapılacak bir şey kalmadı
+        return True
+    rejected = isinstance(error, UetdsRejected)
+    if rejected:
+        message, error_code = str(error), error.code
+    elif isinstance(error, ServiceUnavailable):
+        message, error_code = str(error), getattr(error, "code", "service_unavailable")
+    else:
+        message, error_code = f"beklenmeyen hata ({type(error).__name__})", "unexpected"
+    sub.status = ERROR
+    sub.attempts = claim.prev_attempts + 1
+    sub.last_error = message[:300]
+    sub.next_attempt_at = None if rejected else now + RETRY_AFTER
+    if not sub.trip_ref:
+        sub.driver_id, sub.vehicle_id = claim.driver_id, claim.vehicle_id
+    db.commit()
+    log.warning("uetds %s başarısız leg=%s (%s)", claim.action, claim.leg_id, type(error).__name__)
+    if rejected or claim.prev_attempts == 0:
+        _alarm(claim.booking_id, claim.leg_id, claim.action, error_code, "error" if rejected else "warning")
+    return True
+
+
+def submit_due(db: Session, now: datetime) -> int:
+    """Vadesi gelen bildirimleri yapar, gerekenleri günceller ya da iptal eder. Döner: denenen işlem sayısı."""
+    provider = get_uetds_provider()
+    if provider is None:
+        return 0
+    before = _before(db)
+    legs = due_legs(db, now)
+    subs = {s.booking_leg_id: s for s in db.scalars(
+        select(UetdsSubmission).where(UetdsSubmission.booking_leg_id.in_([leg.id for leg in legs])))} if legs else {}
+    # Kilitsiz ön eleme: işi olmayan bacak her dakika kilitlenmesin; karar kilit altında yeniden verilir.
+    ids = [leg.id for leg in legs if _plan(leg, subs.get(leg.id), now, before) is not None]
+    ids += _cancel_queue(db, now)
+    db.commit()
+    count = 0
+    for leg_id in dict.fromkeys(ids):
+        count += _process(db, provider, leg_id, now, before)
+    return count
+
+
+def queue_cancel(db: Session, legs: list[BookingLeg], now: datetime) -> None:
+    """İptal yolları: gönderilmiş seferi iptal kuyruğuna alır (görev `cancel` çağırır); hiç gönderilmemiş
+    kayıt doğrudan `iptal` olur. Çağıranın işleminde çalışır."""
+    leg_ids = [leg.id for leg in legs]
+    if not leg_ids:
+        return
+    for sub in db.scalars(select(UetdsSubmission).where(UetdsSubmission.booking_leg_id.in_(leg_ids),
+                                                        UetdsSubmission.status != CANCELLED)):
+        if sub.trip_ref:
+            sub.next_attempt_at = now
+        else:
+            sub.status, sub.next_attempt_at = CANCELLED, None
+
+
+def alarm_unassigned(db: Session, now: datetime) -> int:
+    """Onaylı rezervasyonun sürücüsüz bacağı alıştan `unassigned_alarm_hours` saat önce hâlâ atanmamışsa bacak
+    başına bir kez alarm (U-ETDS bildirimi sürücü ve araç ister)."""
+    hours = timedelta(hours=system_settings.get(db, "unassigned_alarm_hours"))
+    legs = list(db.scalars(
+        select(BookingLeg).join(Booking, Booking.id == BookingLeg.booking_id)
+        .where(Booking.status.in_(ACTIVE_BOOKING), BookingLeg.status != LegStatus.CANCELLED,
+               BookingLeg.driver_id.is_(None), BookingLeg.unassigned_alarm_at.is_(None),
+               BookingLeg.pickup_at <= now + hours,
+               BookingLeg.pickup_at > now - SUBMIT_UNTIL_AFTER_PICKUP)
+        .with_for_update(of=BookingLeg, skip_locked=True)
+    ))
+    found = [(leg.id, leg.booking_id) for leg in legs]
+    for leg in legs:
+        leg.unassigned_alarm_at = now
+    db.commit()
+    for leg_id, booking_id in found:
+        incidents.alarm("leg_unassigned", "Yaklaşan iş hâlâ atanmamış (U-ETDS bildirimi yapılamaz)", level="error",
+                        kind="provider", booking_id=booking_id, context={"leg_id": leg_id})
+    return len(found)
+
+
+def leg_status(db: Session, leg: BookingLeg) -> LegUetdsStatus:
+    """Bacağın U-ETDS durumu (admin ekranı, Görev 5)."""
+    if get_settings().uetds_provider == "off":
+        return "kapali"
+    sub = db.scalar(select(UetdsSubmission).where(UetdsSubmission.booking_leg_id == leg.id))
+    if not _is_cancelled(leg) and (leg.driver_id is None or leg.vehicle_id is None):
+        return "atanmamis"
+    if sub is None:
+        return "iptal" if _is_cancelled(leg) else "bekliyor"
+    if sub.status == ERROR and sub.last_error == IN_FLIGHT:
+        return "bekliyor"
+    return sub.status  # type: ignore[return-value]
+

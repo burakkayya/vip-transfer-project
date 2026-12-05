@@ -126,9 +126,9 @@ def build_customer_export(db: Session, c: Customer, now: datetime) -> dict:
                        "currency", "created_at", "cancelled_at", "cancel_reason", "cash_by_driver"])
         out["vehicle_type"] = b.vehicle_type.name if b.vehicle_type else None
         out["legs"] = [leg_out(leg) for leg in legs_by_booking.get(b.id, [])]
-        # K-94: yolcu adları ve uyruk; kimlik no maskeli (son 3 hane).
+        # K-94: yolcu adları, uyruk ve cinsiyet; kimlik no maskeli (son 3 hane).
         out["passengers"] = [{"first_name": p.first_name, "last_name": p.last_name, "nationality": p.nationality,
-                              "id_number": mask_id_number(p.id_number)}
+                              "gender": p.gender, "id_number": mask_id_number(p.id_number)}
                              for p in passengers_by_booking.get(b.id, [])]
         return out
 

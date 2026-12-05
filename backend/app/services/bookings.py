@@ -49,6 +49,7 @@ from app.providers.payments import PaymentProvider, RefundResult
 from app.localtime import LOCAL_TZ
 from app.services import activity, audit, booking_rules, incidents, system_settings, trip_updates
 from app.services import passengers as passenger_ids
+from app.services import uetds
 from app.services.passengers import PassengerInput
 from app.services.quotes import Quote
 
@@ -455,6 +456,8 @@ def cancel_booking(
             trip_updates.to_driver(db, leg, "trip_cancelled",
                                    pickup_at=leg.pickup_at.astimezone(LOCAL_TZ).strftime("%d.%m %H:%M"))
     passenger_ids.reschedule_purge(db, booking)  # K-94: yolcu kimlikleri iptalden 24 saat sonra silinir
+    # K-94: iptal edilen bacakların gönderilmiş U-ETDS seferi iptal edilir (dakikalık görev); tamamlanan bacak kalır.
+    uetds.queue_cancel(db, [leg for leg in booking.legs if leg.status is LegStatus.CANCELLED], now)
     for offer in db.scalars(
         select(DispatchOffer).where(
             DispatchOffer.booking_leg_id.in_([leg.id for leg in booking.legs]),
@@ -578,6 +581,8 @@ def cancel_day(
                                                         DispatchOffer.status == OfferStatus.SENT)):
         offer.status = OfferStatus.WITHDRAWN
     _refresh_booking_status(booking)
+    passenger_ids.reschedule_purge(db, booking)  # K-94: silme anı kalan günlerin son alışına göre
+    uetds.queue_cancel(db, [leg], now)  # K-94: o günün gönderilmiş U-ETDS seferi iptal edilir
 
     refund = None
     payment = paid_payment(db, booking, lock=True)

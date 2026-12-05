@@ -110,6 +110,8 @@ async def every_minute(ctx) -> None:
     _run(jobs.refresh_flights)
     _run(jobs.mark_stuck_refunds_unknown)  # REV-A-7
     _run(jobs.whatsapp_sms_fallback)  # K-92
+    _run(jobs.submit_uetds)  # K-94
+    _run(jobs.alarm_unassigned_legs)  # K-94
 
 
 async def every_hour(ctx) -> None:

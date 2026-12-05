@@ -220,6 +220,20 @@ def whatsapp_sms_fallback(db: Session, now: datetime) -> int:
     return customer_alerts.run_fallbacks(db, now)
 
 
+def submit_uetds(db: Session, now: datetime) -> int:
+    """K-94: alıştan `uetds_submit_before_minutes` dakika önce U-ETDS bildirimi; değişiklik ve iptal bildirimi."""
+    from app.services import uetds
+
+    return uetds.submit_due(db, now)
+
+
+def alarm_unassigned_legs(db: Session, now: datetime) -> int:
+    """K-94: alıştan `unassigned_alarm_hours` saat önce hâlâ sürücüsüz iş için bacak başına bir alarm."""
+    from app.services import uetds
+
+    return uetds.alarm_unassigned(db, now)
+
+
 def send_daily_plans(db: Session, now: datetime) -> int:
     """K-63: akşam, ertesi gün işi olan sürücüye özet."""
     return driver_tools.send_daily_plans(db, now)
@@ -238,4 +252,6 @@ ALL_JOBS = (
     send_driver_cards,
     send_daily_plans,
     whatsapp_sms_fallback,
+    submit_uetds,
+    alarm_unassigned_legs,
 )
