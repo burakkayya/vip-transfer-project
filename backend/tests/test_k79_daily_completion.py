@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import Booking, BookingLeg, Refund
-from tests.conftest import future, otp_login, pay, random_phone, region_id, staff_headers
+from tests.conftest import future, otp_login, passenger_list, pay, random_phone, region_id, staff_headers
 from tests.test_api_driver_admin import onboard_driver, ops  # noqa: F401 - fikstür
 from tests.test_k29_daily_rental import _book, _quote_body
 from tests.test_trips import _job
@@ -169,7 +169,7 @@ def test_admin_daily_quotes_and_booking(client, db, ops, sms_outbox):  # noqa: F
 
     body = {**plan, "vehicle_type_code": "minivan", "customer_id": cid, "channel": "telefon",
             "consent_confirmed": True, "expected_total": minivan["quote"]["total"], "passenger_name": "Hans Müller",
-            "locale": "de", "note": "Gün 1: Side"}
+            "locale": "de", "note": "Gün 1: Side", "passengers": passenger_list(plan["passenger_count"])}
     sms_outbox.clear()
     r = client.post(f"{API}/admin/daily-bookings", headers=ops, json=body)
     assert r.status_code == 201, r.text  # 24 saat ön koşulu admin girişinde yok
@@ -187,6 +187,7 @@ def test_admin_daily_booking_with_manual_payment_and_override(client, db, ops): 
     new_total = str((Decimal(q["total"]) * Decimal("0.9")).quantize(Decimal("0.01")))
     body = {**plan, "customer_id": cid, "channel": "whatsapp", "consent_confirmed": True,
             "expected_total": q["total"], "passenger_name": "Hans Müller", "override_total": new_total,
+            "passengers": passenger_list(plan["passenger_count"]),
             "override_reason": "sadık müşteri",
             "payment": {"method": "havale", "amount": new_total, "reference": "DEKONT-9"}}
     # BIZ-04 (K-81): fiyatı değiştiren operasyon personeli aynı rezervasyonda tahsilat kaydedemez.
@@ -205,7 +206,8 @@ def test_admin_daily_booking_requires_consent_and_ops_role(client, db, ops):  # 
     plan = _quote_body(client, days=1)
     q = client.post(f"{API}/daily-quotes", json=plan).json()
     body = {**plan, "customer_id": cid, "channel": "telefon", "consent_confirmed": False,
-            "expected_total": q["total"], "passenger_name": "Hans Müller"}
+            "expected_total": q["total"], "passenger_name": "Hans Müller",
+            "passengers": passenger_list(plan["passenger_count"])}
     r = client.post(f"{API}/admin/daily-bookings", headers=ops, json=body)
     assert r.status_code == 400 and r.json()["error"]["code"] == "consent_required"
     support = staff_headers(client, db, ["destek"])

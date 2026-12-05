@@ -22,6 +22,7 @@ from app.models import (
     BookingActivity,
     CallSession,
     BookingLeg,
+    BookingPassenger,
     Consent,
     Customer,
     DataRequest,
@@ -34,6 +35,7 @@ from app.models import (
     TripMessage,
     TripRating,
 )
+from app.services.passengers import mask_id_number
 
 FORMAT_VERSION = 1
 
@@ -88,6 +90,10 @@ def build_customer_export(db: Session, c: Customer, now: datetime) -> dict:
         legs_by_booking.setdefault(leg.booking_id, []).append(leg)
         leg_ids.append(leg.id)
     payments = list(db.scalars(select(Payment).where(Payment.booking_id.in_(booking_ids)).order_by(Payment.created_at)))
+    passengers_by_booking: dict = {}
+    for p in db.scalars(select(BookingPassenger).where(BookingPassenger.booking_id.in_(booking_ids))
+                        .order_by(BookingPassenger.position)):
+        passengers_by_booking.setdefault(p.booking_id, []).append(p)
     refunds = list(db.scalars(select(Refund).where(Refund.payment_id.in_([p.id for p in payments]))
                               .order_by(Refund.created_at)))
     messages = list(db.scalars(select(TripMessage).where(TripMessage.booking_leg_id.in_(leg_ids))
@@ -120,6 +126,10 @@ def build_customer_export(db: Session, c: Customer, now: datetime) -> dict:
                        "currency", "created_at", "cancelled_at", "cancel_reason", "cash_by_driver"])
         out["vehicle_type"] = b.vehicle_type.name if b.vehicle_type else None
         out["legs"] = [leg_out(leg) for leg in legs_by_booking.get(b.id, [])]
+        # K-94: yolcu adları ve uyruk; kimlik no maskeli (son 3 hane).
+        out["passengers"] = [{"first_name": p.first_name, "last_name": p.last_name, "nationality": p.nationality,
+                              "id_number": mask_id_number(p.id_number)}
+                             for p in passengers_by_booking.get(b.id, [])]
         return out
 
     return {

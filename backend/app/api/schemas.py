@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator, model_validator
 
@@ -22,6 +22,7 @@ from app.models.enums import (
 )
 from app.security.crypto import normalize_phone
 from app.services import route_line
+from app.services.passengers import PassengerInput
 
 MoneyStr = Annotated[Decimal, PlainSerializer(lambda v: f"{v:.2f}", return_type=str)]
 # K-77: on iki dil. Arapça sağdan sola yazılır; zh basitleştirilmiş Çincedir.
@@ -186,9 +187,38 @@ class DailyQuoteOut(BaseModel):
     schedule: list[DailyDayOut]
 
 
+class PassengerIn(BaseModel):
+    """K-94 U-ETDS yolcu kimliği. Kimlik no biçimi uyruğa göre serviste denetlenir (passengers.validate_passengers):
+    `TR` ise TC kimlik no, değilse pasaport no."""
+
+    first_name: str = Field(min_length=1, max_length=60)
+    last_name: str = Field(min_length=1, max_length=60)
+    nationality: str = Field(pattern=r"^[A-Z]{2}$")  # ISO-3166 alpha-2
+    gender: Literal["E", "K"]
+    id_number: str = Field(max_length=32)
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def _strip_name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("boş olamaz")
+        return v
+
+    @field_validator("id_number")
+    @classmethod
+    def _norm_id(cls, v: str) -> str:
+        return v.replace(" ", "").upper()
+
+    def to_input(self) -> PassengerInput:
+        return PassengerInput(self.first_name, self.last_name, self.nationality, self.gender, self.id_number)
+
+
 class DailyBookingCreateIn(DailyQuoteIn):
     expected_total: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     passenger_name: str = Field(min_length=2, max_length=120)
+    # K-94: yolcu sayısı kadar kimlik (eksikse servis passenger_list_mismatch döner).
+    passengers: list[PassengerIn] = Field(default_factory=list, max_length=50)
     # Gün planı (gidilecek yerler, ara duraklar): sürücü kabulden sonra görür.
     note: str | None = Field(default=None, max_length=500)
     locale: str = Field(default="tr", max_length=10)
@@ -275,6 +305,8 @@ class BookingCreateIn(QuoteIn):
     # API-09: müşterinin onayladığı toplam; sonlu, negatif değil, en çok 10 tam + 2 ondalık basamak.
     expected_total: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     passenger_name: str = Field(min_length=2, max_length=120)
+    # K-94: yolcu sayısı kadar kimlik (eksikse servis passenger_list_mismatch döner).
+    passengers: list[PassengerIn] = Field(default_factory=list, max_length=50)
     note: str | None = Field(default=None, max_length=500)
     flights: list[FlightIn] = Field(default_factory=list, max_length=2)
     locale: str = Field(default="tr", max_length=10)

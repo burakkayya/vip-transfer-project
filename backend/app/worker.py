@@ -116,6 +116,7 @@ async def every_hour(ctx) -> None:
     _run(jobs.purge_flight_data)
     _run(jobs.purge_otp_challenges)
     _run(jobs.purge_trip_messages)
+    _run(jobs.purge_passenger_identities)  # K-94
     _run(jobs.refresh_exchange_rate)
     _run(jobs.send_driver_cards)
 

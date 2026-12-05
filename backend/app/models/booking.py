@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Numeric, SmallInteger, String, UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Numeric, SmallInteger, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, Money, Rate, created_at, str_enum, uuid_pk
@@ -116,6 +116,14 @@ class Booking(Base):
         order_by="BookingLeg.leg_order",
         cascade="all, delete-orphan",
     )
+    # K-94: U-ETDS yolcu listesi (yolcu sayısı kadar kayıt); yalnızca gerektiğinde yüklenir.
+    passengers: Mapped[list[BookingPassenger]] = relationship(
+        back_populates="booking",
+        lazy="select",
+        order_by="BookingPassenger.position",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     @property
     def is_daily(self) -> bool:
@@ -177,6 +185,8 @@ class BookingLeg(Base):
     # K-79 günlük kiralama: sürücünün gün sonunda beyan ettiği km (aşım bilgisi için; tahsil edilmez).
     day_km_used: Mapped[int | None]
     day_reported_at: Mapped[datetime | None]
+    # K-94: atanmamış iş alarmının (U-ETDS bildirimi sürücü/araç ister) gönderildiği an; tekrar alarm gitmez.
+    unassigned_alarm_at: Mapped[datetime | None]
 
     booking: Mapped[Booking] = relationship(back_populates="legs")
     pickup_region: Mapped[Region] = relationship(foreign_keys=[pickup_region_id], lazy="joined")
@@ -186,6 +196,55 @@ class BookingLeg(Base):
     flight: Mapped[FlightInfo | None] = relationship(
         back_populates="leg", lazy="selectin", cascade="all, delete-orphan", uselist=False
     )
+
+
+class BookingPassenger(Base):
+    """K-94: U-ETDS yolcu listesi için yolcu kimliği. Ad, soyad ve kimlik no şifreli tutulur; son bacağın
+    alışından 24 saat sonra (iptalde iptalden 24 saat sonra) silinir (`purge_at`, jobs.purge_passenger_identities).
+    Uyruk ISO-3166 alpha-2; `TR` ise kimlik no TC kimlik no, değilse pasaport no. Cinsiyet `E` ya da `K`."""
+
+    __tablename__ = "booking_passengers"
+    __table_args__ = (UniqueConstraint("booking_id", "position"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    booking_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bookings.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(SmallInteger)
+    first_name: Mapped[str] = mapped_column(EncryptedString)
+    last_name: Mapped[str] = mapped_column(EncryptedString)
+    nationality: Mapped[str] = mapped_column(String(2))
+    gender: Mapped[str] = mapped_column(String(1))
+    id_number: Mapped[str] = mapped_column(EncryptedString)
+    purge_at: Mapped[datetime] = mapped_column(index=True)
+
+    booking: Mapped[Booking] = relationship(back_populates="passengers")
+
+
+class UetdsSubmission(Base):
+    """K-94: bacağın U-ETDS (Ulaştırma Elektronik Takip ve Denetim Sistemi) bildirimi.
+
+    status: gonderildi | hata (yeniden denenecek, `next_attempt_at`) | iptal (bildirim iptal edildi).
+    `trip_ref` bakanlığın sefer referansıdır; sürücü veya araç değişirse bildirim güncellenir."""
+
+    __tablename__ = "uetds_submissions"
+    __table_args__ = (
+        CheckConstraint("status IN ('gonderildi', 'hata', 'iptal')", name="status_values"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    booking_leg_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("booking_legs.id", ondelete="CASCADE"), unique=True
+    )
+    status: Mapped[str] = mapped_column(String(12))
+    trip_ref: Mapped[str | None] = mapped_column(String(64))
+    driver_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("drivers.id"))
+    vehicle_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("vehicles.id"))
+    attempts: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    last_error: Mapped[str | None] = mapped_column(String(300))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(index=True)
+    submitted_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+    leg: Mapped[BookingLeg] = relationship(lazy="joined")
 
 
 class FlightInfo(Base):

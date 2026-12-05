@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.conftest import booking_body, future, otp_login, random_phone, region_id, staff_headers
+from tests.conftest import booking_body, future, otp_login, passenger_list, random_phone, region_id, staff_headers
 
 API = "/api/v1"
 
@@ -55,7 +55,7 @@ def test_instant_booking_with_now_pickup_cannot_even_be_quoted(client):
     headers = otp_login(client, random_phone())
     body = _quote_body(client, 0)
     body.update(booking_type="anlik", expected_total="1", passenger_name="Anna Schmidt", accept_disclosure=True,
-                accept_distance_sales=True, locale="de")
+                accept_distance_sales=True, locale="de", passengers=passenger_list(body["passenger_count"]))
     r = client.post(f"{API}/me/bookings", json=body, headers=headers)
     assert r.status_code == 400 and r.json()["error"]["code"] == "lead_time_too_short"
 

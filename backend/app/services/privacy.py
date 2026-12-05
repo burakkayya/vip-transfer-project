@@ -19,6 +19,7 @@ from app.models import (
     Booking,
     BookingActivity,
     BookingLeg,
+    BookingPassenger,
     Customer,
     DataRequest,
     OtpChallenge,
@@ -88,6 +89,9 @@ def anonymize_customer(db: Session, c: Customer, now: datetime) -> None:
 
     # Rezervasyonlar ve bacaklar: tutar/tarih/bölge kalır, ad, not, adres, koordinat gider.
     booking_ids = select(Booking.id).where(Booking.customer_id == c.id)
+    # K-94: U-ETDS yolcu kimlikleri (ad, soyad, kimlik no) silinir; yolcu sayısı rezervasyonda kalır.
+    db.execute(delete(BookingPassenger).where(BookingPassenger.booking_id.in_(booking_ids))
+               .execution_options(synchronize_session=False))
     for b in db.scalars(select(Booking).where(Booking.customer_id == c.id)):
         b.passenger_name = ANONYMIZED_NAME
         b.note = None

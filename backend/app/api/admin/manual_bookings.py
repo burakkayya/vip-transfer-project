@@ -399,6 +399,7 @@ def create_manual_booking(body: AdminBookingIn, staff: OpsStaff, db: DbSession, 
         booking_type=body.booking_type,
         passenger_name=body.passenger_name,
         passenger_count=body.passenger_count,
+        passengers=[p.to_input() for p in body.passengers],
         luggage_count=body.luggage_count,
         note=body.note,
         flights=[bookings.FlightInput(f.leg_order, f.flight_no, f.scheduled_at) for f in body.flights],
@@ -489,6 +490,7 @@ def create_manual_daily_booking(body: AdminDailyBookingIn, staff: OpsStaff, db: 
     booking = bookings.create_booking(
         db, customer=customer, quote=q, expected_total=body.expected_total, booking_type=BookingType.SCHEDULED,
         passenger_name=body.passenger_name, passenger_count=body.passenger_count,
+        passengers=[p.to_input() for p in body.passengers],
         luggage_count=body.luggage_count, note=body.note, flights=[], locale=body.locale, ip=ip, now=now,
         admin=entry, child_seat_count=body.child_seat_count,
     )

@@ -16,6 +16,7 @@ from app.localtime import local_date
 from app.models import (
     Booking,
     BookingLeg,
+    BookingPassenger,
     Document,
     Driver,
     ExchangeRate,
@@ -40,6 +41,7 @@ from app.models.enums import (
     VehicleStatus,
 )
 from app.services import audit, dispatch, driver_tools, flight_tracking, incidents, meeting, payments, system_settings
+from app.services import passengers
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +51,13 @@ def purge_flight_data(db: Session, now: datetime) -> int:
     iptal edilince o an (PRIV-10); hiç tamamlanmazsa alıştan 48 saat sonra (bookings.FLIGHT_PURGE_FALLBACK).
     Saatlik iş olduğu için gerçek silme en geç bir saat içinde olur."""
     result = db.execute(delete(FlightInfo).where(FlightInfo.purge_at <= now))
+    return result.rowcount or 0
+
+
+def purge_passenger_identities(db: Session, now: datetime) -> int:
+    """K-94: U-ETDS yolcu kimlikleri `purge_at` dolunca silinir (son bacağın alışından, iptalde iptalden 24 saat
+    sonra; passengers.purge_at_for). Saatlik iş; gerçek silme en geç bir saat içinde olur."""
+    result = db.execute(delete(BookingPassenger).where(BookingPassenger.purge_at <= now))
     return result.rowcount or 0
 
 
@@ -151,6 +160,7 @@ def cancel_unpaid_bookings(db: Session, now: datetime) -> int:
             leg.status = LegStatus.CANCELLED
             if leg.flight is not None:
                 leg.flight.purge_at = now  # PRIV-10: iptal edilen yolculuğun uçuş verisi beklemeden silinir
+        passengers.reschedule_purge(db, b)  # K-94: yolcu kimlikleri iptalden 24 saat sonra silinir
     return len(bookings)
 
 
@@ -217,6 +227,7 @@ def send_daily_plans(db: Session, now: datetime) -> int:
 
 ALL_JOBS = (
     purge_flight_data,
+    purge_passenger_identities,
     refresh_exchange_rate,
     expire_documents,
     cancel_unpaid_bookings,

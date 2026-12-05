@@ -45,6 +45,8 @@ POLICY: tuple[Rule, ...] = (
     Rule("Biten oturumlar (sessions, IP içerir)", 90, "silinir (bitişten)", "güvenlik incelemesi",
          "retention.purge"),
     Rule("Uçuş bilgisi", None, "yolculuk bitince silinir", "K-31", "jobs.purge_flight_data"),
+    Rule("Yolcu kimlikleri (U-ETDS)", None, "yolculuktan 24 saat sonra silinir", "K-94; süre hukukçu teyidinde",
+         "jobs.purge_passenger_identities"),
     Rule("Sohbet mesajları", 30, "silinir (yolculuktan)", "K-50", "jobs.purge_trip_messages"),
     Rule("SMS doğrulama kodları", 1, "silinir", "kimlik doğrulama", "jobs.purge_otp_challenges"),
     Rule("Müşteri WhatsApp/SMS bildirim kaydı (outbound_messages, şifreli metin)", 30, "silinir",

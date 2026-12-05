@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from tests.conftest import future, otp_login, random_phone, region_id, staff_headers
+from tests.conftest import future, otp_login, passenger_list, random_phone, region_id, staff_headers
 
 API = "/api/v1"
 
@@ -32,7 +32,7 @@ def _booking_body(client, ops, customer_id: str, *, hours_ahead: float = 72, **e
     minivan = next(q for q in quotes.json() if q["vehicle_type_code"] == "minivan")
     body = {**trip, "vehicle_type_code": "minivan", "customer_id": customer_id, "channel": "whatsapp",
             "consent_confirmed": True, "expected_total": minivan["quote"]["total"],
-            "passenger_name": "Hans Müller", "locale": "de"}
+            "passenger_name": "Hans Müller", "locale": "de", "passengers": passenger_list(2)}
     body.update(extra)
     return body
 

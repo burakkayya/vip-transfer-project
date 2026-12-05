@@ -60,6 +60,8 @@ class Driver(Base):
     # K-78 sürücü detayları: WhatsApp (isteğe bağlı, şifreli) ve çalıştığı il (app/provinces.py kodu).
     whatsapp_phone: Mapped[str | None] = mapped_column(EncryptedString)
     operating_province: Mapped[str | None] = mapped_column(String(20))
+    # K-94: U-ETDS bildirimi sürücünün TC kimlik numarasını ister (şifreli).
+    national_id: Mapped[str | None] = mapped_column(EncryptedString)
     created_at: Mapped[datetime] = created_at()
 
     user: Mapped[User] = relationship(lazy="joined", foreign_keys=[user_id])
