@@ -15,13 +15,15 @@ diğer 4xx (401/403 kullanıcı, parola ya da tanımsız IP; diğerleri istek bi
 from __future__ import annotations
 
 import logging
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # yalnızca tür (Element); ayrıştırma defusedxml ile
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 from xml.sax.saxutils import escape
 
 import httpx
+from defusedxml.ElementTree import ParseError as XmlParseError
+from defusedxml.ElementTree import fromstring as parse_xml
 
 from app.config import get_settings
 from app.errors import DomainError, ServiceUnavailable
@@ -224,8 +226,8 @@ class SoapUetdsProvider:
             log.warning("uetds %s: bağlantı hatası (%s)", operation, type(exc).__name__)
             raise ServiceUnavailable("U-ETDS yanıt vermedi") from None
         try:
-            root = ET.fromstring(resp.content)
-        except ET.ParseError:
+            root = parse_xml(resp.content)
+        except XmlParseError:
             root = None
         if root is not None:
             self._raise_fault(operation, root, list(secrets))
