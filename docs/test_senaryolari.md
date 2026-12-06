@@ -99,8 +99,8 @@ Not: İnternette önerilen `npx expo export:snack` diye bir Expo komutu yoktur. 
 ### 1. Adresle rezervasyon ve ödeme (web)
 1. http://localhost:3000 → **Nereden**: "antalya hav" yazın, **Antalya Havalimanı (AYT)** seçin.
 2. **Nereye**: "belek" yazın, **Belek Turizm Merkezi** seçin. Alanın altında "Fiyat Serik bölgesine göre hesaplanır" görünür.
-3. Tarihi en az 1 saat sonraya ayarlayın (daha yakın saat seçilemez, bkz. senaryo 4) → **Fiyatları göster**.
-4. Araç seçin → yolcu adı, isteğe bağlı uçuş no (TK1234) → **Devam**.
+3. Tarihi en az 2 saat sonraya ayarlayın (daha yakın saat seçilemez, bkz. senaryo 4) → **Fiyatları göster**.
+4. Araç seçin → yolcu adı, isteğe bağlı uçuş no (TK1234) → **Yolcu bilgileri**nde her yolcu için ad, soyad, uyruk, cinsiyet ve T.C./pasaport no (ör. Türk yolcu `10000000146`, yabancı yolcu `C01X00T47`; ayrıntı senaryo 4b) → **Devam**.
 5. Telefon girin → sarı kutudaki koda tıklayın → **Doğrula**.
 6. İki onay kutusunu işaretleyin → **Rezervasyonu oluştur ve öde** → sahte sayfada **Ödemeyi onayla**.
 7. Beklenen: "Rezervasyonunuz onaylandı", durum **Onaylandı**.
@@ -115,6 +115,7 @@ Rezervasyon sihirbazı ek kontrolleri (B-W2):
 - Adım göstergesi oturumsuz kullanıcıda dört adımdır (**Araç, Bilgiler, Doğrulama, Onay**) ve telefon doğrulandıktan sonra da dört kalır; oturumla gelen kullanıcı üç adım görür. Telefonda (dar ekran) yalnızca etkin adımın adı yazılır.
 - Her adımda **Geri** başlığın sağındadır; **Rotayı değiştir** sonrası **Vazgeç, araçlara dön** önceki rotaya döner.
 - **Bilgiler**: ad boşken **Devam** → "Yolcunun adını ve soyadını yazın." ve imleç ad alanına gider. Uçuş numarasına `TK` yazıp **Devam** → alanın altında "Uçuş numarası geçersiz…"; düzeltince kaybolur (`TK12`, `TK1234` geçerlidir).
+- **Bilgiler, yolcu kimlikleri (K-94)**: yalnızca yolcu adı yazılıp **Devam** → ilk eksik alan 1. yolcunun cinsiyetidir, imleç oraya gider ve altında "Cinsiyeti seçin." yazar; 2. yolcuda "Adı yazın." ve "Kimlik numarasını yazın." görünür. Geçersiz T.C. no (`12345678901`) → "T.C. kimlik numarası geçersiz. 11 haneyi kontrol edin."; yabancı uyrukta kısa numara (`AB1`) → "Pasaport numarası 5-20 harf ve rakamdan oluşmalı.". Sunucu bir yolcuyu reddederse sihirbaz Bilgiler adımına döner ve o yolcunun alanı işaretlenir.
 - **Onay**: üç kutu işaretsiz gelir; ilk ikisi işaretlenene kadar ödeme düğmesi kapalıdır ve yanında nedeni yazar. Kampanya kutusu isteğe bağlıdır. Kartın üstünde iptal kademeleri yazar (48 saat ve üzeri %100, 24-48 saat %50, 24 saatten az iade yok).
 - Backend kapalıyken (veya ağ kesikken) araç adımında "Sunucuya ulaşılamadı…" ve **Tekrar dene** görünür; adres aramasında da aynı.
 
@@ -142,6 +143,7 @@ SMS doğrulama ek kontrolleri (B-W3; `/book` Doğrulama adımı ve oturumsuz `/a
    - Telefonda veya Android emülatöründe (Expo Go) iki ekranın üstündeki harita gerçek haritadır: alış (daire) ile varış (kare) arasındaki rota çizgisi ve sürücü işaretçisi (halka) görünür. Sürücü ekranında işaretçi sürücünün son paylaştığı konumdur. Web önizlemesi (8081/8082) stilize SVG haritayı göstermeye devam eder. Örnek görüntüler: `docs/ui-review/screenshots/after/mobile/android-map-*.png`.
 6. Sürücü: **Vardım** → **Yolcu alındı** → **Tamamlandı**. Müşteri tarafında zaman çizelgesi ilerler, sonuç **Tamamlandı**.
 7. Sürücü → **Kazanç**: hakediş "Ödeme bekliyor" olarak görünür.
+8. U-ETDS: atamadan sonra admin rezervasyon detayında bacak satırında **U-ETDS** rozeti görünür (alış 2 saat içine girince "Gönderildi"); sürücü T.C. no, hata ve yeniden deneme için senaryo 4c.
 
 ### 4. Anlık çağırma yok, en az 2 saat önceden rezervasyon (K-91, K-94)
 1. Web: http://localhost:3000/tr → **Alış tarihi ve saati** alanının altında "Anlık çağırma yapılamaz: rezervasyon, alış saatinden en az 2 saat önce yapılmalıdır." notu görünür. Saati şimdiden 20 dakika sonraya ayarlayın: alanın altında kırmızı "Alış saati en erken … olabilir." çıkar, **Fiyatları göster** ile ilerlenemez. 2 saat 15 dakika sonrası seçilince hata kalkar.
@@ -164,7 +166,7 @@ Hazırlık: backend `.env` içinde `GETAWAY_UETDS_PROVIDER=fake` (sahte sağlay�
 1. Admin (3001) > Sürücüler > bir sürücü > **T.C. kimlik no** alanına geçerli numara girin (örnek `10000000146`); kayıttan sonra alan maskeli görünür.
 2. Planlı bir rezervasyona o sürücüyü atayın; alış saati 2 saat içine girince (veya `uetds_submit_before_minutes` ayarını büyütünce) dakikalık iş bacak satırında **U-ETDS** rozetini "Gönderildi" yapar.
 3. Sürücüyü değiştirin: eski sefer iptal edilir, yeni sürücüyle yeniden bildirilir. Sürücüyü bırakırsanız açık sefer iptal edilir.
-4. Sürücünün T.C. no'sunu boş bırakıp atama yapın: rozet "Hata" olur ve yalnızca bu durumda (ops/admin rolü) **Yeniden dene** düğmesi görünür; numarayı girip düğmeye basınca bildirim yeniden gider. "Reddedildi" durumu otomatik denenmez.
+4. Sürücünün T.C. no'sunu boş bırakıp atama yapın: rozet "Hata" olur ve yalnızca bu durumda (ops/admin rolü) **Yeniden dene** düğmesi görünür; numarayı girip düğmeye basınca bildirim yeniden gider. "Reddedildi" durumu aynı atamayla otomatik denenmez; bacak başka sürücü ya da araca atanırsa yeniden denenir. Sürücü bırakıldıktan sonra açık seferin iptali reddedilirse rozet "Atanmamış" değil "Hata" olur ve **Yeniden dene** görünür. Yolcu kimlik listesi eksik eski rezervasyonda hata "Yolcu kimlik bilgileri eksik" yazar.
 5. Alıştan 3 saat önce hâlâ sürücüsüz bacak için admin'e bir kez alarm gelir (`unassigned_alarm_hours`, Ayarlar).
 6. Admin > Ayarlar: `uetds_submit_before_minutes` (60-1440), `unassigned_alarm_hours` (2-24) ve `scheduled_min_lead_hours` (2-72) etiketli görünür.
 
@@ -275,10 +277,10 @@ Hazırlık: admin paneli (3001), operasyon yetkili personel. Müşteri web sites
 
 1. **Müşteriler → Müşteri ekle**: telefon (+49...), ad soyad, ülke (Almanya → EUR, Türkiye → TRY), dil. Aynı numara yeniden eklenirse "Bu numarayla kayıtlı müşteri var" ve **Mevcut müşteriyi kullan**.
 2. **Rezervasyonlar → Yeni rezervasyon**: telefonu yazıp **Müşteriyi bul**. Kayıt yoksa aynı ekranda müşteri eklenir ve seçilir; kartta "Henüz SMS koduyla giriş yapmadı".
-3. Alış zamanı (en az 1 saat sonra; "Tür" seçimi yok, anlık çağırma yok), isteğe bağlı dönüş. Alış ve varış için **Adres veya otel ara** (öneri listesinden seçilir, bölge altta yazar) ya da **İlçe / havalimanı seç**; adres notu sürücüye gider.
+3. Alış zamanı (en az 2 saat sonra; "Tür" seçimi yok, anlık çağırma yok), isteğe bağlı dönüş. Alış ve varış için **Adres veya otel ara** (öneri listesinden seçilir, bölge altta yazar) ya da **İlçe / havalimanı seç**; adres notu sürücüye gider.
 4. **Fiyatları hesapla**: her araç tipi fiyatıyla listelenir, kapasiteyi aşanlar "Kapasite yetmiyor" ile seçilemez. Yolculuk bilgisi değişirse "fiyatları yeniden hesaplayın" uyarısı çıkar ve oluştur düğmesi kapanır.
 5. İsteğe bağlı **Fiyatı değiştir**: yeni toplam ve gerekçe (gerekçesiz oluşturulamaz).
-6. Kanal (WhatsApp vb.), yolcu adı, dil. **Ödeme**: (a) **Ödeme bağlantısı gönder**, süre 2-72 saat, SMS kutusu; (b) **Ödeme alındı**: yöntem (havale, nakit, POS) ve dekont no.
+6. Kanal (WhatsApp vb.), yolcu adı, dil; **Yolcu bilgileri**nde her yolcu için ad, soyad, uyruk, cinsiyet ve T.C./pasaport no (K-94, senaryo 4b; günlük kiralamada da). **Ödeme**: (a) **Ödeme bağlantısı gönder**, süre 2-72 saat (alıştan en geç 2 saat öncesine kısalır), SMS kutusu; (b) **Ödeme alındı**: yöntem (havale, nakit, POS) ve dekont no.
 7. KVKK/mesafeli satış onayı kutusu işaretlenmeden oluşturulamaz. **Rezervasyonu oluştur** → kod, son ödeme zamanı, kopyalanabilir ödeme bağlantısı ve WhatsApp metni. (a)'da müşteriye ödeme bağlantılı SMS gider (geliştirmede backend konsolunda), (b)'de rezervasyon hemen **Onaylandı** olur ve yalnızca onay SMS'i gider.
 8. Ödeme bağlantısı: müşteri `http://localhost:3000/{dil}/bookings/{kod}/pay` adresini açar, aynı telefonla SMS koduyla girer, kartla öder → rezervasyon onaylanır; müşteri artık doğrulanmış görünür.
 9. Rezervasyon detayı **Kaynak ve ödeme**: "Admin girişi · WhatsApp", son ödeme, fiyat değişikliği ve gerekçe, metni kopyala, **Ödeme SMS'ini yeniden gönder**, **Elle tahsilat** (tutar sabit, onay penceresi). Ödemeler tablosunda "Elle tahsilat · Havale / EFT" ve dekont no.
@@ -361,12 +363,13 @@ Geliştirmede sağlayıcılar kapalıdır; denemek için backend'i `GETAWAY_WHAT
 - **Güvenlik testleri (2026-11-14):** backend tam süit 422 test (`tests/test_*phase1*.py`, `test_phase2_*.py`, `test_review_*.py`, `test_payments_hardening.py` dahil). Mobil 108 test (`routeParams`, `signout`, `tracking-task`, `urlPolicy`, `app-config`, `liveSocket`, `booking-deeplink`). Web `npx playwright test bff-hardening csp-fallback`, admin `npx playwright test e2e/security.spec.ts --project=desktop --no-deps` (giriş ve backend gerekmez). CI güvenlik taraması: `.github/workflows/security.yml` (gitleaks, bandit, pip-audit, npm audit, CodeQL). Kontrol listesi: `docs/security/checklist.md`.
 - **GitHub CI** (`.github/workflows/ci.yml`): her PR'da backend pytest, mobil tsc + jest + lint, web ve admin tsc + lint, kök betik testleri ve token uyumu otomatik koşar. Playwright testleri CI'da yoktur, yerelde çalıştırılır.
 - **Lint taban çizgisi**: `node scripts/lint-baseline.mjs <web|admin|mobile>`. İhlal sayısı `scripts/lint-baseline.json` değerini aşarsa başarısız olur; ihlal giderildiyse aynı dosyadaki sayı düşürülür.
-- **Getaway: Backend testleri**: iş kuralları, API, adres ve ilçe çözümleme, ödeme, eşleştirme ve WebSocket.
+- **Getaway: Backend testleri**: iş kuralları, API, adres ve ilçe çözümleme, ödeme, eşleştirme ve WebSocket. Tam süit 754 test (2026-12-06; K-94 U-ETDS ve yolcu kimlikleri `tests/test_k94_uetds.py`), yaklaşık 12 dk: `cd backend && GETAWAY_TEST_DATABASE_URL=postgresql+psycopg://getaway:getaway@127.0.0.1:5432/getaway_test .venv/Scripts/python -m pytest -q`.
+- **Web ön süre ve yolcu kimlikleri (K-94)**: `cd web && npx playwright test lead-time book --workers=1` (2 saatlik kural notu ve engel, sihirbazda yakın saat uyarısı; yolcu satırları, eksik alan adları ve ilk alana odak, geçersiz T.C./pasaport, sunucu reddinde yolcunun işaretlenmesi, yolcu başına bir kimlik gönderimi).
 - **Getaway: Tip denetimi (web, admin, mobil)**.
 - **Web ve admin Playwright + axe** (`web`: `npm run test:e2e` 3000'de; `admin`: `npm run test:e2e` 3001'de çalışan sunucuya karşı). Admin testleri için yerelde ayrı bir e2e admin hesabı kullanılır; e-posta, parola ve TOTP sırrı yalnızca git'e girmeyen `admin/.env.e2e.local` dosyasındadır (`ADMIN_E2E_EMAIL`, `ADMIN_E2E_PASSWORD`, `ADMIN_E2E_TOTP_SECRET`; sır ilk girişte otomatik yazılır). Değerler yoksa oturum isteyen testler atlanır. Admin manuel rezervasyon akışı: `cd admin && npx playwright test manual-booking --workers=1`; şikâyet incelemesi: `npx playwright test trip-review --workers=1`; web yolculuk araçları: `cd web && npx playwright test trip-tools --workers=1` (müşteri ekleme, fiyat, oluşturma, elle tahsilat, axe).
 - **Lint**: `npm run lint` (`web`, `admin`, `mobile`). Taban çizgisindeki bilinen ihlaller nedeniyle sıfırdan farklı çıkış beklenir (web 0/0, admin 0 hata/2 uyarı, mobil 5/1; `docs/ui-review/lint-taban.md`); sayılar artmamalıdır.
 - **Web ortak dosyalar** (`cd web && npx playwright test shared`, iki proje): üst bilgide axe ihlali yok, eşleşmeyen adres (`/tr/yok`) yerel 404 çizer (`html[lang=tr]`, `h1` "404", durum 404, üst bilgi ve "Ana sayfaya dön"), Tab ile odaklanan düğmede 2 px lake siyah halka, yer tutucunun gerçek zemine karşı WCAG kontrastı dinlenme ve üzerine gelme halinde ≥ 4,5 (ana sayfa adres alanı, rezervasyon kodu alanı), 390 px'te açık mobil menü Esc ile kapanır ve odak menü düğmesine döner, hareket azaltmada adım çizgisi dolu. Geliştirme sunucusunda kararlı sonuç için `--workers=1`.
-- **Mobil birim testleri**: `cd mobile && npm test` (jest-expo + React Native Testing Library; şimdilik `ui.tsx` için 2 test).
+- **Mobil birim testleri**: `cd mobile && npm test` (jest-expo + React Native Testing Library; 157 test, yolcu kimlik formu dahil).
 - **Kök betik testleri**: `node --test "scripts/*.test.mjs"` (renk tokenı üreticisi, 5 test). Token kaynağı ile üretilmiş dosyaların uyumu: `node scripts/sync-tokens.mjs --check`.
 - **Ekran görüntüsü ve axe betikleri**: `scripts/ui-shots` (`npm ci`, sonra `node web.js --out after` vb.; ayrıntı `scripts/ui-shots/README.md`). Geliştirme veritabanında rezervasyon ve sahte ödeme oluşturur.
 
@@ -394,9 +397,9 @@ Geliştirmede sağlayıcılar kapalıdır; denemek için backend'i `GETAWAY_WHAT
 ## Şoförlü günlük kiralama (K-29, K-79)
 
 1. **Web:** menüde **Günlük kiralama** (`/tr/daily`). Başlangıç noktası (ör. Kemer'de bir otel), ilk gün saati (en az 24 saat sonra; daha yakın tarih alan hatası verir), gün sayısı (1-14), paket (Tam gün / Yarım gün), yolcu ve bagaj, ardından **Fiyatları göster**. Her araçta "₺… / gün · Günde 10 saat · 200 km" ve toplam görünür (Türkçede TRY, İngilizcede EUR). Tam gün fiyatları EUR'da Minivan 250, VIP Van 275, Minibüs 300, VIP Minibüs 375 (K-82). Listenin altında ve onay özetinde "Günlük fiyatlara günde 200 km'ye kadar yol dahildir." yazar (yarım günde 120 km).
-2. Araç, yolcu adı ve gün planı notu, SMS doğrulama; onay ekranında K-14 iptal metni ve aşım ücreti bilgisi, **Rezervasyonu oluştur ve öde**. Ödeme sayfasında satırlar "1. gün", "2. gün" diye görünür.
+2. Araç, yolcu adı ve gün planı notu, **Yolcu bilgileri** (her yolcu için ad, soyad, uyruk, cinsiyet, T.C./pasaport no; K-94, senaryo 4b), SMS doğrulama; onay ekranında K-14 iptal metni ve aşım ücreti bilgisi, **Rezervasyonu oluştur ve öde**. Ödeme sayfasında satırlar "1. gün", "2. gün" diye görünür.
 3. Rezervasyon detayında "Günlük kiralama · N gün · Tam gün", günlük sınırlar ve her gün ayrı yolculuk kartı.
-4. **Mobil müşteri:** ana sayfada **Günlük şoförlü araç** kartı, aynı adımlar; rezervasyon ekranına geçer, ödeme açılır.
+4. **Mobil müşteri:** ana sayfada **Günlük şoförlü araç** kartı, aynı adımlar (yolcu kimlik formu dahil); rezervasyon ekranına geçer, ödeme açılır.
 5. **Sürücü:** iş havuzunda "Günlük" rozeti, "Günlük kiralama · 10 sa / 200 km", varış "Gün boyu, müşteriyle"; iş detayında "GÜNLÜK İŞ". Kabulden sonra yolculuk ekranında **Gün planı** notu. Sürücü günü asgari süreden önce bitiremez (`trip_too_short`); müşteri **Yolculuğu bitir** ile günü dilediği an bitirebilir. Bitiş yeri serbesttir.
 6. **İptal:** 3 günlük kiralamada 1. gün 24 saatten yakınsa iade önizlemesi 1. gün %0, 2. gün %50, 3. gün %100 toplamını gösterir.
 7. **Admin:** Fiyatlandırma, **Günlük kiralama fiyatları** (yeni sürüm ekle, kapat; yalnızca admin). Rezervasyonlarda **Hizmet: Günlük kiralama** filtresi; detayda paket, gün ve aşım bilgisi.
