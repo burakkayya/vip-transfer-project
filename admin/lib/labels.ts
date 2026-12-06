@@ -153,7 +153,10 @@ export const UETDS_TONE: Record<string, "ok" | "warn" | "danger" | ""> = {
   kapali: "", bekliyor: "warn", gonderildi: "ok", hata: "danger", iptal: "", atanmamis: "warn",
 };
 /** Hata kodları (backend `last_error`); bilinmeyen kod olduğu gibi gösterilir. */
-export const UETDS_ERROR: Record<string, string> = { surucu_tc_eksik: "Sürücünün T.C. kimlik numarası eksik" };
+export const UETDS_ERROR: Record<string, string> = {
+  surucu_tc_eksik: "Sürücünün T.C. kimlik numarası eksik",
+  yolcu_listesi_eksik: "Yolcu kimlik bilgileri eksik",
+};
 
 const OK = ["onaylandi", "atandi", "tamamlandi", "onayli", "aktif", "odendi", "kesildi", "kabul", "bitti"];
 const WARN = ["odeme_bekliyor", "beklemede", "basvuru", "acik", "isleniyor", "gonderildi", "kismi_iade",

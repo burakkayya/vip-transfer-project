@@ -238,6 +238,9 @@ class UetdsSubmission(Base):
     trip_ref: Mapped[str | None] = mapped_column(String(64))
     driver_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("drivers.id"))
     vehicle_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("vehicles.id"))
+    # Son hatanın alındığı atama: bacak sonradan başka sürücü/araca atanırsa hata kaydı yeniden denenir (0030).
+    error_driver_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("drivers.id"))
+    error_vehicle_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("vehicles.id"))
     attempts: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
     last_error: Mapped[str | None] = mapped_column(String(300))
     next_attempt_at: Mapped[datetime | None] = mapped_column(index=True)

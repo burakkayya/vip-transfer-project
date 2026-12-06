@@ -56,8 +56,17 @@ def purge_flight_data(db: Session, now: datetime) -> int:
 
 def purge_passenger_identities(db: Session, now: datetime) -> int:
     """K-94: U-ETDS yolcu kimlikleri `purge_at` dolunca silinir (son bacağın alışından, iptalde iptalden 24 saat
-    sonra; passengers.purge_at_for). Saatlik iş; gerçek silme en geç bir saat içinde olur."""
+    sonra; passengers.purge_at_for). Saatlik iş; gerçek silme en geç bir saat içinde olur.
+
+    Bakanlığın hata iletisi yolcu adı içerebilir (maskeleme yalnızca kimlik numarasını kapsar): aynı
+    rezervasyonun U-ETDS kayıtlarındaki `last_error` da boşaltılır (durum kodları kalır)."""
+    from app.services import uetds
+
+    booking_ids = list(db.scalars(select(BookingPassenger.booking_id).where(BookingPassenger.purge_at <= now)
+                                  .distinct()))
     result = db.execute(delete(BookingPassenger).where(BookingPassenger.purge_at <= now))
+    if booking_ids:
+        uetds.clear_error_messages(db, booking_ids)
     return result.rowcount or 0
 
 

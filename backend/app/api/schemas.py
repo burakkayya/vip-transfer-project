@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -187,6 +188,9 @@ class DailyQuoteOut(BaseModel):
     schedule: list[DailyDayOut]
 
 
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+
 class PassengerIn(BaseModel):
     """K-94 U-ETDS yolcu kimliği. Kimlik no biçimi uyruğa göre serviste denetlenir (passengers.validate_passengers):
     `TR` ise TC kimlik no, değilse pasaport no."""
@@ -200,6 +204,8 @@ class PassengerIn(BaseModel):
     @field_validator("first_name", "last_name")
     @classmethod
     def _strip_name(cls, v: str) -> str:
+        if _CONTROL_CHARS.search(v):  # U-ETDS XML'inde geçersiz karakter
+            raise ValueError("kontrol karakteri içeremez")
         v = " ".join(v.split())
         if not v:
             raise ValueError("boş olamaz")

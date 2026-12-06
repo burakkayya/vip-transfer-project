@@ -1072,6 +1072,9 @@ def test_admin_sees_uetds_status_and_can_retry(client, db, ops, fake_uetds, alar
     leg2 = _booking(db, code2).legs[0]
     assert client.post(f"{API}/admin/legs/{leg2.id}/uetds/retry", headers=ops).status_code == 409
     assert _detail(client, ops, str(leg2.booking_id))["uetds"][0]["status"] == "atanmamis"
+    # Açık bırakılan atanmamış iş sürücü iş havuzunu (POOL_LIMIT) doldurmasın.
+    db.get(BookingLeg, leg2.id).status = LegStatus.CANCELLED
+    db.commit()
 
 
 def test_admin_driver_national_id_set_mask_invalid(client, db, ops, fake_uetds, alarms):
@@ -1126,3 +1129,268 @@ def test_mask_id_never_reveals_short_numbers():
 
     assert _mask_id("123") == "***" and _mask_id("1234") == "****" and _mask_id("") == ""
     assert _mask_id("12345") == "**345" and _mask_id("10000000146") == "********146"
+
+
+# --- Son inceleme düzeltmeleri (2026-12-06) -----------------------------------------
+
+
+def _reassign(db, leg_id, driver_id: str) -> None:
+    from app.models import DriverVehicleAssignment
+
+    row = db.get(BookingLeg, leg_id)
+    row.driver_id = uuid.UUID(driver_id)
+    row.vehicle_id = db.scalar(select(DriverVehicleAssignment.vehicle_id)
+                               .where(DriverVehicleAssignment.driver_id == uuid.UUID(driver_id)))
+    row.status = LegStatus.ASSIGNED
+    db.commit()
+
+
+def test_submit_due_stops_at_time_budget(client, db, ops, fake_uetds, alarms):
+    driver_id = _driver(client, db, ops)
+    _, code, leg = _assigned(client, db, ops, driver_id)
+    now = leg.pickup_at - timedelta(minutes=115)
+
+    # Bütçe ilk bacaktan önce doldu: hiçbir bacak işlenmez, sonraki çalıştırmaya kalır.
+    ticks = iter([0.0] + [41.0] * 1000)
+    assert uetds_service.submit_due(db, now, clock=lambda: next(ticks)) == 0
+    assert _sub(db, leg.id) is None and _leg_ops(fake_uetds, leg.id) == []
+
+    # Kira bacağa başlanan andan (çalıştırma başı + geçen süre) hesaplanır.
+    from app.db import SessionLocal
+
+    seen: list = []
+    real_create = fake_uetds.create
+
+    def create_and_read_lease(trip):
+        if trip.ref == str(leg.id):
+            with SessionLocal() as other:
+                seen.append(other.scalar(select(UetdsSubmission.next_attempt_at)
+                                         .where(UetdsSubmission.booking_leg_id == leg.id)))
+        return real_create(trip)
+
+    fake_uetds.create = create_and_read_lease
+    ticks = iter([0.0] + [30.0] * 1000)
+    assert uetds_service.submit_due(db, now, clock=lambda: next(ticks)) >= 1
+    assert seen == [now + timedelta(seconds=30) + uetds_service._lease("create", 2)]
+    assert _sub(db, leg.id).status == "gonderildi"
+
+
+def test_submit_uetds_runs_last_in_minute_group():
+    import inspect
+
+    from app import worker
+
+    runs = [line.strip() for line in inspect.getsource(worker.every_minute).splitlines() if "_run(" in line]
+    assert runs[-1].startswith("_run(jobs.submit_uetds)")
+    assert uetds_service.SUBMIT_BUDGET <= timedelta(seconds=45)
+
+
+def test_short_passenger_list_is_error_not_sent(client, db, ops, fake_uetds, alarms):
+    driver_id = _driver(client, db, ops)
+    _, code, leg = _assigned(client, db, ops, driver_id)
+    b = _booking(db, code)
+    removed = max(b.passengers, key=lambda p: p.position)
+    keep = dict(position=removed.position, first_name=removed.first_name, last_name=removed.last_name,
+                nationality=removed.nationality, gender=removed.gender, id_number=removed.id_number,
+                purge_at=removed.purge_at)
+    db.delete(removed)  # 0029 öncesi rezervasyon gibi: yolcu listesi yolcu sayısından kısa
+    db.commit()
+
+    now = leg.pickup_at - timedelta(minutes=115)
+    jobs.submit_uetds(db, now)
+    jobs.submit_uetds(db, now + timedelta(minutes=10))
+    sub = _sub(db, leg.id)
+    assert sub.status == "hata" and sub.last_error == "yolcu_listesi_eksik" and _leg_ops(fake_uetds, leg.id) == []
+    mine = _mine(alarms, leg.booking_id, "uetds_submit_failed")
+    assert len(mine) == 1 and mine[0]["level"] == "error" and mine[0]["context"]["error"] == "yolcu_listesi_eksik"
+    assert uetds_service.leg_status(db, db.get(BookingLeg, leg.id)) == "hata"
+    assert _detail(client, ops, str(leg.booking_id))["uetds"][0]["error"] == "yolcu_listesi_eksik"
+
+    # Liste tamamlanınca kendiliğinden gönderilir.
+    db.add(BookingPassenger(booking_id=b.id, **keep))
+    db.commit()
+    jobs.submit_uetds(db, now + timedelta(minutes=11))
+    assert _leg_ops(fake_uetds, leg.id) == ["create"] and _sub(db, leg.id).status == "gonderildi"
+    assert len(fake_uetds.trips[_sub(db, leg.id).trip_ref].passengers) == 2
+
+
+def test_rejected_cancel_after_release_shows_error_and_reassignment_recreates(client, db, ops, fake_uetds, alarms):
+    from app.services import dispatch
+
+    first = _driver(client, db, ops)
+    second = _driver(client, db, ops)
+    _, code, leg = _assigned(client, db, ops, first)
+    now = leg.pickup_at - timedelta(minutes=110)
+    jobs.submit_uetds(db, now)
+    old_ref = _sub(db, leg.id).trip_ref
+    dispatch.release_driver(db, db.get(Driver, uuid.UUID(first)), actor_id=None, ip=None, now=now)
+    db.commit()
+    fake_uetds.fail_next = uetds.UetdsRejected("sefer iptal edilemez")
+    jobs.submit_uetds(db, now + timedelta(minutes=1))
+    sub = _sub(db, leg.id)
+    assert sub.status == "hata" and sub.trip_ref == old_ref and sub.next_attempt_at is None
+    assert uetds_service.leg_status(db, db.get(BookingLeg, leg.id)) == "hata"  # "atanmamış" değil
+    jobs.submit_uetds(db, now + timedelta(minutes=2))
+    assert _leg_ops(fake_uetds, leg.id) == ["create"]  # reddedilen iptal kendiliğinden yinelenmez
+
+    # Yeni sürücüye atanınca eski sefer kapatılır, yenisi açılır (bildirilmeden kalmaz).
+    _reassign(db, leg.id, second)
+    jobs.submit_uetds(db, now + timedelta(minutes=3))
+    sub = _sub(db, leg.id)
+    assert _leg_ops(fake_uetds, leg.id) == ["create", "cancel", "create"] and old_ref in fake_uetds.cancelled
+    assert sub.status == "gonderildi" and sub.trip_ref != old_ref and str(sub.driver_id) == second
+    assert sub.error_driver_id is None
+
+
+def test_permanent_error_then_reassignment_creates_once_per_assignment(client, db, ops, fake_uetds, alarms):
+    first = _driver(client, db, ops)
+    second = _driver(client, db, ops)
+    _, code, leg = _assigned(client, db, ops, first)
+    now = leg.pickup_at - timedelta(minutes=110)
+    fake_uetds.fail_next = uetds.UetdsRejected("plaka hatalı")
+    jobs.submit_uetds(db, now)
+    jobs.submit_uetds(db, now + timedelta(minutes=1))
+    assert _sub(db, leg.id).status == "hata" and _leg_ops(fake_uetds, leg.id) == []
+
+    # Yeni atama yeniden denenir; aynı atamayla yine reddedilirse her dakika yinelenmez.
+    _reassign(db, leg.id, second)
+    fake_uetds.fail_next = uetds.UetdsRejected("plaka hatalı")
+    jobs.submit_uetds(db, now + timedelta(minutes=2))
+    assert fake_uetds.fail_next is None  # denendi
+    fake_uetds.fail_next = uetds.UetdsRejected("plaka hatalı")
+    jobs.submit_uetds(db, now + timedelta(minutes=3))
+    assert fake_uetds.fail_next is not None  # aynı atama: denenmedi
+    fake_uetds.fail_next = None
+    assert len(_mine(alarms, leg.booking_id, "uetds_submit_failed")) == 2
+
+    _reassign(db, leg.id, first)
+    jobs.submit_uetds(db, now + timedelta(minutes=4))
+    sub = _sub(db, leg.id)
+    assert sub.status == "gonderildi" and str(sub.driver_id) == first and _leg_ops(fake_uetds, leg.id) == ["create"]
+
+
+def test_cancel_during_rejected_update_is_not_lost(client, db, ops, fake_uetds, alarms):
+    from app.db import SessionLocal
+
+    first = _driver(client, db, ops)
+    second = _driver(client, db, ops)
+    customer, code, leg = _assigned(client, db, ops, first)
+    now = leg.pickup_at - timedelta(minutes=110)
+    jobs.submit_uetds(db, now)
+    ref = _sub(db, leg.id).trip_ref
+    from app.models import DriverVehicleAssignment
+
+    row = db.get(BookingLeg, leg.id)
+    row.vehicle_id = db.scalar(select(DriverVehicleAssignment.vehicle_id)
+                               .where(DriverVehicleAssignment.driver_id == uuid.UUID(second)))
+    db.commit()
+
+    def update_rejected_while_cancelled(trip_ref, trip):
+        with SessionLocal() as other:  # güncelleme sürerken rezervasyon iptal edilir (kayıt kilitli değil)
+            leg_row = other.get(BookingLeg, leg.id)
+            leg_row.status = LegStatus.CANCELLED
+            uetds_service.queue_cancel(other, [leg_row], now + timedelta(minutes=1))
+            other.commit()
+        raise uetds.UetdsRejected("sefer güncellenemez")
+
+    fake_uetds.update = update_rejected_while_cancelled
+    jobs.submit_uetds(db, now + timedelta(minutes=1))
+    sub = _sub(db, leg.id)
+    assert sub.status == "hata" and sub.trip_ref == ref
+    assert sub.next_attempt_at == now + timedelta(minutes=6)  # iptal kuyruğu kaybolmadı
+    jobs.submit_uetds(db, now + timedelta(minutes=7))
+    assert ref in fake_uetds.cancelled and _sub(db, leg.id).status == "iptal"
+
+
+def test_cancel_day_queues_uetds_cancel(client, db, ops, fake_uetds, alarms):
+    from tests.test_k29_daily_rental import _book as _daily_book
+
+    driver_id = _driver(client, db, ops)
+    customer = otp_login(client, random_phone())
+    r = _daily_book(client, customer, days=2)
+    assert r.status_code == 201, r.text
+    code = r.json()["booking_code"]
+    pay(client, customer, code)
+    b = _booking(db, code)
+    r = client.post(f"{API}/admin/dispatch/bookings/{b.id}/assign-all", headers=ops, json={"driver_id": driver_id})
+    assert r.status_code == 200, r.text
+    day1, day2 = _booking(db, code).legs
+    try:
+        jobs.submit_uetds(db, day1.pickup_at - timedelta(minutes=119))
+        jobs.submit_uetds(db, day2.pickup_at - timedelta(minutes=119))
+        ref1, ref2 = _sub(db, day1.id).trip_ref, _sub(db, day2.id).trip_ref
+        r = client.post(f"{API}/me/bookings/{code}/days/{day2.id}/cancel", headers=customer, json={"reason": "plan"})
+        assert r.status_code == 200, r.text
+        sub2 = _sub(db, day2.id)
+        assert sub2.status == "gonderildi" and sub2.next_attempt_at is not None  # iptal kuyruğunda
+        jobs.submit_uetds(db, day2.pickup_at - timedelta(minutes=118))
+        assert ref2 in fake_uetds.cancelled and _sub(db, day2.id).status == "iptal"
+        assert ref1 not in fake_uetds.cancelled and _sub(db, day1.id).status == "gonderildi"
+    finally:
+        db.rollback()
+        for leg in _booking(db, code).legs:  # açık günlük iş sonraki testlerin sürücü havuzunu doldurmasın
+            leg.status = LegStatus.CANCELLED
+        db.commit()
+
+
+def test_crashed_first_submission_placeholder_closed_when_leg_cancelled(client, db, ops, fake_uetds, alarms):
+    driver_id = _driver(client, db, ops)
+    customer, code, leg = _assigned(client, db, ops, driver_id)
+    now = leg.pickup_at - timedelta(minutes=110)
+    # İlk gönderim sırasında işçi çöktü: yer tutucu kaldı, sefer açılmadı, kira doldu.
+    db.add(UetdsSubmission(booking_leg_id=leg.id, status="hata", last_error=uetds_service.IN_FLIGHT, attempts=0,
+                           next_attempt_at=now - timedelta(minutes=1)))
+    db.commit()
+    r = client.post(f"{API}/me/bookings/{code}/cancel", headers=customer, json={"reason": "plan değişti"})
+    assert r.status_code == 200, r.text
+    assert uetds_service.leg_status(db, db.get(BookingLeg, leg.id)) == "bekliyor"
+    jobs.submit_uetds(db, now)
+    sub = _sub(db, leg.id)
+    assert sub.status == "iptal" and sub.next_attempt_at is None and _leg_ops(fake_uetds, leg.id) == []
+    assert uetds_service.leg_status(db, db.get(BookingLeg, leg.id)) == "iptal"
+
+
+def test_passenger_name_control_characters_rejected(client):
+    headers = otp_login(client, random_phone())
+    for name in ("An\x00na", "Anna\n", "Anna\tMaria", "\x7fAnna"):
+        bad = passenger_list(2)
+        bad[0]["first_name"] = name
+        assert _book(client, headers, passengers=bad).status_code == 422, repr(name)
+
+
+def test_purge_clears_uetds_error_message(client, db):
+    from app.retention import POLICY
+
+    code = _book(client, otp_login(client, random_phone())).json()["booking_code"]
+    b = _booking(db, code)
+    leg = b.legs[0]
+    db.add(UetdsSubmission(booking_leg_id=leg.id, status="hata", attempts=1,
+                           last_error="Yolcu Anna Schmidt0 kimlik doğrulanamadı"))
+    for p in b.passengers:
+        p.purge_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db.commit()
+    jobs.purge_passenger_identities(db, datetime.now(timezone.utc))
+    db.commit()
+    assert _passenger_rows(db, code) == 0
+    sub = _sub(db, leg.id)
+    assert sub.last_error is None and sub.status == "hata"
+    assert any("drivers.national_id" in rule.data for rule in POLICY)
+
+
+def test_anonymize_clears_uetds_error_message(client, db):
+    from app.models import Customer
+    from app.services import privacy
+
+    headers = otp_login(client, random_phone())
+    code = _book(client, headers).json()["booking_code"]
+    b = _booking(db, code)
+    leg = b.legs[0]
+    db.add(UetdsSubmission(booking_leg_id=leg.id, status="hata", attempts=1,
+                           last_error="Yolcu Anna Schmidt0 kimlik doğrulanamadı"))
+    db.commit()
+    client.post(f"{API}/me/bookings/{code}/cancel", headers=headers, json={"reason": "x"})
+    db.expire_all()
+    b = _booking(db, code)
+    privacy.anonymize_customer(db, db.get(Customer, b.customer_id), datetime.now(timezone.utc))
+    db.commit()
+    assert _passenger_rows(db, code) == 0 and _sub(db, leg.id).last_error is None

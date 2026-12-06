@@ -92,6 +92,9 @@ def anonymize_customer(db: Session, c: Customer, now: datetime) -> None:
     # K-94: U-ETDS yolcu kimlikleri (ad, soyad, kimlik no) silinir; yolcu sayısı rezervasyonda kalır.
     db.execute(delete(BookingPassenger).where(BookingPassenger.booking_id.in_(booking_ids))
                .execution_options(synchronize_session=False))
+    from app.services import uetds
+
+    uetds.clear_error_messages(db, booking_ids)  # bakanlık hata iletisi yolcu adı içerebilir
     for b in db.scalars(select(Booking).where(Booking.customer_id == c.id)):
         b.passenger_name = ANONYMIZED_NAME
         b.note = None

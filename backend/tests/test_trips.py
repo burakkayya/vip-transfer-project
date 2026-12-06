@@ -13,6 +13,23 @@ from tests.trip_clock import relaxed_trip_clock  # noqa: F401 - fikstür
 API = "/api/v1"
 
 
+@pytest.fixture(autouse=True)
+def _empty_job_pool(db_app):
+    """İş havuzu alışa göre sıralı ilk POOL_LIMIT (50) işi döner. Tam süitte önceki dosyaların açık bıraktığı
+    ödenmiş, sürücüsüz planlı işler (çoğu 72 saat sonrası, bu dosyanın işlerinden önce) havuzu doldurur ve bu
+    dosyanın işi listede görünmez (`_job` None). Her testten önce havuzdaki eski açık işler kapatılır."""
+    from sqlalchemy import update
+
+    from app.db import SessionLocal
+    from app.models import BookingLeg
+    from app.models.enums import LegStatus
+
+    with SessionLocal() as s:
+        s.execute(update(BookingLeg).where(BookingLeg.status == LegStatus.PENDING, BookingLeg.driver_id.is_(None))
+                  .values(status=LegStatus.CANCELLED))
+        s.commit()
+
+
 def _region(client, code):
     return next(x for x in client.get(f"{API}/regions").json() if x["code"] == code)
 
