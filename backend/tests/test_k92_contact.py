@@ -256,7 +256,7 @@ def test_support_lines_are_set_by_admin_and_shown(client, db, ops, support_clean
 
 
 def test_calls_hidden_and_refused_when_provider_off(client, db, ops):
-    driver, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2)
+    driver, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2.5)
     leg = client.get(f"{API}/me/bookings/{code}", headers=customer).json()["legs"][0]
     assert leg["call_available"] is False and leg["call_opens_at"] is None  # boş vaat yazılmaz
     trip = client.get(f"{API}/driver/trips/{leg_id}", headers=driver).json()
@@ -266,7 +266,7 @@ def test_calls_hidden_and_refused_when_provider_off(client, db, ops):
 
 
 def test_customer_calls_driver_through_santral(client, db, ops, calls_on):
-    driver, customer, phone, code, leg_id = _setup(client, ops, hours_ahead=2)
+    driver, customer, phone, code, leg_id = _setup(client, ops, hours_ahead=2.5)
     leg = client.get(f"{API}/me/bookings/{code}", headers=customer).json()["legs"][0]
     assert leg["call_available"] is True and leg["call_opens_at"]
     r = client.post(f"{API}/me/bookings/{code}/call", headers=customer)
@@ -279,7 +279,7 @@ def test_customer_calls_driver_through_santral(client, db, ops, calls_on):
 
 
 def test_driver_calls_customer_and_other_driver_cannot(client, db, ops, calls_on):
-    driver, _, phone, _, leg_id = _setup(client, ops, hours_ahead=2)
+    driver, _, phone, _, leg_id = _setup(client, ops, hours_ahead=2.5)
     trip = client.get(f"{API}/driver/trips/{leg_id}", headers=driver).json()
     assert trip["call_available"] is True
     assert client.post(f"{API}/driver/trips/{leg_id}/call", headers=driver).status_code == 200
@@ -301,7 +301,7 @@ def test_calls_are_rate_limited_and_closed_after_trip(client, db, ops, calls_on,
     from app.config import get_settings
 
     monkeypatch.setattr(get_settings(), "call_max_per_hour", 2)
-    driver, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2)
+    driver, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2.5)
     for _ in range(2):
         assert client.post(f"{API}/me/bookings/{code}/call", headers=customer).status_code == 200
     r = client.post(f"{API}/me/bookings/{code}/call", headers=customer)
@@ -316,7 +316,7 @@ def test_calls_are_rate_limited_and_closed_after_trip(client, db, ops, calls_on,
 
 def test_failed_call_is_recorded(client, db, ops, calls_on):
     calls_on.fail = True
-    _, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2)
+    _, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2.5)
     r = client.post(f"{API}/me/bookings/{code}/call", headers=customer)
     assert r.status_code == 503 and r.json()["error"]["code"] == "call_failed"
     db.expire_all()
@@ -325,7 +325,7 @@ def test_failed_call_is_recorded(client, db, ops, calls_on):
 
 
 def test_other_customer_cannot_call(client, ops, calls_on):
-    _, _, _, code, _ = _setup(client, ops, hours_ahead=2)
+    _, _, _, code, _ = _setup(client, ops, hours_ahead=2.5)
     stranger = otp_login(client, random_phone())
     assert client.post(f"{API}/me/bookings/{code}/call", headers=stranger).status_code == 404
 
@@ -369,7 +369,7 @@ def test_prod_requires_webhook_secret_and_trunk():
 def test_retention_purges_old_contact_records(client, db, ops, whatsapp_on, calls_on):
     from app import retention
 
-    _, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2)
+    _, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2.5)
     assert client.post(f"{API}/me/bookings/{code}/call", headers=customer).status_code == 200
     now = datetime.now(timezone.utc)
 
@@ -447,7 +447,7 @@ def test_failed_after_delivered_is_ignored_and_bad_errors_tolerated(client, db, 
 
 
 def test_call_refused_on_cancelled_leg(client, db, ops, calls_on):
-    _, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2)
+    _, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2.5)
     db.execute(BookingLeg.__table__.update().where(BookingLeg.id == leg_id).values(status="iptal"))
     db.commit()
     r = client.post(f"{API}/me/bookings/{code}/call", headers=customer)
@@ -458,7 +458,7 @@ def test_anonymize_deletes_notification_records_and_export_lists_them(client, db
     from app.models import Booking, Customer
     from app.services import data_export, privacy
 
-    _, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2)
+    _, customer, _, code, leg_id = _setup(client, ops, hours_ahead=2.5)
     assert client.post(f"{API}/me/bookings/{code}/call", headers=customer).status_code == 200
     _wait()
     booking = db.scalar(select(Booking).where(Booking.booking_code == code))

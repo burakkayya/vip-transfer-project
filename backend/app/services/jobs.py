@@ -16,6 +16,7 @@ from app.localtime import local_date
 from app.models import (
     Booking,
     BookingLeg,
+    BookingPassenger,
     Document,
     Driver,
     ExchangeRate,
@@ -40,6 +41,7 @@ from app.models.enums import (
     VehicleStatus,
 )
 from app.services import audit, dispatch, driver_tools, flight_tracking, incidents, meeting, payments, system_settings
+from app.services import passengers
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +51,22 @@ def purge_flight_data(db: Session, now: datetime) -> int:
     iptal edilince o an (PRIV-10); hiç tamamlanmazsa alıştan 48 saat sonra (bookings.FLIGHT_PURGE_FALLBACK).
     Saatlik iş olduğu için gerçek silme en geç bir saat içinde olur."""
     result = db.execute(delete(FlightInfo).where(FlightInfo.purge_at <= now))
+    return result.rowcount or 0
+
+
+def purge_passenger_identities(db: Session, now: datetime) -> int:
+    """K-94: U-ETDS yolcu kimlikleri `purge_at` dolunca silinir (son bacağın alışından, iptalde iptalden 24 saat
+    sonra; passengers.purge_at_for). Saatlik iş; gerçek silme en geç bir saat içinde olur.
+
+    Bakanlığın hata iletisi yolcu adı içerebilir (maskeleme yalnızca kimlik numarasını kapsar): aynı
+    rezervasyonun U-ETDS kayıtlarındaki `last_error` da boşaltılır (durum kodları kalır)."""
+    from app.services import uetds
+
+    booking_ids = list(db.scalars(select(BookingPassenger.booking_id).where(BookingPassenger.purge_at <= now)
+                                  .distinct()))
+    result = db.execute(delete(BookingPassenger).where(BookingPassenger.purge_at <= now))
+    if booking_ids:
+        uetds.clear_error_messages(db, booking_ids)
     return result.rowcount or 0
 
 
@@ -151,6 +169,7 @@ def cancel_unpaid_bookings(db: Session, now: datetime) -> int:
             leg.status = LegStatus.CANCELLED
             if leg.flight is not None:
                 leg.flight.purge_at = now  # PRIV-10: iptal edilen yolculuğun uçuş verisi beklemeden silinir
+        passengers.reschedule_purge(db, b, now)  # K-94: yolcu kimlikleri iptalden 24 saat sonra silinir
     return len(bookings)
 
 
@@ -210,6 +229,20 @@ def whatsapp_sms_fallback(db: Session, now: datetime) -> int:
     return customer_alerts.run_fallbacks(db, now)
 
 
+def submit_uetds(db: Session, now: datetime) -> int:
+    """K-94: alıştan `uetds_submit_before_minutes` dakika önce U-ETDS bildirimi; değişiklik ve iptal bildirimi."""
+    from app.services import uetds
+
+    return uetds.submit_due(db, now)
+
+
+def alarm_unassigned_legs(db: Session, now: datetime) -> int:
+    """K-94: alıştan `unassigned_alarm_hours` saat önce hâlâ sürücüsüz iş için bacak başına bir alarm."""
+    from app.services import uetds
+
+    return uetds.alarm_unassigned(db, now)
+
+
 def send_daily_plans(db: Session, now: datetime) -> int:
     """K-63: akşam, ertesi gün işi olan sürücüye özet."""
     return driver_tools.send_daily_plans(db, now)
@@ -217,6 +250,7 @@ def send_daily_plans(db: Session, now: datetime) -> int:
 
 ALL_JOBS = (
     purge_flight_data,
+    purge_passenger_identities,
     refresh_exchange_rate,
     expire_documents,
     cancel_unpaid_bookings,
@@ -227,4 +261,6 @@ ALL_JOBS = (
     send_driver_cards,
     send_daily_plans,
     whatsapp_sms_fallback,
+    submit_uetds,
+    alarm_unassigned_legs,
 )

@@ -182,6 +182,29 @@
     "leadTooShort": "L’orario di ritiro scelto è troppo vicino. Prenota almeno {hours, plural, one {# ora} other {# ore}} prima; scegli un orario successivo.",
     "changeTime": "Modifica l’orario di ritiro"
   },
+  "passengers": {
+    "title": "Dati dei passeggeri",
+    "passenger": "Passeggero {n}",
+    "legalNote": "Obbligo di legge: i dati dei passeggeri vengono comunicati prima del viaggio al sistema U-ETDS del Ministero dei Trasporti turco e cancellati dopo il viaggio.",
+    "firstName": "Nome",
+    "lastName": "Cognome",
+    "nationality": "Nazionalità",
+    "gender": "Sesso",
+    "genderChoose": "Selezioni",
+    "male": "Uomo",
+    "female": "Donna",
+    "tcNo": "Numero d'identità turco",
+    "passportNo": "Numero di passaporto",
+    "tcHint": "Numero d'identità turco (T.C. kimlik) di 11 cifre.",
+    "passportHint": "Il numero del passaporto: 5-20 lettere e cifre.",
+    "firstRequired": "Inserisca il nome.",
+    "lastRequired": "Inserisca il cognome.",
+    "genderRequired": "Selezioni il sesso.",
+    "idRequired": "Inserisca il numero del documento.",
+    "invalidTc": "Il numero d'identità turco non è valido. Controlli le 11 cifre.",
+    "invalidPassport": "Il numero di passaporto deve avere 5-20 lettere e cifre.",
+    "listMismatch": "Inserisca i dati del documento per ogni passeggero."
+  },
   "daily": {
     "title": "Auto con autista a giornata",
     "intro": "Auto e autista con lei tutto il giorno. Escursioni, riunioni o shopping: il programma lo decide lei.",
@@ -556,7 +579,10 @@
     "call_not_allowed": "Le chiamate non sono disponibili per questo viaggio.",
     "call_too_early": "Le chiamate si attivano vicino all'orario di partenza.",
     "call_rate_limited": "Troppi tentativi di chiamata in poco tempo. Riprovi tra poco o usi la chat.",
-    "call_failed": "Impossibile avviare la chiamata. Riprovi o usi la chat."
+    "call_failed": "Impossibile avviare la chiamata. Riprovi o usi la chat.",
+    "passenger_list_mismatch": "Inserisca i dati del documento per ogni passeggero.",
+    "invalid_tc_number": "Il numero d'identità turco non è valido.",
+    "invalid_passport_number": "Il numero di passaporto deve avere 5-20 lettere e cifre."
   },
   "meet": {
     "speaks": "Lingue: {languages}",

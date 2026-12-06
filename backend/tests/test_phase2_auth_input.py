@@ -220,7 +220,7 @@ def test_quote_accepts_near_limits(client):
     soon = client.post(f"{API}/quotes", json=_quote_body(client, pickup_at=(_now() - timedelta(minutes=3)).isoformat()))
     assert soon.status_code == 400 and soon.json()["error"]["code"] == "lead_time_too_short"
     assert client.post(f"{API}/quotes", json=_quote_body(
-        client, pickup_at=(_now() + timedelta(hours=1, minutes=5)).isoformat())).status_code == 200
+        client, pickup_at=(_now() + timedelta(hours=2, minutes=5)).isoformat())).status_code == 200
     assert client.post(f"{API}/quotes", json=_quote_body(
         client, pickup_at=(_now() + timedelta(days=330)).isoformat())).status_code == 200
 

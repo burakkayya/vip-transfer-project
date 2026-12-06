@@ -8,12 +8,14 @@ import { PROVINCE, RouteBox, regionEndpoint } from "@/components/AddressField";
 import DateTimeField from "@/components/DateTimeField";
 import MapCanvas from "@/components/MapCanvas";
 import MapSheet from "@/components/MapSheet";
+import PassengerIdentityFields, { usePassengerIdentities } from "@/components/PassengerIdentityFields";
 import {
   Alert, Badge, Button, Card, CheckCard, Eyebrow, H2, IconBubble, IconButton, IconName, Input, P, RouteStops, Row,
   Skeleton, Steps, T, Toggle, colors, onDark, rtlFlip, s, tap,
 } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { WEB_URL } from "@/lib/config";
+import { defaultCountry } from "@/lib/countries";
 import { money, wallClockIso, wallClockLabel } from "@/lib/format";
 import { regionName } from "@/lib/airports";
 import { LOCALE, errorText, t } from "@/lib/i18n";
@@ -78,8 +80,8 @@ export default function Book() {
   const [at, setAt] = useState(inHours(24));
   const [roundTrip, setRoundTrip] = useState(false);
   const [returnAt, setReturnAt] = useState(inHours(24 * 8));
-  // K-91: anlık çağırma yok; rezervasyon en az `leadHours` saat önceden yapılır (sunucudan okunur, yasal alt sınır 1).
-  const [leadHours, setLeadHours] = useState(1);
+  // K-91: anlık çağırma yok; rezervasyon en az `leadHours` saat önceden yapılır (sunucudan okunur, yasal alt sınır 2).
+  const [leadHours, setLeadHours] = useState(2);
   const [pax, setPax] = useState(2);
   const [lug, setLug] = useState(2);
   const [quotes, setQuotes] = useState<Record<string, Quote | ApiError>>({});
@@ -90,6 +92,8 @@ export default function Book() {
   const [consent, setConsent] = useState({ disclosure: false, distance: false, marketing: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // K-94: yolcu sayısı kadar yolcu kimliği (U-ETDS); uyruk varsayılanı müşterinin ülkesi.
+  const ids = usePassengerIdentities(pax, profile?.country_code ?? defaultCountry[LOCALE] ?? "TR", d.name);
 
   useEffect(() => {
     api<Region[]>("regions").then(setRegions).catch((e) => setError(errorText(e)));
@@ -177,7 +181,8 @@ export default function Book() {
   }
 
   async function create() {
-    if (d.flight && !FLIGHT_RE.test(d.flight.trim())) {
+    const idsOk = ids.validate();
+    if (!idsOk || (d.flight && !FLIGHT_RE.test(d.flight.trim()))) {
       setError(t("errors.validation_error"));
       return;
     }
@@ -200,6 +205,7 @@ export default function Book() {
             locale: LOCALE,
             accept_disclosure: consent.disclosure,
             accept_distance_sales: consent.distance,
+            passengers: ids.body(),
           },
         });
         if (consent.marketing) {
@@ -221,6 +227,7 @@ export default function Book() {
           setError(t("book.priceChanged", { total: money(q.total, q.currency, LOCALE) }));
           return;
         }
+        ids.applyApiError(e); // K-94: yolcu kimliği hatası ilgili yolcunun alanında da gösterilir
         throw e;
       }
     } catch (e) {
@@ -457,6 +464,7 @@ export default function Book() {
       <Input label={t("book.flightNo")} icon="airplane-outline" value={d.flight} onChangeText={(v) => setD({ ...d, flight: v.toUpperCase() })} autoCapitalize="characters" maxLength={10} placeholder="TK1234" />
       <Input label={t("book.pickupNote")} icon="location-outline" value={d.pickupNote} onChangeText={(v) => setD({ ...d, pickupNote: v })} maxLength={120} />
       <Input label={t("book.dropoffNote")} icon="flag-outline" value={d.dropoffNote} onChangeText={(v) => setD({ ...d, dropoffNote: v })} maxLength={120} />
+      <PassengerIdentityFields rows={ids.rows} errors={ids.errors} listError={ids.listError} onChange={ids.onChange} />
       <T style={{ fontWeight: "700" }}>{t("meet.extrasTitle")}</T>
       <Counter label={t("meet.childSeats")} icon="happy-outline" value={childSeats} min={0}
         onChange={(n) => setChildSeats(Math.max(0, Math.min(n, 4, pax)))} />

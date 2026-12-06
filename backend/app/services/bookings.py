@@ -18,6 +18,7 @@ from app.errors import Conflict, DomainError, Forbidden, NotFound, ServiceUnavai
 from app.models import (
     Booking,
     BookingLeg,
+    BookingPassenger,
     CancellationPolicy,
     CommissionRule,
     Consent,
@@ -47,6 +48,9 @@ from app.models.enums import (
 from app.providers.payments import PaymentProvider, RefundResult
 from app.localtime import LOCAL_TZ
 from app.services import activity, audit, booking_rules, incidents, system_settings, trip_updates
+from app.services import passengers as passenger_ids
+from app.services import uetds
+from app.services.passengers import PassengerInput
 from app.services.quotes import Quote
 
 log = logging.getLogger(__name__)
@@ -165,6 +169,7 @@ def create_booking(
     booking_type: BookingType,
     passenger_name: str,
     passenger_count: int,
+    passengers: list[PassengerInput],
     luggage_count: int,
     note: str | None,
     flights: list[FlightInput],
@@ -183,6 +188,7 @@ def create_booking(
         )
     if child_seat_count > passenger_count:
         raise DomainError("çocuk koltuğu sayısı yolcu sayısını geçemez", code="child_seats_exceed_passengers")
+    passenger_ids.validate_passengers(passengers, passenger_count)  # K-94 U-ETDS yolcu listesi
     system_total = quote.total
     if admin is not None and admin.override_total is not None and admin.override_total != quote.total:
         if not (admin.override_reason and admin.override_reason.strip()):
@@ -290,6 +296,12 @@ def create_booking(
             scheduled_at=f.scheduled_at,
             purge_at=leg.pickup_at + FLIGHT_PURGE_FALLBACK,
         )
+    purge_at = passenger_ids.purge_at_for(booking, now)
+    for position, p in enumerate(passengers, start=1):
+        booking.passengers.append(BookingPassenger(
+            position=position, first_name=p.first_name, last_name=p.last_name, nationality=p.nationality,
+            gender=p.gender, id_number=p.id_number, purge_at=purge_at,
+        ))
     db.add(booking)
 
     # Her rezervasyonda aydınlatma metni ve mesafeli satış ön bilgilendirmesi onayı kaydedilir.
@@ -443,6 +455,9 @@ def cancel_booking(
         if was_assigned:
             trip_updates.to_driver(db, leg, "trip_cancelled",
                                    pickup_at=leg.pickup_at.astimezone(LOCAL_TZ).strftime("%d.%m %H:%M"))
+    passenger_ids.reschedule_purge(db, booking, now)  # K-94: yolcu kimlikleri iptalden 24 saat sonra silinir
+    # K-94: iptal edilen bacakların gönderilmiş U-ETDS seferi iptal edilir (dakikalık görev); tamamlanan bacak kalır.
+    uetds.queue_cancel(db, [leg for leg in booking.legs if leg.status is LegStatus.CANCELLED], now)
     for offer in db.scalars(
         select(DispatchOffer).where(
             DispatchOffer.booking_leg_id.in_([leg.id for leg in booking.legs]),
@@ -566,6 +581,8 @@ def cancel_day(
                                                         DispatchOffer.status == OfferStatus.SENT)):
         offer.status = OfferStatus.WITHDRAWN
     _refresh_booking_status(booking)
+    passenger_ids.reschedule_purge(db, booking, now)  # K-94: silme anı kalan günlerin son alışına göre
+    uetds.queue_cancel(db, [leg], now)  # K-94: o günün gönderilmiş U-ETDS seferi iptal edilir
 
     refund = None
     payment = paid_payment(db, booking, lock=True)

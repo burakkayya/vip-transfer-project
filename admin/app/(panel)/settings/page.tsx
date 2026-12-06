@@ -15,6 +15,8 @@ const DESCRIPTIONS: Record<string, string> = {
   required_driver_documents: "Sürücü için zorunlu belgeler",
   required_vehicle_documents: "Araç için zorunlu belgeler",
   document_expiry_warning_days: "Belge süresi uyarısı (gün önce)",
+  uetds_submit_before_minutes: "U-ETDS: sefer bildirimi alıştan kaç dakika önce gönderilsin (60-1440 dakika)",
+  unassigned_alarm_hours: "Atanmamış iş alarmı: alıştan kaç saat önce hâlâ sürücüsüzse uyar (2-24 saat; U-ETDS için sürücü ve araç gerekir)",
   support_phone: "Müşteri destek telefonu (web, müşteri uygulaması, bildirimler). Örnek: +902420000000",
   support_whatsapp: "Müşteri WhatsApp destek numarası. Örnek: +905320000000",
   support_hours: "Destek çalışma saatleri (ör. 08:00-24:00). Boşsa 7/24 yazılır",

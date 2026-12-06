@@ -2923,6 +2923,13 @@ input.readonly:focus {
 .chat-bubble > p { margin: 0; }
 .extras { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; }
 .extras legend { font-weight: 600; margin-bottom: 4px; }
+/* K-94 yolcu kimlik formu (components/PassengerIdentityFields.tsx): yolcu başına çerçeveli satır, üstte yasal not. */
+.passengers { border: 0; padding: 0; margin: 0; min-inline-size: 0; display: grid; gap: 14px; }
+.passengers > legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+.passengers-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; }
+.passengers-note svg { flex: none; margin-top: 2px; }
+.passenger-row { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px 16px 16px; margin: 0; min-inline-size: 0; }
+.passenger-row > legend { font-weight: 600; font-size: 0.9rem; padding: 0 6px; }
 .track-eta:empty { display: none; }
 
 /* K-39 Kıyı Yolu: küçük rota rayı (takip sayfası, rehber). */

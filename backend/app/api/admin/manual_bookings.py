@@ -44,7 +44,7 @@ from app.models import Booking, Customer, Refund, Region, User, VehicleType
 from app.models.enums import BookingChannel, BookingStatus, BookingType, ManualPaymentMethod, ServiceType
 from app.providers.routing import get_routing
 from app.security.crypto import blind_index, mask_email, mask_phone, normalize_email, normalize_phone
-from app.services import audit, auth, bookings, daily_rental, notifications, payments, quotes, system_settings
+from app.services import audit, auth, booking_rules, bookings, daily_rental, notifications, payments, quotes, system_settings
 
 router = APIRouter(tags=["admin:manual-booking"])
 
@@ -53,7 +53,8 @@ DEFAULT_PAYMENT_HOURS = 24
 MIN_PAYMENT_HOURS = 2
 MAX_PAYMENT_HOURS = 72
 # Ödeme, ilk alıştan en geç bu kadar önce alınmış olmalı; sonra rezervasyon kendiliğinden iptal olur.
-PAYMENT_BEFORE_PICKUP = timedelta(hours=1)
+# K-94: U-ETDS bildirimi alıştan 120 dk önce yapılır; ödenmemiş iş o ana kadar kapanmış olmalı.
+PAYMENT_BEFORE_PICKUP = timedelta(hours=2)
 SHARE_LOCALES = SUPPORTED_LOCALES
 
 
@@ -260,7 +261,7 @@ class AdminBookingIn(BookingCreateIn):
 
 def payment_due(first_pickup: datetime, now: datetime, hours: int) -> datetime:
     due = min(now + timedelta(hours=hours), first_pickup - PAYMENT_BEFORE_PICKUP)
-    # Yakın saatli işte (ör. 1 saat içinde) bağlantı en az 15 dk açık kalır; süre dolarsa iptal olur.
+    # Yakın saatli işte (ör. 2 saat içinde) bağlantı en az 15 dk açık kalır; süre dolarsa iptal olur.
     return max(due, now + timedelta(minutes=15))
 
 
@@ -399,6 +400,7 @@ def create_manual_booking(body: AdminBookingIn, staff: OpsStaff, db: DbSession, 
         booking_type=body.booking_type,
         passenger_name=body.passenger_name,
         passenger_count=body.passenger_count,
+        passengers=[p.to_input() for p in body.passengers],
         luggage_count=body.luggage_count,
         note=body.note,
         flights=[bookings.FlightInput(f.leg_order, f.flight_no, f.scheduled_at) for f in body.flights],
@@ -476,9 +478,12 @@ def create_manual_daily_booking(body: AdminDailyBookingIn, staff: OpsStaff, db: 
     req = to_daily_input(db, body)
     if req.country_code is None:
         req = dataclasses.replace(req, country_code=customer.country_code)
-    if req.start_at < now + PAYMENT_BEFORE_PICKUP:
-        raise DomainError("ilk gün en az 1 saat sonra başlamalı", code="daily_lead_time_too_short",
-                          details={"hours": 1})
+    # K-91/K-94: müşterideki 24 saat ön koşulu admin girişinde yok, ama yasal alt sınır (en az 2 saat, ayar daha
+    # uzun olabilir) transferdeki gibi burada da geçerli.
+    lead_hours = booking_rules.min_lead_hours(db)
+    if req.start_at < now + timedelta(hours=lead_hours):
+        raise DomainError(f"ilk gün en az {lead_hours} saat sonra başlamalı", code="daily_lead_time_too_short",
+                          details={"hours": lead_hours})
     q = daily_rental.build_daily_quote(db, req, now=now)
     entry = bookings.AdminEntry(
         staff_id=staff.id, channel=body.channel,
@@ -489,6 +494,7 @@ def create_manual_daily_booking(body: AdminDailyBookingIn, staff: OpsStaff, db: 
     booking = bookings.create_booking(
         db, customer=customer, quote=q, expected_total=body.expected_total, booking_type=BookingType.SCHEDULED,
         passenger_name=body.passenger_name, passenger_count=body.passenger_count,
+        passengers=[p.to_input() for p in body.passengers],
         luggage_count=body.luggage_count, note=body.note, flights=[], locale=body.locale, ip=ip, now=now,
         admin=entry, child_seat_count=body.child_seat_count,
     )

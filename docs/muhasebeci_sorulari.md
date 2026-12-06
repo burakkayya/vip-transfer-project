@@ -37,6 +37,14 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
 13. Fatura, ödeme ve iade kayıtları ne kadar saklanmalı (VUK 5 yıl, TTK 10 yıl)? Silme talebinde hangi alanlar
     kalmalı? (Hukukçu sorusu 3 ile birlikte.)
 
+## B2B/B2C modülleri (2026-12-05)
+
+15. **Hibrit ödeme (K-95):** müşteri %25'i kartla platforma, %75'i araçta şoföre EUR nakit öder. Platform yalnızca %25'i mi
+    faturalar (acente modeli)? Şoför %75 için müşteriye hangi belgeyi kesmeli (e-Arşiv, serbest meslek makbuzu)?
+    Tamamı kartla ödemede (normal fiyat + %10) fatura tam tutara mı kesilir? Döviz nakdin şoför tarafında kaydı?
+16. **Otel kanalı (K-96):** otel misafirden nakit alır, platforma kart fiyatını kartla öder. Platform otele mi, misafire mi
+    fatura keser? Otelin %10 payı kendi faturasına mı girer?
+
 ## Yanıtlandı
 
 (Henüz yok.)

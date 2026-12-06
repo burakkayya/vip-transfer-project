@@ -25,10 +25,26 @@ async function detailsStep(page: Page, url = BOOK()) {
   await expect(page.locator("#name")).toBeVisible();
 }
 
+/** Geçerli (algoritmaya uyan) kurgusal TC kimlik numaraları. */
+const TC = ["10000000146", "20000000046"];
+
+/** K-94: yolcu kimlikleri. İlk satırın ad ve soyadı yolcu adından (#name) gelir; uyruk tr yerelinde TR. */
+async function fillPassengers(page: Page, n = 2) {
+  for (let i = 1; i <= n; i++) {
+    if (i > 1) {
+      await page.fill(`#p-${i}-first`, `Ayse${i}`);
+      await page.fill(`#p-${i}-last`, "Deneme");
+    }
+    await page.selectOption(`#p-${i}-gender`, i % 2 ? "E" : "K");
+    await page.fill(`#p-${i}-id`, TC[i - 1]);
+  }
+}
+
 /** Bilgiler → telefon doğrulama (geliştirme kodu, kurgusal numara) → onay adımı. */
 async function confirmStep(page: Page) {
   await detailsStep(page);
   await page.fill("#name", "Test Yolcu");
+  await fillPassengers(page);
   await page.locator("form.wizard-step button[type=submit]").click();
   await page.waitForSelector("#otp-phone");
   await loginOnScreen(page, fictionalPhone().e164);
@@ -43,6 +59,7 @@ test("book has no axe violations at each step", async ({ page }) => {
   await expect(page.locator("#name")).toBeVisible();
   await expectNoAxeViolations(page);
   await page.fill("#name", "Test Yolcu");
+  await fillPassengers(page);
   await page.locator("form.wizard-step button[type=submit]").click();
   await page.waitForSelector("#otp-phone");
   await expectNoAxeViolations(page);
@@ -86,6 +103,7 @@ test("consent boxes start unchecked and pay is disabled until both required are 
 test("invalid flight number shows field-level error", async ({ page }) => {
   await detailsStep(page);
   await page.fill("#name", "Test Yolcu");
+  await fillPassengers(page);
   // Brif "TK12" diyordu; ancak TK12 geçerli IATA biçimidir (havayolu kodu + 1-4 hane, ör. TK1 gerçek bir sefer).
   // Geçerli numarayı reddetmek yerine gerçekten geçersiz girişler denenir: numarasız kod ve izin dışı karakter.
   await page.fill("#flight", "TK-12");
@@ -118,6 +136,119 @@ test("empty passenger name shows localized field error", async ({ page }) => {
   await expect(name).toBeFocused();
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await expect(page.locator("#name-error")).toHaveText("Yolcunun adını ve soyadını yazın.");
+});
+
+test("passenger identity form has one row per passenger with the legal note", async ({ page }) => {
+  await detailsStep(page);
+  // Varsayılan 2 yolcu: iki satır, her biri adlandırılmış grup.
+  await expect(page.locator(".passenger-row")).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "1. yolcu" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "2. yolcu" })).toBeVisible();
+  await expect(page.locator(".passengers-note")).toContainText(
+    "Yasal zorunluluk: yolcu bilgileri sefer öncesi Ulaştırma Bakanlığı U-ETDS sistemine bildirilir ve yolculuktan sonra silinir.",
+  );
+  // İlk satırın ad ve soyadı yolcu adından gelir; uyruk müşterinin ülkesi (tr → Türkiye).
+  await page.fill("#name", "Ayşe Nur Yılmaz");
+  await expect(page.locator("#p-1-first")).toHaveValue("Ayşe Nur");
+  await expect(page.locator("#p-1-last")).toHaveValue("Yılmaz");
+  await expect(page.locator("#p-1-nat")).toHaveValue("TR");
+  await expect(page.getByLabel("T.C. kimlik no").first()).toBeVisible();
+  // Elle değiştirilen ad, yolcu adı değişince ezilmez.
+  await page.fill("#p-1-first", "Ayşe");
+  await page.fill("#name", "Başka Ad");
+  await expect(page.locator("#p-1-first")).toHaveValue("Ayşe");
+  // Yabancı uyrukta alan pasaport numarası olur.
+  await page.selectOption("#p-2-nat", "DE");
+  await expect(page.locator('label[for="p-2-id"]')).toHaveText("Pasaport no");
+  await expectNoAxeViolations(page);
+});
+
+test("changing the customer's country does not re-label a passenger whose ID was entered", async ({ page }) => {
+  await detailsStep(page);
+  await page.fill("#name", "Test Yolcu");
+  await page.fill("#p-1-id", TC[0]);
+  // Müşteri euro ile ödemek için ülkeyi değiştirir: TC girilmiş yolcu Türk kalır, boş satır yeni ülkeyi izler.
+  await page.selectOption("#country", "DE");
+  await expect(page.locator("#p-1-nat")).toHaveValue("TR");
+  await expect(page.locator('label[for="p-1-id"]')).toHaveText("T.C. kimlik no");
+  await expect(page.locator("#p-1-id")).toHaveValue(TC[0]);
+  await expect(page.locator("#p-2-nat")).toHaveValue("DE");
+});
+
+test("invalid TC number shows a field-level error on that passenger", async ({ page }) => {
+  await detailsStep(page);
+  await page.fill("#name", "Test Yolcu");
+  await fillPassengers(page);
+  await page.fill("#p-2-id", "12345678901");
+  await page.locator("form.wizard-step button[type=submit]").click();
+  const id = page.locator("#p-2-id");
+  await expect(id).toBeFocused();
+  await expect(id).toHaveAttribute("aria-invalid", "true");
+  expect(((await id.getAttribute("aria-describedby")) ?? "").split(" ")).toContain("p-2-id-error");
+  await expect(page.locator("#p-2-id-error")).toHaveText("T.C. kimlik numarası geçersiz. 11 haneyi kontrol edin.");
+  await expect(page.locator("#p-1-id")).not.toHaveAttribute("aria-invalid", "true");
+  // Düzeltince hata kalkar.
+  await id.fill(TC[1]);
+  await expect(page.locator("#p-2-id-error")).toHaveCount(0);
+  // Yabancı uyrukta pasaport biçimi denetlenir.
+  await page.selectOption("#p-2-nat", "DE");
+  await id.fill("AB1");
+  await page.locator("form.wizard-step button[type=submit]").click();
+  await expect(page.locator("#p-2-id-error")).toHaveText("Pasaport numarası 5-20 harf ve rakamdan oluşmalı.");
+  await id.fill("C01X00T47");
+  await page.locator("form.wizard-step button[type=submit]").click();
+  await expect(page.locator("#otp-phone")).toBeVisible();
+});
+
+test("missing passenger fields are named and the first one is focused", async ({ page }) => {
+  await detailsStep(page);
+  await page.fill("#name", "Test Yolcu");
+  await page.locator("form.wizard-step button[type=submit]").click();
+  // İlk satırın adı yolcu adından dolu; ilk eksik alan 1. yolcunun cinsiyeti.
+  await expect(page.locator("#p-1-gender")).toBeFocused();
+  await expect(page.locator("#p-1-gender-error")).toHaveText("Cinsiyeti seçin.");
+  await expect(page.locator("#p-2-first-error")).toHaveText("Adı yazın.");
+  await expect(page.locator("#p-2-id-error")).toHaveText("Kimlik numarasını yazın.");
+  await expect(page.locator("#otp-phone")).toHaveCount(0);
+});
+
+test("server passenger error returns to details and marks that passenger", async ({ page }) => {
+  test.setTimeout(90_000);
+  await confirmStep(page);
+  await page.route("**/bff/me/bookings", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+        status: 400,
+        json: { error: { code: "invalid_tc_number", message: "TC kimlik numarası geçersiz", details: { position: 2 } } },
+      })
+      : route.continue(),
+  );
+  const boxes = page.locator(".wizard-step .check input[type=checkbox]");
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await page.locator("button.btn.primary.big").click();
+  const id = page.locator("#p-2-id");
+  await expect(id).toBeVisible({ timeout: 30_000 });
+  await expect(id).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#p-2-id-error")).toHaveText("T.C. kimlik numarası geçersiz. 11 haneyi kontrol edin.");
+  await expect(id).toBeFocused();
+});
+
+test("booking create sends one identity per passenger and goes to payment", async ({ page }) => {
+  test.setTimeout(120_000);
+  await confirmStep(page);
+  const boxes = page.locator(".wizard-step .check input[type=checkbox]");
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  const create = page.waitForRequest((r) => r.url().endsWith("/bff/me/bookings") && r.method() === "POST");
+  await page.locator("button.btn.primary.big").click();
+  const body = (await create).postDataJSON();
+  expect(body.passenger_count).toBe(2);
+  expect(body.passengers).toEqual([
+    { first_name: "Test", last_name: "Yolcu", nationality: "TR", gender: "E", id_number: TC[0] },
+    { first_name: "Ayse2", last_name: "Deneme", nationality: "TR", gender: "K", id_number: TC[1] },
+  ]);
+  await expect(page).toHaveURL(/\/tr\/bookings\/[A-Z0-9]+\/pay/, { timeout: 30_000 });
 });
 
 test("TRY price fits on one line", async ({ page }) => {
@@ -211,6 +342,7 @@ test("session check failure shows ErrorState with retry and does not treat the u
   // Bilgiler gönderilince doğrulama adımına sessizce geçilmez.
   await page.locator(".vehicle-card:not([disabled])").first().click();
   await page.fill("#name", "Test Yolcu");
+  await fillPassengers(page);
   await page.locator("form.wizard-step button[type=submit]").click();
   await expect(page.locator("form.wizard-step").getByRole("alert")).toContainText("Sunucuya ulaşılamadı");
   await expect(page.locator("#otp-phone")).toHaveCount(0);

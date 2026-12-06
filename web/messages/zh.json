@@ -182,6 +182,29 @@
     "leadTooShort": "所选取车时间过近。须至少提前 {hours} 小时预订，请选择更晚的时间。",
     "changeTime": "更改取车时间"
   },
+  "passengers": {
+    "title": "乘客信息",
+    "passenger": "乘客 {n}",
+    "legalNote": "法律要求：乘客信息将在出行前报送土耳其交通部 U-ETDS 系统，并在行程结束后删除。",
+    "firstName": "名",
+    "lastName": "姓",
+    "nationality": "国籍",
+    "gender": "性别",
+    "genderChoose": "请选择",
+    "male": "男",
+    "female": "女",
+    "tcNo": "土耳其身份证号",
+    "passportNo": "护照号码",
+    "tcHint": "11 位土耳其身份证号（T.C. kimlik）。",
+    "passportHint": "护照上的号码：5-20 位字母和数字。",
+    "firstRequired": "请输入名。",
+    "lastRequired": "请输入姓。",
+    "genderRequired": "请选择性别。",
+    "idRequired": "请输入证件号码。",
+    "invalidTc": "土耳其身份证号无效，请检查 11 位数字。",
+    "invalidPassport": "护照号码须为 5-20 位字母和数字。",
+    "listMismatch": "请填写每位乘客的证件信息。"
+  },
   "daily": {
     "title": "按天包车（含司机）",
     "intro": "车辆和司机全天陪同。观光、会议或购物，行程由您安排。",
@@ -556,7 +579,10 @@
     "call_not_allowed": "此行程无法通话。",
     "call_too_early": "临近上车时间时才可通话。",
     "call_rate_limited": "短时间内呼叫次数过多，请稍后再试或使用聊天。",
-    "call_failed": "无法发起通话，请重试或使用聊天。"
+    "call_failed": "无法发起通话，请重试或使用聊天。",
+    "passenger_list_mismatch": "请填写每位乘客的证件信息。",
+    "invalid_tc_number": "土耳其身份证号无效。",
+    "invalid_passport_number": "护照号码须为 5-20 位字母和数字。"
   },
   "meet": {
     "speaks": "语言：{languages}",

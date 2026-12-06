@@ -1,5 +1,7 @@
 // Backend yanıt tipleri (backend/app/api/schemas.py). Tutarlar metin olarak gelir.
 
+import type { PassengerIn } from "./passengers";
+
 export type Currency = "EUR" | "TRY";
 export type BookingStatus =
   | "odeme_bekliyor"
@@ -104,6 +106,8 @@ export interface BookingCreate extends QuoteRequest {
   market_stop?: boolean;
   accept_disclosure: boolean;
   accept_distance_sales: boolean;
+  /** K-94 U-ETDS: yolcu sayısı kadar yolcu kimliği. */
+  passengers: PassengerIn[];
 }
 
 export interface BookingLeg {

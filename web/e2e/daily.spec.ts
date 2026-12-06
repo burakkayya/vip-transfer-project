@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import tr from "../messages/tr.json";
 import { expectNoAxeViolations } from "./a11y";
-import { warmUp } from "./session";
+import { login, warmUp } from "./session";
 
 // K-29 / K-79 şoförlü günlük kiralama sihirbazı (`/daily`). Fiyatlar API'den gelir; burada teklif yanıtı sahte
 // verilir, istemcinin fiyatı hesaplamadığı ve tekil/çoğul gün metinleri sınanır.
@@ -63,4 +63,42 @@ test("390 px has no horizontal overflow", async ({ page }) => {
   await page.goto("/tr/daily");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("daily booking sends one identity per passenger", async ({ page }) => {
+  test.setTimeout(120_000);
+  await login(page);
+  await page.route("**/bff/daily-quotes", (route) => route.fulfill({ json: QUOTE }));
+  // Oluşturma isteği yakalanır ve sahte hatayla kapatılır (gerçek rezervasyon açılmaz).
+  await page.route("**/bff/me/daily-bookings", (route) =>
+    route.fulfill({ status: 400, json: { error: { code: "price_changed", message: "x" } } }));
+  await page.goto("/tr/daily");
+  await page.locator("#daily-start").click();
+  await page.locator("#daily-start").pressSequentially("Kemer", { delay: 40 });
+  await page.locator("[role=listbox] [role=option]").first().click();
+  await page.getByRole("button", { name: tr.daily.showPrices }).click();
+  await page.locator(".vehicle-card:not([disabled])").first().click();
+  await page.fill("#daily-name", "Test Yolcu");
+  // İlk satır yolcu adından dolar; uyruk tr yerelinde TR.
+  await expect(page.locator("#daily-p-1-first")).toHaveValue("Test");
+  await page.selectOption("#daily-p-1-gender", "E");
+  await page.fill("#daily-p-1-id", "10000000146");
+  await page.fill("#daily-p-2-first", "Max");
+  await page.fill("#daily-p-2-last", "Muster");
+  await page.selectOption("#daily-p-2-nat", "DE");
+  await page.selectOption("#daily-p-2-gender", "E");
+  await page.fill("#daily-p-2-id", "c01x 00t47");
+  await page.locator("form.wizard-step button[type=submit]").click();
+  await expect(page.locator(".confirm-total")).toBeVisible({ timeout: 30_000 });
+  const boxes = page.locator(".wizard-step .check input[type=checkbox]");
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  const create = page.waitForRequest((r) => r.url().endsWith("/bff/me/daily-bookings") && r.method() === "POST");
+  await page.locator("button.btn.primary.big").click();
+  const body = (await create).postDataJSON();
+  expect(body.passenger_count).toBe(2);
+  expect(body.passengers).toEqual([
+    { first_name: "Test", last_name: "Yolcu", nationality: "TR", gender: "E", id_number: "10000000146" },
+    { first_name: "Max", last_name: "Muster", nationality: "DE", gender: "E", id_number: "C01X00T47" },
+  ]);
 });

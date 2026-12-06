@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import Booking, DailyRate, VehicleType
-from tests.conftest import future, otp_login, pay, random_phone, region_id
+from tests.conftest import future, otp_login, passenger_list, pay, random_phone, region_id
 from tests.test_api_driver_admin import onboard_driver, ops  # noqa: F401 - fikstür
 from tests.test_trips import _job
 from tests.trip_clock import make_due
@@ -44,7 +44,8 @@ def _book(client, headers, **kw):
     q = client.post(f"{API}/daily-quotes", json=body)
     assert q.status_code == 200, q.text
     body.update(expected_total=q.json()["total"], passenger_name="Anna Schmidt", accept_disclosure=True,
-                accept_distance_sales=True, locale="de", note="Gün 1: Olimpos, Gün 2: Phaselis")
+                accept_distance_sales=True, locale="de", note="Gün 1: Olimpos, Gün 2: Phaselis",
+                passengers=passenger_list(body["passenger_count"]))
     return client.post(f"{API}/me/daily-bookings", headers=headers, json=body)
 
 
@@ -112,7 +113,7 @@ def test_daily_booking_price_changed(client):
     customer = otp_login(client, random_phone())
     body = _quote_body(client)
     body.update(expected_total="1.00", passenger_name="Anna Schmidt", accept_disclosure=True,
-                accept_distance_sales=True)
+                accept_distance_sales=True, passengers=passenger_list(body["passenger_count"]))
     r = client.post(f"{API}/me/daily-bookings", headers=customer, json=body)
     assert r.status_code == 409 and r.json()["error"]["code"] == "price_changed"
 

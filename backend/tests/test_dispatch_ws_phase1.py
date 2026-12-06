@@ -207,7 +207,8 @@ def test_ws_closes_after_token_expiry(client, db, fast_ws):
     customer, code = _paid_booking(client)
     claims = jwt.decode(_token(customer), options={"verify_signature": False})
     now = datetime.now(timezone.utc)
-    short = jwt.encode({**claims, "iat": now, "exp": now + timedelta(seconds=1)}, fast_ws.jwt_secret,
+    # 3 sn: yavaş makinede belirteç ilk konum iletisinden önce dolmasın (1 sn tam süitte ara sıra düşüyordu).
+    short = jwt.encode({**claims, "iat": now, "exp": now + timedelta(seconds=3)}, fast_ws.jwt_secret,
                        algorithm="HS256")
     with client.websocket_connect(_ws_url(code)) as ws:
         ws.send_text(json.dumps({"token": short}))

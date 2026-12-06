@@ -9,7 +9,7 @@ from app import demo, pricing
 from app.config import get_settings
 from app.providers.places import PlaceDetails, normalize
 from app.services import places
-from tests.conftest import future, otp_login, random_phone, region_id, staff_headers
+from tests.conftest import future, otp_login, passenger_list, random_phone, region_id, staff_headers
 
 
 def place(client, query: str) -> dict:
@@ -102,7 +102,8 @@ def test_booking_stores_address_and_coordinates(client):
     q = quote(client, pickup, dropoff)
     body = {"pickup": pickup, "dropoff": dropoff, "vehicle_type_code": "minivan", "pickup_at": future(72),
             "passenger_count": 2, "luggage_count": 1, "booking_type": "planli", "expected_total": q["total"],
-            "passenger_name": "Anna Schmidt", "accept_disclosure": True, "accept_distance_sales": True}
+            "passenger_name": "Anna Schmidt", "accept_disclosure": True, "accept_distance_sales": True,
+            "passengers": passenger_list(2)}
     r = client.post("/api/v1/me/bookings", json=body, headers=headers)
     assert r.status_code == 201, r.text
     leg = r.json()["legs"][0]

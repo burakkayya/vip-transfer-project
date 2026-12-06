@@ -140,6 +140,24 @@ export const BOOKING_TYPE: Record<string, string> = { anlik: "Anlık", planli: "
 export const SERVICE_TYPE: Record<string, string> = { transfer: "Transfer", gunluk: "Günlük kiralama" };
 export const DAILY_PACKAGE: Record<string, string> = { tam: "Tam gün", yarim: "Yarım gün" };
 
+/** K-94: bacağın U-ETDS bildirim durumu (backend LegUetdsStatus) ve rozet tonu. */
+export const UETDS_STATUS: Record<string, string> = {
+  kapali: "Kapalı",
+  bekliyor: "Bekliyor",
+  gonderildi: "Gönderildi",
+  hata: "Hata",
+  iptal: "İptal edildi",
+  atanmamis: "Atanmamış",
+};
+export const UETDS_TONE: Record<string, "ok" | "warn" | "danger" | ""> = {
+  kapali: "", bekliyor: "warn", gonderildi: "ok", hata: "danger", iptal: "", atanmamis: "warn",
+};
+/** Hata kodları (backend `last_error`); bilinmeyen kod olduğu gibi gösterilir. */
+export const UETDS_ERROR: Record<string, string> = {
+  surucu_tc_eksik: "Sürücünün T.C. kimlik numarası eksik",
+  yolcu_listesi_eksik: "Yolcu kimlik bilgileri eksik",
+};
+
 const OK = ["onaylandi", "atandi", "tamamlandi", "onayli", "aktif", "odendi", "kesildi", "kabul", "bitti"];
 const WARN = ["odeme_bekliyor", "beklemede", "basvuru", "acik", "isleniyor", "gonderildi", "kismi_iade",
   "yolculukta", "yolda", "vardi", "basladi"];

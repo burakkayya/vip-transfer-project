@@ -4,6 +4,7 @@ from app.models.base import Base
 from app.models.booking import (
     Booking,
     BookingLeg,
+    BookingPassenger,
     DispatchOffer,
     FlightInfo,
     MeetingGuide,
@@ -11,6 +12,7 @@ from app.models.booking import (
     TripMessage,
     TripRating,
     TripUpdate,
+    UetdsSubmission,
 )
 from app.models.contact import CallSession, OutboundMessage
 from app.models.customer import Consent, Customer, DataRequest
@@ -54,6 +56,7 @@ __all__ = [
     "CallSession",
     "BookingActivity",
     "BookingLeg",
+    "BookingPassenger",
     "CancellationPolicy",
     "CancellationPolicyTier",
     "CommissionRule",
@@ -92,6 +95,7 @@ __all__ = [
     "TripMessage",
     "TripRating",
     "TripUpdate",
+    "UetdsSubmission",
     "User",
     "Vehicle",
     "VehicleType",

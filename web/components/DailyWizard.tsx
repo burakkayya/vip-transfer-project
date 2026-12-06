@@ -17,6 +17,7 @@ import CountrySelect from "./CountrySelect";
 import { ErrorState } from "./ErrorState";
 import Icon, { vehicleIcon } from "./Icon";
 import OtpLogin from "./OtpLogin";
+import PassengerIdentityFields, { usePassengerIdentities } from "./PassengerIdentityFields";
 import RouteMap, { type MapPoint } from "./RouteMap";
 import Segmented from "./Segmented";
 
@@ -63,6 +64,8 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
   const [country, setCountry] = useState(defaultCountry[locale] ?? "GB");
   const [note, setNote] = useState("");
   const [childSeats, setChildSeats] = useState(0);
+  // K-94: yolcu sayısı kadar yolcu kimliği (U-ETDS).
+  const pax = usePassengerIdentities("daily-p", plan.pax, country, name);
   const [finalQuote, setFinalQuote] = useState<DailyQuote | null>(null);
   const [consents, setConsents] = useState({ disclosure: false, distanceSales: false, marketing: false });
   const [busy, setBusy] = useState(false);
@@ -156,12 +159,14 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
 
   function submitDetails(e: React.FormEvent) {
     e.preventDefault();
-    if (name.trim().length < 2) {
-      setNameError(tb("nameRequired"));
-      document.getElementById("daily-name")?.focus();
+    const nameBad = name.trim().length < 2;
+    setNameError(nameBad ? tb("nameRequired") : null);
+    const paxError = pax.validate();
+    const first = nameBad ? "daily-name" : paxError;
+    if (first) {
+      document.getElementById(first)?.focus();
       return;
     }
-    setNameError(null);
     if (loggedIn === true) void run(confirmQuote);
     else if (loggedIn === false) setStep("verify");
     else void run(async () => {
@@ -181,6 +186,7 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
         locale,
         accept_disclosure: consents.disclosure,
         accept_distance_sales: consents.distanceSales,
+        passengers: pax.body(),
       };
       try {
         const booking = await api<Booking>("me/daily-bookings", { body, timeoutMs: CREATE_TIMEOUT_MS });
@@ -195,6 +201,13 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
           const q = await api<DailyQuote>("daily-quotes", { body: request(vehicle!) });
           setFinalQuote(q);
           throw new Shown(tb("priceChanged", { total: fmt(q.total, q.currency) }));
+        }
+        const paxField = pax.applyApiError(e);
+        if (paxField) {
+          // K-94: yolcu kimliği hatası bilgiler adımındaki ilgili alanın altında gösterilir.
+          setStep("details");
+          window.setTimeout(() => document.getElementById(paxField)?.focus(), 80);
+          return;
         }
         if (isAbort(e)) {
           setCreateUncertain(true);
@@ -387,6 +400,7 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
               </div>
               <CountrySelect id="daily-country" label={tb("country")} hint={tb("countryHint")} value={country} onChange={setCountry} />
             </div>
+            <PassengerIdentityFields prefix="daily-p" rows={pax.rows} errors={pax.errors} listError={pax.listError} onChange={pax.onChange} />
             <div className="field">
               <label htmlFor="daily-note">{t("plan")}</label>
               <textarea id="daily-note" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} aria-describedby="daily-note-hint" />

@@ -9,6 +9,10 @@ import { ErrorBox, Field, Msg, PageHead, Select, useAction, useData } from "@/co
 import { ApiError, api, errorMessage, withQuery } from "@/lib/api";
 import { dt, localToIso, money } from "@/lib/format";
 import { BOOKING_CHANNEL, DAILY_PACKAGE, LOCALE, MANUAL_PAYMENT_METHOD, SERVICE_TYPE } from "@/lib/labels";
+import {
+  NAME_MAX, derivePassengers, firstPassengerError, nationalityOptions, passengerApiError, patchPassenger, toPassengersIn,
+  validatePassengers, type PassengerErrorKey, type PassengerErrors, type PassengerField, type PassengerRow,
+} from "@/lib/passengers";
 
 interface Catalog {
   regions: Region[];
@@ -45,6 +49,20 @@ interface Created {
   manual: { pay_url: string; share_text: string; payment_due_at: string | null; cash_by_driver?: boolean };
 }
 
+/** K-94 yolcu kimliği hata metinleri. */
+const PAX_ERROR: Record<PassengerErrorKey, string> = {
+  firstRequired: "Adı yazın.",
+  lastRequired: "Soyadı yazın.",
+  genderRequired: "Cinsiyeti seçin.",
+  idRequired: "Kimlik numarasını yazın.",
+  invalidTc: "T.C. kimlik numarası geçersiz (11 hane, algoritmaya uymuyor).",
+  invalidPassport: "Pasaport numarası 5-20 harf ve rakamdan oluşmalı.",
+};
+const PAX_PATCH_FIELD: Partial<Record<keyof PassengerRow, PassengerField>> = {
+  firstName: "first", lastName: "last", gender: "gender", idNumber: "id", nationality: "id",
+};
+const paxId = (i: number, f: PassengerField | "nat") => `pax-${i + 1}-${f}`;
+
 const PAYMENT_HOURS: Record<string, string> = { "2": "2 saat", "6": "6 saat", "12": "12 saat", "24": "24 saat", "48": "48 saat", "72": "72 saat" };
 
 /** K-54: WhatsApp, telefon vb. kanaldan gelen müşteri için manuel rezervasyon. */
@@ -63,7 +81,7 @@ export default function NewBookingPage() {
   const [service, setService] = useState("transfer");
   const [days, setDays] = useState("1");
   const [pkg, setPkg] = useState("tam");
-  // K-91: mevzuat gereği anlık çağırma yoktur; tüm rezervasyonlar planlıdır ve en az 1 saat önceden yapılır.
+  // K-91: mevzuat gereği anlık çağırma yoktur; tüm rezervasyonlar planlıdır ve en az 2 saat önceden yapılır (yasal alt sınır).
   const type = "planli";
   const [pickup, setPickup] = useState<PlaceValue | null>(null);
   const [dropoff, setDropoff] = useState<PlaceValue | null>(null);
@@ -92,6 +110,10 @@ export default function NewBookingPage() {
   const [method, setMethod] = useState("havale");
   const [reference, setReference] = useState("");
   const [consent, setConsent] = useState(false);
+  // K-94: yolcu sayısı kadar yolcu kimliği (U-ETDS). Uyruk varsayılanı müşterinin ülkesi, ilk satır yolcu adından.
+  const [paxStored, setPaxStored] = useState<PassengerRow[]>([]);
+  const [paxErrors, setPaxErrors] = useState<PassengerErrors>({});
+  const nationalities = useMemo(() => nationalityOptions("tr"), []);
 
   const quoteAction = useAction();
   const submitAction = useAction();
@@ -99,9 +121,9 @@ export default function NewBookingPage() {
   const [copied, setCopied] = useState<string | null>(null);
 
   const daily = service === "gunluk";
-  // K-91: alış zamanı en erken şimdi + en az ön süre (sunucudan; yasal alt sınır 1 saat). Saat Türkiye saatiyle (UTC+3).
+  // K-91: alış zamanı en erken şimdi + en az ön süre (sunucudan; yasal alt sınır 2 saat). Saat Türkiye saatiyle (UTC+3).
   const rules = useData<{ min_lead_hours: number }>("booking-rules");
-  const minLead = rules.data?.min_lead_hours ?? 1;
+  const minLead = rules.data?.min_lead_hours ?? 2;
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setClock(Date.now()), 30_000);
@@ -132,6 +154,9 @@ export default function NewBookingPage() {
       country_code: customer?.country_code ?? null,
     };
   }, [daily, days, pkg, pickup, dropoff, pickupAt, returnAt, pax, luggage, customer]);
+  const paxCount = Math.max(1, Number(pax) || 1);
+  const paxCountry = customer?.country_code ?? "TR";
+  const paxRows = derivePassengers(paxStored, paxCount, paxCountry, passenger);
   const tripKey = JSON.stringify([trip, pickupAt]);
   const stale = quotes !== null && quotedKey !== tripKey;
   const selected = quotes?.find((q) => q.vehicle_type_code === vehicle && q.quote)?.quote ?? null;
@@ -174,8 +199,30 @@ export default function NewBookingPage() {
     if (!ok) setQuotes(null);
   }
 
+  function changePassenger(index: number, patch: Partial<PassengerRow>) {
+    setPaxStored((prev) => patchPassenger(derivePassengers(prev, paxCount, paxCountry, passenger), prev, index, patch));
+    const fields = Object.keys(patch).map((k) => PAX_PATCH_FIELD[k as keyof PassengerRow]).filter(Boolean) as PassengerField[];
+    setPaxErrors((prev) => {
+      if (!fields.some((f) => prev[index]?.[f])) return prev;
+      const row = { ...prev[index] };
+      for (const f of fields) delete row[f];
+      return { ...prev, [index]: row };
+    });
+  }
+
   async function submit() {
     if (!trip || !customer || !selected) return;
+    // K-94: yolcu kimlikleri gönderilmeden denetlenir; ilk hatalı alana odaklanılır.
+    const found = validatePassengers(paxRows);
+    setPaxErrors(Object.fromEntries(Object.entries(found).map(([i, e]) => [
+      i, Object.fromEntries(Object.entries(e).map(([f, key]) => [f, PAX_ERROR[key]])),
+    ])));
+    const firstBad = firstPassengerError(found);
+    if (firstBad) {
+      document.getElementById(paxId(firstBad.index, firstBad.field))?.focus();
+      return;
+    }
+    const passengers = toPassengersIn(paxRows);
     let result: Created | null = null;
     const ok = await submitAction.run(async () => {
       try {
@@ -193,6 +240,7 @@ export default function NewBookingPage() {
           payment_hours: Number(hours),
           send_sms: sms,
           payment: payMode === "paid" ? { method, amount: total, reference: reference.trim() } : null,
+          passengers,
         };
         if (daily) {
           result = await api<Created>("admin/daily-bookings", { body: { ...trip, ...common, start_at: pickupIso() } });
@@ -218,12 +266,22 @@ export default function NewBookingPage() {
             send_sms: sms,
             payment: payMode === "paid" ? { method, amount: total, reference: reference.trim() } : null,
             cash_by_driver: payMode === "cash",
+            passengers,
           },
         });
       } catch (e) {
         if (e instanceof ApiError && e.code === "price_changed") {
           setQuotes(null);
           throw new ApiError(e.status, e.code, "Fiyat bu arada değişti. Fiyatları yeniden hesaplayın.");
+        }
+        const pe = passengerApiError(e);
+        if (pe && e instanceof ApiError) {
+          // K-94: yolcu kimliği hatası ilgili satırın alanında da gösterilir.
+          if (pe.index === null) throw new ApiError(e.status, e.code, "Her yolcu için kimlik bilgilerini girin.");
+          const index = Math.min(Math.max(pe.index, 0), paxRows.length - 1);
+          setPaxErrors({ [index]: { id: PAX_ERROR[pe.key] } });
+          window.setTimeout(() => document.getElementById(paxId(index, "id"))?.focus(), 50);
+          throw new ApiError(e.status, e.code, `${index + 1}. yolcu: ${PAX_ERROR[pe.key]}`);
         }
         throw e;
       }
@@ -355,7 +413,7 @@ export default function NewBookingPage() {
         {daily ? (
           <>
             <div className="row end">
-              <Field label="İlk gün başlangıcı (Türkiye saati)" hint="Müşteri sitesinde en az 24 saat önce; admin girişinde en az 1 saat">
+              <Field label="İlk gün başlangıcı (Türkiye saati)" hint={`Müşteri sitesinde en az 24 saat önce; admin girişinde en az ${minLead} saat`}>
                 <input type="datetime-local" value={pickupAt} onChange={(e) => setPickupAt(e.target.value)} />
               </Field>
               <Field label="Gün sayısı">
@@ -488,6 +546,51 @@ export default function NewBookingPage() {
             <Select value={locale} onChange={setLocale} options={LOCALE} />
           </Field>
         </div>
+        <fieldset className="place stack" aria-describedby="pax-legal">
+          <legend>Yolcu kimlikleri (U-ETDS, yolcu sayısı kadar)</legend>
+          <p className="hint" id="pax-legal">
+            Yasal zorunluluk: yolcu bilgileri sefer öncesi Ulaştırma Bakanlığı U-ETDS sistemine bildirilir ve yolculuktan sonra silinir.
+          </p>
+          {paxRows.map((r, i) => {
+            const err = paxErrors[i] ?? {};
+            const tr = r.nationality === "TR";
+            const a11y = (f: PassengerField) => ({
+              id: paxId(i, f),
+              "aria-invalid": err[f] ? true : undefined,
+              "aria-describedby": err[f] ? `${paxId(i, f)}-error` : undefined,
+            });
+            return (
+              <fieldset className="place" key={i}>
+                <legend>{i + 1}. yolcu</legend>
+                <div className="row end">
+                  <Field label="Ad" error={err.first} errorId={`${paxId(i, "first")}-error`}>
+                    <input {...a11y("first")} value={r.firstName} maxLength={NAME_MAX} onChange={(e) => changePassenger(i, { firstName: e.target.value })} />
+                  </Field>
+                  <Field label="Soyad" error={err.last} errorId={`${paxId(i, "last")}-error`}>
+                    <input {...a11y("last")} value={r.lastName} maxLength={NAME_MAX} onChange={(e) => changePassenger(i, { lastName: e.target.value })} />
+                  </Field>
+                  <Field label="Uyruk">
+                    <select id={paxId(i, "nat")} value={r.nationality} onChange={(e) => changePassenger(i, { nationality: e.target.value })}>
+                      {nationalities.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Cinsiyet" error={err.gender} errorId={`${paxId(i, "gender")}-error`}>
+                    <select {...a11y("gender")} value={r.gender} onChange={(e) => changePassenger(i, { gender: e.target.value as PassengerRow["gender"] })}>
+                      <option value="">Seçin</option>
+                      <option value="E">Erkek</option>
+                      <option value="K">Kadın</option>
+                    </select>
+                  </Field>
+                  <Field label={tr ? "T.C. kimlik no" : "Pasaport no"} error={err.id} errorId={`${paxId(i, "id")}-error`}>
+                    <input {...a11y("id")} className="mono" value={r.idNumber} maxLength={tr ? 11 : 20} inputMode={tr ? "numeric" : "text"}
+                      autoComplete="off" spellCheck={false}
+                      onChange={(e) => changePassenger(i, { idNumber: e.target.value.replace(/\s+/g, "").toUpperCase() })} />
+                  </Field>
+                </div>
+              </fieldset>
+            );
+          })}
+        </fieldset>
         <Field label={daily ? "Gün planı (isteğe bağlı, sürücüye kabulden sonra gösterilir)" : "Not (isteğe bağlı, sürücüye gösterilir)"}>
           <textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
@@ -523,7 +626,7 @@ export default function NewBookingPage() {
         )}
         {payMode === "cash" ? null : payMode === "link" ? (
           <div className="row end">
-            <Field label="Ödeme süresi" hint="Alıştan en geç 1 saat öncesine kısalır; süre dolarsa iptal">
+            <Field label="Ödeme süresi" hint="Alıştan en geç 2 saat öncesine kısalır; süre dolarsa iptal">
               <Select value={hours} onChange={setHours} options={PAYMENT_HOURS} />
             </Field>
             <label className="check">

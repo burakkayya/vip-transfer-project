@@ -23,6 +23,8 @@ interface Vehicle {
 
 type Detail = DriverRow & {
   whatsapp_phone: string | null;
+  /** K-94: T.C. kimlik no (U-ETDS), yalnızca son 3 hane. */
+  national_id_masked: string | null;
   operating_province: string | null;
   vehicles: Vehicle[];
   documents: Doc[];
@@ -170,6 +172,39 @@ function ProfilePhoto(props: { driverId: string; status: string | null; rejectRe
   );
 }
 
+/** K-94: sürücünün T.C. kimlik numarası (U-ETDS sefer bildirimi için zorunlu). Kayıtlı değer maskeli gösterilir. */
+function NationalId(props: { driverId: string; masked: string | null; onDone: () => void }) {
+  const action = useAction();
+  const [value, setValue] = useState("");
+  async function save() {
+    const ok = await action.run(
+      () => api(`admin/drivers/${props.driverId}/national-id`, { method: "PUT", body: { national_id: value.trim() } }),
+      "T.C. kimlik no kaydedildi.",
+    );
+    if (ok) {
+      setValue("");
+      props.onDone();
+    }
+  }
+  return (
+    <div className="card stack">
+      <h3>T.C. kimlik no</h3>
+      <p className="hint">
+        Kayıtlı: <span className="mono" data-testid="driver-national-id">{props.masked ?? "yok"}</span>. U-ETDS sefer bildirimi için gerekir;
+        eksikse bildirim hata verir ve kaydedilince kendiliğinden yeniden denenir.
+      </p>
+      <Field label="Yeni T.C. kimlik no (11 hane)">
+        <input inputMode="numeric" autoComplete="off" maxLength={11} value={value}
+          onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))} />
+      </Field>
+      <div className="row">
+        <button className="btn small" type="button" disabled={action.busy || value.length !== 11} onClick={() => void save()}>Kaydet</button>
+      </div>
+      <Msg message={action.message} />
+    </div>
+  );
+}
+
 /**
  * K-78 sürücü detayı: "Sürücü detayları" (iletişim, il, kişisel belgeler) ve her araç için "Araç detayları"
  * (fotoğraflar, ruhsat, muayene, sigorta). Belgeler tek tek onaylanır; sürücü tüm zorunlu belgeler onaylı ve
@@ -242,6 +277,7 @@ export default function DriverDetail({ id }: { id: string }) {
             <dt>Çevrimiçi</dt><dd>{data.is_online ? "Evet" : "Hayır"}</dd>
           </dl>
         </div>
+        <NationalId driverId={data.id} masked={data.national_id_masked} onDone={reload} />
         <ProfilePhoto driverId={data.id} status={data.photo_status} rejectReason={data.photo_reject_reason}
           version={data.photo_version} onDone={reload} />
         <h3>Kişisel belgeler</h3>

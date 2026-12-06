@@ -110,12 +110,16 @@ async def every_minute(ctx) -> None:
     _run(jobs.refresh_flights)
     _run(jobs.mark_stuck_refunds_unknown)  # REV-A-7
     _run(jobs.whatsapp_sms_fallback)  # K-92
+    _run(jobs.alarm_unassigned_legs)  # K-94
+    # K-94: en sona; bakanlık yavaşsa süre bütçesi (uetds.SUBMIT_BUDGET) dolana dek sürer, öncekileri bekletmez.
+    _run(jobs.submit_uetds)
 
 
 async def every_hour(ctx) -> None:
     _run(jobs.purge_flight_data)
     _run(jobs.purge_otp_challenges)
     _run(jobs.purge_trip_messages)
+    _run(jobs.purge_passenger_identities)  # K-94
     _run(jobs.refresh_exchange_rate)
     _run(jobs.send_driver_cards)
 

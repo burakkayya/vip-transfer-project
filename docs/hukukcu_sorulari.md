@@ -54,6 +54,19 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
     Rezervasyonla ilgili bilgilendirme (utility) iletisi ticari elektronik ileti sayılır mı (İYS)? Maskeli aramada
     santral sağlayıcısının (Netgsm) arama kayıtları ve bizim numarasız arama kaydımız (180 gün) için yükümlülükler?
 
+## B2B/B2C modülleri (2026-12-05)
+
+18. **Kart fiyatı ve nakitte indirim (K-95):** sitede ana fiyat "tamamı kartla" fiyatı (normal fiyat + %10); hibrit ödemede
+    (%25 kartla kapora, %75 araçta şoföre nakit) %10 indirim gösteriliyor. 5464 s. Kanun m.17 kartla ödemede ek ücreti
+    yasaklıyor; bu kurgu "nakitte indirim" olarak aynı kapsama girer mi? Uygun gösterim nasıl olmalı?
+19. **U-ETDS ve TÜRSAB (K-94):** bildirim şirket hesabıyla, alıştan 2 saat önce. Danıştay'ın 2 saat şartını durdurma kararı
+    (TÜRSAB, Mart 2026) güncel mi? Yolcu kimlik/pasaport bilgisi ne kadar saklanmalı (şu an yolculuktan 24 saat sonra
+    silinir)? U-ETDS dışında TÜRSAB'a sefer bazlı bildirim yükümlülüğü var mı? Aydınlatma metnine eklenecek madde?
+20. **Otel kanalı (K-96):** otel misafirden fiyatı (kendi %10 payı dahil) nakit alır, platforma kartla öder. Otelin bu
+    satışı yapması için belge (acente yetkisi) gerekir mi? Misafire karşı sorumluluk kimde?
+21. **Dönüş kuponu (K-98):** onaylı müşteriye e-posta/WhatsApp ile %5 kupon ticari elektronik ileti; İYS kaydı ve onay metni.
+    Kuponun yalnızca onay sayfasında gösterilmesi ileti sayılır mı?
+
 ## Yanıtlandı
 
 (Henüz yok.)

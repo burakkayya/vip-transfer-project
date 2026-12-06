@@ -23,6 +23,9 @@ import {
   REFUND_STATUS,
   SERVICE_TYPE,
   TRIP_EVENT,
+  UETDS_ERROR,
+  UETDS_STATUS,
+  UETDS_TONE,
 } from "@/lib/labels";
 
 // K-60: uçuş takibinden gelen sade durum (tahmini iniş saati ile birlikte gösterilir).
@@ -76,6 +79,10 @@ interface Detail {
   commission_rate: string;
   price_eur: string;
   cancel_reason: string | null;
+  /** K-94: bacak başına U-ETDS durumu ve (hata ise) hata kodu. */
+  uetds?: { leg_id: string; status: string; error: string | null }[];
+  /** K-94: U-ETDS yolcu listesi; kimlik no yalnızca son 3 hane görünür. */
+  passengers?: { position: number; first_name: string; last_name: string; nationality: string; gender: string; id_number: string }[];
   events: { leg_id: string; event: string; at: string }[];
   offers: { leg_id: string; driver_id: string; status: string; offered_at: string }[];
   payments: {
@@ -128,6 +135,12 @@ export default function BookingDetail({ id }: { id: string }) {
 
   if (!data) return <ErrorBox error={error} />;
   const b = data.booking;
+
+  async function retryUetds(legId: string) {
+    const ok = await action.run(() => api(`admin/legs/${legId}/uetds/retry`, { method: "POST" }),
+      "U-ETDS bildirimi yeniden denenecek (en geç bir dakika içinde).");
+    if (ok) void reload();
+  }
   const legNo = (legId: string) => b.legs.find((l) => l.id === legId)?.leg_order ?? "?";
 
   // Elle iade backend'in seçtiği ödemeden yapılır (en yeni ödenmiş ödeme).
@@ -283,8 +296,47 @@ export default function BookingDetail({ id }: { id: string }) {
               ),
           },
           { key: "status", title: "Durum", render: (l) => <Badge value={l.status} labels={LEG_STATUS} /> },
+          {
+            key: "uetds",
+            title: "U-ETDS",
+            render: (l) => {
+              const u = data.uetds?.find((x) => x.leg_id === l.id);
+              if (!u) return "—";
+              return (
+                <div className="stack tight" data-testid={`uetds-${l.leg_order}`}>
+                  <span className={`badge ${UETDS_TONE[u.status] ?? ""}`}>{UETDS_STATUS[u.status] ?? u.status}</span>
+                  {u.status === "hata" && u.error && <span className="hint">{UETDS_ERROR[u.error] ?? u.error}</span>}
+                  {u.status === "atanmamis" && <span className="hint">Sürücü ve araç atanınca bildirilir</span>}
+                  {u.status === "hata" && can("operasyon") && (
+                    <button className="btn small secondary" aria-label={`Bacak ${l.leg_order} U-ETDS yeniden dene`} disabled={action.busy}
+                      onClick={() => void retryUetds(l.id)}>
+                      Yeniden dene
+                    </button>
+                  )}
+                </div>
+              );
+            },
+          },
         ]}
       />
+
+      {data.passengers && data.passengers.length > 0 && (
+        <>
+          <h2>Yolcu kimlikleri (U-ETDS)</h2>
+          <p className="hint">Kimlik no yalnızca son 3 hane görünür; kayıtlar son alıştan 24 saat sonra silinir.</p>
+          <Table
+            rows={data.passengers}
+            rowKey={(p) => String(p.position)}
+            columns={[
+              { key: "no", title: "#", render: (p) => p.position },
+              { key: "name", title: "Ad soyad", render: (p) => `${p.first_name} ${p.last_name}` },
+              { key: "nat", title: "Uyruk", render: (p) => p.nationality },
+              { key: "gender", title: "Cinsiyet", render: (p) => (p.gender === "E" ? "Erkek" : "Kadın") },
+              { key: "id", title: "Kimlik / pasaport no", render: (p) => <span className="mono">{p.id_number}</span> },
+            ]}
+          />
+        </>
+      )}
 
       {b.daily && data.day_usage && (
         <DailyOps bookingId={id} status={b.status} usage={data.day_usage} onChanged={() => void reload()} />

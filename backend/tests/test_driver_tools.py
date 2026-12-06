@@ -10,7 +10,7 @@ from app.localtime import local_date
 from app.models import Booking, DriverLedger, TripEvent
 from app.models.enums import TripEventType
 from app.services import driver_tools
-from tests.conftest import future, otp_login, pay, random_phone, region_id
+from tests.conftest import future, otp_login, passenger_list, pay, random_phone, region_id
 from tests.test_api_driver_admin import onboard_driver, ops  # noqa: F401 - fikstür
 from tests.test_meeting import _codes, _event, _setup
 from tests.trip_clock import relaxed_trip_clock  # noqa: F401 - fikstür
@@ -112,7 +112,7 @@ def _kemer_to_ayt_body(client, hours_ahead):
     }
     quote = client.post(f"{API}/quotes", json=body).json()
     body.update(booking_type="planli", expected_total=quote["total"], passenger_name="Max Muster",
-                accept_disclosure=True, accept_distance_sales=True, locale="en")
+                accept_disclosure=True, accept_distance_sales=True, locale="en", passengers=passenger_list(2))
     return body
 
 

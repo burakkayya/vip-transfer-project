@@ -1,6 +1,7 @@
-"""Rezervasyon zamanı kuralları (K-91).
+"""Rezervasyon zamanı kuralları (K-91, K-94).
 
-Mevzuat gereği transfer hizmetinde anlık çağırma yapılamaz: rezervasyon alış saatinden en az 1 saat önce yapılır.
+Mevzuat gereği transfer hizmetinde anlık çağırma yapılamaz: rezervasyon alış saatinden en az 2 saat önce yapılır
+(K-94: U-ETDS sefer bildirimi için süre 1 saatten 2 saate çıkarıldı).
 Bu süre yasal alt sınırdır; admin ayarı (`scheduled_min_lead_hours`) yalnızca daha uzun bir süre belirleyebilir.
 Kural tüm kanallar için geçerlidir (web, mobil, admin manuel rezervasyon); teklif (quote) aşamasında da uygulanır,
 böylece müşteri uygunsuz bir saat için fiyat bile görmez.
@@ -19,7 +20,7 @@ from app.config import get_settings
 from app.errors import DomainError
 from app.services import system_settings
 
-LEGAL_MIN_LEAD_HOURS = 1
+LEGAL_MIN_LEAD_HOURS = 2
 
 
 def instant_allowed() -> bool:

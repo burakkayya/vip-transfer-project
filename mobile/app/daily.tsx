@@ -8,6 +8,7 @@ import { AddressSearch } from "@/components/AddressField";
 import DateTimeField from "@/components/DateTimeField";
 import MapCanvas from "@/components/MapCanvas";
 import MapSheet from "@/components/MapSheet";
+import PassengerIdentityFields, { usePassengerIdentities } from "@/components/PassengerIdentityFields";
 import {
   Alert, Badge, Button, Card, CheckCard, H2, IconButton, IconName, Input, P, Row, Segmented, Skeleton, Steps, T,
   colors, s, tap,
@@ -15,6 +16,7 @@ import {
 import { regionName } from "@/lib/airports";
 import { ApiError, api } from "@/lib/api";
 import { WEB_URL } from "@/lib/config";
+import { defaultCountry } from "@/lib/countries";
 import { money, wallClockIso, wallClockLabel } from "@/lib/format";
 import { LOCALE, errorText, t } from "@/lib/i18n";
 import { requestAutoPay } from "@/lib/routeParams";
@@ -96,6 +98,8 @@ export default function Daily() {
   const [consent, setConsent] = useState({ disclosure: false, distance: false, marketing: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // K-94: yolcu sayısı kadar yolcu kimliği (U-ETDS); uyruk varsayılanı müşterinin ülkesi.
+  const ids = usePassengerIdentities(pax, profile?.country_code ?? defaultCountry[LOCALE] ?? "TR", name);
 
   useEffect(() => {
     api<Region[]>("regions").then(setRegions).catch((e) => setError(errorText(e)));
@@ -145,8 +149,11 @@ export default function Daily() {
   }
 
   async function create() {
-    if (name.trim().length < 2) {
-      setNameError(t("daily.nameRequired"));
+    const nameOk = name.trim().length >= 2;
+    if (!nameOk) setNameError(t("daily.nameRequired"));
+    const idsOk = ids.validate();
+    if (!nameOk || !idsOk) {
+      if (!idsOk) setError(t("errors.validation_error"));
       return;
     }
     setBusy(true);
@@ -166,6 +173,7 @@ export default function Daily() {
             locale: LOCALE,
             accept_disclosure: consent.disclosure,
             accept_distance_sales: consent.distance,
+            passengers: ids.body(),
           },
         });
         if (consent.marketing) {
@@ -180,6 +188,7 @@ export default function Daily() {
           setError(t("book.priceChanged", { total: money(fresh.total, fresh.currency, LOCALE) }));
           return;
         }
+        ids.applyApiError(e); // K-94: yolcu kimliği hatası ilgili yolcunun alanında da gösterilir
         throw e;
       }
     } catch (e) {
@@ -352,6 +361,7 @@ export default function Daily() {
       <Input label={t("book.passengerName")} icon="person-outline" value={name}
         onChangeText={(v) => { setName(v); setNameError(null); }} autoComplete="name" maxLength={120} />
       {nameError ? <Alert text={nameError} /> : null}
+      <PassengerIdentityFields rows={ids.rows} errors={ids.errors} listError={ids.listError} onChange={ids.onChange} />
       <Input label={t("daily.plan")} hint={t("daily.planHint")} icon="map-outline" value={note} onChangeText={setNote} multiline maxLength={500} />
       <Stepper label={t("meet.childSeats")} icon="happy-outline" value={childSeats} min={0} max={Math.min(4, pax)} onChange={setChildSeats} />
       <H2>{t("book.consentTitle")}</H2>

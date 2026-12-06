@@ -209,6 +209,12 @@ def future(hours: float) -> str:
     return (datetime.now(timezone.utc) + timedelta(hours=hours)).isoformat()
 
 
+def passenger_list(count: int, *, nationality: str = "DE") -> list[dict]:
+    """K-94: rezervasyonda yolcu sayısı kadar kimlik kaydı (yabancı yolcu: pasaport no)."""
+    return [{"first_name": "Anna", "last_name": f"Schmidt{i}", "nationality": nationality,
+             "gender": "K", "id_number": f"C01X{i:03d}T47"} for i in range(count)]
+
+
 def booking_body(client, *, hours_ahead: float = 72, round_trip: bool = False, booking_type: str = "planli",
                  vehicle: str = "minivan", country: str | None = None, **extra) -> dict:
     body = {
@@ -234,6 +240,7 @@ def booking_body(client, *, hours_ahead: float = 72, round_trip: bool = False, b
         locale="de",
     )
     body.update(extra)
+    body.setdefault("passengers", passenger_list(body["passenger_count"]))
     return body
 
 
