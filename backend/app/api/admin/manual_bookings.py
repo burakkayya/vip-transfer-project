@@ -53,7 +53,8 @@ DEFAULT_PAYMENT_HOURS = 24
 MIN_PAYMENT_HOURS = 2
 MAX_PAYMENT_HOURS = 72
 # Ödeme, ilk alıştan en geç bu kadar önce alınmış olmalı; sonra rezervasyon kendiliğinden iptal olur.
-PAYMENT_BEFORE_PICKUP = timedelta(hours=1)
+# K-94: U-ETDS bildirimi alıştan 120 dk önce yapılır; ödenmemiş iş o ana kadar kapanmış olmalı.
+PAYMENT_BEFORE_PICKUP = timedelta(hours=2)
 SHARE_LOCALES = SUPPORTED_LOCALES
 
 
@@ -260,7 +261,7 @@ class AdminBookingIn(BookingCreateIn):
 
 def payment_due(first_pickup: datetime, now: datetime, hours: int) -> datetime:
     due = min(now + timedelta(hours=hours), first_pickup - PAYMENT_BEFORE_PICKUP)
-    # Yakın saatli işte (ör. 1 saat içinde) bağlantı en az 15 dk açık kalır; süre dolarsa iptal olur.
+    # Yakın saatli işte (ör. 2 saat içinde) bağlantı en az 15 dk açık kalır; süre dolarsa iptal olur.
     return max(due, now + timedelta(minutes=15))
 
 

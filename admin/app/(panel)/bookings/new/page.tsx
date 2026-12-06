@@ -626,7 +626,7 @@ export default function NewBookingPage() {
         )}
         {payMode === "cash" ? null : payMode === "link" ? (
           <div className="row end">
-            <Field label="Ödeme süresi" hint="Alıştan en geç 1 saat öncesine kısalır; süre dolarsa iptal">
+            <Field label="Ödeme süresi" hint="Alıştan en geç 2 saat öncesine kısalır; süre dolarsa iptal">
               <Select value={hours} onChange={setHours} options={PAYMENT_HOURS} />
             </Field>
             <label className="check">

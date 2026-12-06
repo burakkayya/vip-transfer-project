@@ -277,7 +277,7 @@ def test_payment_due_bounds():
 
     now = datetime(2026, 11, 8, 12, 0, tzinfo=timezone.utc)
     assert payment_due(now + timedelta(days=5), now, 24) == now + timedelta(hours=24)
-    assert payment_due(now + timedelta(hours=6), now, 24) == now + timedelta(hours=5)  # alıştan 1 saat önce
+    assert payment_due(now + timedelta(hours=6), now, 24) == now + timedelta(hours=4)  # alıştan 2 saat önce (K-94)
     assert payment_due(now + timedelta(minutes=40), now, 24) == now + timedelta(minutes=15)  # en az 15 dk
 
 
