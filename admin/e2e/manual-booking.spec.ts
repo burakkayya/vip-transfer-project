@@ -42,6 +42,19 @@ test("admin manuel rezervasyon: müşteri ekle, fiyat, oluştur, elle tahsilat",
   await expect(vehicles.getByRole("radio").first()).toBeVisible();
   await vehicles.getByRole("radio", { disabled: false }).first().check();
 
+  // 4. K-94: yolcu sayısı kadar kimlik (1. yolcu ad/soyad yolcu adından dolar, uyruk müşterinin ülkesi)
+  const passengers = [
+    { first: "Hans", last: "Müller", gender: "Erkek", id: "C01X00T47" },
+    { first: "Anna", last: "Müller", gender: "Kadın", id: "C01X00T48" },
+  ];
+  for (const [i, p] of passengers.entries()) {
+    const row = page.getByRole("group", { name: `${i + 1}. yolcu` });
+    await row.getByLabel("Ad", { exact: true }).fill(p.first);
+    await row.getByLabel("Soyad", { exact: true }).fill(p.last);
+    await row.getByLabel("Cinsiyet").selectOption({ label: p.gender });
+    await row.getByLabel(/^Pasaport no/).fill(p.id);
+  }
+
   // 6. Onay ve oluştur (ödeme bağlantısı, SMS)
   await page.getByLabel(/KVKK aydınlatma metni/).check();
   await page.getByRole("button", { name: "Rezervasyonu oluştur", exact: true }).click();
