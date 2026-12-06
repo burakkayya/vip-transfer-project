@@ -48,6 +48,7 @@ geçmez (KVKK m.4, GDPR m.5).
 | SMS doğrulama kodları | 1 gün | Silinir | Kimlik doğrulama |
 | Müşteri WhatsApp/SMS bildirim kaydı (`outbound_messages`, şifreli metin, numaranın kör dizini) | 30 gün | Silinir; müşteri silinince hemen | Teslim takibi ve SMS yedeği (K-92) |
 | Maskeli arama kaydı (`call_sessions`, numara yok) | 180 gün | Silinir | Kötüye kullanım ve şikâyet incelemesi (K-92) |
+| Yolcu kimlik bilgileri (`booking_passengers`, şifreli: ad, soyad, TC/pasaport no) ve sürücü T.C. no | Yolcu: son aktif bacaktan veya iptalden 24 saat sonra; müşteri silinince hemen. Sürücü: sürücü kaydıyla | Silinir | U-ETDS bildirimi (K-94); süre hukukçu teyidi bekliyor |
 | Rezervasyon, ödeme ve fatura | 10 yıl | Saklanır; silme talebinde kişisel alanlar anonimleşir (K-70) | VUK 253, TTK 82 |
 | Müşteri hesabı | Son rezervasyondan itibaren belirlenecek süre | Henüz uygulanmadı | Hukukçu teyidi |
 | Sürücü belgeleri | Sürücü aktif olduğu süre + yasal saklama süresi | Henüz uygulanmadı | Hukukçu teyidi |
@@ -73,3 +74,4 @@ birlikte güncellenir. Aydınlatma metni hukukçu onayındadır.
 | Netgsm Netsantral | Maskeli aramada müşteri ve sürücünün telefon numarası (iki taraf birbirinin numarasını görmez, K-92) |
 | Google | Yazılan adres metni, rota koordinatları |
 | AeroDataBox | Uçuş numarası ve tarih |
+| Ulaştırma ve Altyapı Bakanlığı (U-ETDS) | Yolcunun adı, soyadı, uyruğu, cinsiyeti, T.C. kimlik veya pasaport no; sürücünün adı ve T.C. kimlik no; araç plakası; güzergâh ve alış zamanı. Şirketin kurum hesabıyla, yasal yükümlülük gereği, alıştan önce otomatik (K-94). Aydınlatma metnine eklenecek |

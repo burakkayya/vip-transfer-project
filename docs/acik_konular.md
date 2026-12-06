@@ -13,6 +13,10 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 - [ ] (K-95) Platformun yalnızca %25'i faturalaması, şoförün %75'i belgelemesi (`muhasebeci_sorulari.md` 15).
 - [ ] (K-94) U-ETDS: şirket kullanıcı bilgileri, yolcu bildirimi teknik dokümanı (tarifesiz yolcu), kimlik verisi saklama süresi, 2 saat / 1 saat kuralının güncel durumu, ayrı TÜRSAB bildirimi var mı (`hukukcu_sorulari.md` 19).
   - [ ] (K-94) SOAP sağlayıcısının (`backend/app/providers/uetds.py`) ad alanı, işlem ve alan adları resmi arızi yolcu teknik dokümanıyla doğrulanmadı (uetds.uab.gov.tr erişilemedi, 2026-12-05). Doğrulanacaklar: WSDL adresi (test/canlı), ad alanı, `seferEkle`/`personelEkle`/`yolcuEkle`/`seferGuncelle`/`seferIptal` adları ve girdi alanları, tarih/saat biçimi, yolcuların tek tek mi toplu mu eklendiği, kalkış/varış yerinin ayrı alan (grup/il/ilçe) isteyip istemediği, sürücü değişince personel güncelleme yolu. Uyuşmazlıkta yalnızca SOAP sınıfı uyarlanır.
+  - [ ] (K-94) Şirketin U-ETDS kurum kullanıcısının alınması ve üretim sunucusunun çıkış IP'sinin tanımlanması (`hesap_kurulumu.md` 7b); `GETAWAY_UETDS_PROVIDER=soap` ancak bundan sonra açılır.
+  - [ ] (K-94) Yabancı uyruklu sürücü: sürücü bildirimi şimdilik uyruğu TR sabit varsayar; yabancı uyruklu sürücü olursa uyruk alanı ve pasaport desteği gerekir.
+  - [ ] (K-94) Canlıya almadan önce her sürücünün T.C. kimlik numarası admin panelinden girilmeli (Sürücü detayında "T.C. kimlik no"); girilmemiş sürücünün seferi U-ETDS'ye gönderilemez, hata durumuna düşer.
+  - [ ] (K-94) Yolcu kimlik verisi saklama süresi: şimdilik son aktif bacaktan veya iptalden 24 saat sonra silinir (`booking_passengers`); hukukçu süresi bekleniyor (`hukukcu_sorulari.md` 19).
 - [ ] (K-96) Otelin misafirden nakit tahsil edip platforma kartla ödemesi ve %10 payın faturalanması (`muhasebeci_sorulari.md` 16, `hukukcu_sorulari.md` 20).
 - [ ] (K-98) Dönüş kuponu iletisi için İYS kaydı ve pazarlama onay metni (`hukukcu_sorulari.md` 21).
 

@@ -2,6 +2,10 @@
 
 En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
+## 2026-12-06
+
+- **K-94 uygulandı: en az 2 saat, yolcu kimlikleri, U-ETDS.** Yasal ön süre 2 saat (`LEGAL_MIN_LEAD_HOURS`, `scheduled_min_lead_hours` 2-72; admin günlük girişi dahil). Rezervasyonda (web, mobil, admin; transfer ve günlük) yolcu ad, soyad, uyruk, cinsiyet ve T.C./pasaport no zorunlu; `booking_passengers` şifreli, son aktif bacaktan 24 saat sonra silinir (süre hukukçu teyidi bekliyor), KVKK dökümünde maskeli. Migration 0029: `booking_passengers`, `uetds_submissions`, `booking_legs.unassigned_alarm_at`, `drivers.national_id` (şifreli). U-ETDS sağlayıcısı (`app/providers/uetds.py`: off/fake/soap, `GETAWAY_UETDS_*`) ve dakikalık `submit_uetds` işi: oluştur/güncelle/iptal, sürücü değişince yeniden, geçici hatada 5 dk sonra yeniden, reddedilende otomatik yok, alarm bir kez; atanmamış bacak için alıştan 3 saat önce alarm; sürücü bırakınca açık sefer iptal. Yeni ayarlar `uetds_submit_before_minutes` (120, 60-1440), `unassigned_alarm_hours` (3, 2-24). Admin: bacak başına U-ETDS rozeti, yalnızca hata durumunda "Yeniden dene", maskeli yolcu listesi, sürücüde "T.C. kimlik no". SOAP ad ve alanları resmi dokümana erişilemediği için doğrulanmadı (`acik_konular.md`). Dokümanlar: kararlar (K-94 uygulandı, K-17 ve K-91 değiştirildi), açık konular, proje rehberi, test senaryoları 4, 4b, 4c, veritabanı, yasal ve güvenlik.
+
 ## 2026-12-05
 
 - **K-94 uygulama planı yazıldı (yalnızca doküman).** Tasarım kullanıcı tarafından onaylandı. İlk modülün (en az 2 saat + U-ETDS) yedi görevlik planı: `docs/superpowers/plans/2026-12-05-k94-uetds-2-saat.md`.

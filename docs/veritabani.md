@@ -57,6 +57,9 @@ Fiyat ve komisyon geçmişi tutulur, eski rezervasyonların hangi kuralla hesapl
 | dispatch_offers | id, booking_leg_id, driver_id, status (gönderildi, kabul, red, süre_doldu), offered_at, responded_at |
 | trip_events | id, booking_leg_id, event_type (atandı, yola_çıktı, vardı, başladı, bitti), occurred_at |
 
+- `booking_passengers` (K-94, migration 0029): id, booking_id, position, first_name_enc, last_name_enc, nationality (ISO-2), gender (E, K), id_type (tc, passport), id_number_enc (şifreli), purge_at. Son aktif bacaktan veya iptalden 24 saat sonra silinir (saklama süresi hukukçu teyidi bekliyor); müşteri anonimleştirilince hemen silinir.
+- `uetds_submissions` (K-94, 0029): id, booking_leg_id, status (bekliyor, gönderildi, hata, reddedildi, iptal), uetds_trip_ref, attempts, last_error, next_attempt_at, submitted_at. Bacak başına bir kayıt; sürücü değişince eski sefer iptal edilir, yeni sefer açılır.
+- `booking_legs.unassigned_alarm_at` (0029): atanmamış iş alarmının bir kez gönderildiği an. `drivers.national_id` (0029): sürücü T.C. kimlik no, şifreli, yalnızca U-ETDS içindir.
 - `flight_infos.purge_at` yolculuk tamamlandığında şimdiye ayarlanır (K-31), saatlik zamanlanmış görev siler. Yolculuk hiç tamamlanmazsa rezervasyon sırasındaki yedek süre geçerlidir.
 - Canlı sürücü konumu PostgreSQL'de tutulmaz. Redis'te kısa süreli saklanır.
 - Ayak rota çizgisi (`route_polyline`, K-37): şema değişmedi; polyline PostgreSQL'e yazılmaz, Redis'te `route_line:{leg_id}` anahtarıyla 24 saat (TTL 86400) önbelleğe alınır.

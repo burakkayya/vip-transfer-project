@@ -143,14 +143,30 @@ SMS doğrulama ek kontrolleri (B-W3; `/book` Doğrulama adımı ve oturumsuz `/a
 6. Sürücü: **Vardım** → **Yolcu alındı** → **Tamamlandı**. Müşteri tarafında zaman çizelgesi ilerler, sonuç **Tamamlandı**.
 7. Sürücü → **Kazanç**: hakediş "Ödeme bekliyor" olarak görünür.
 
-### 4. Anlık çağırma yok, en az 1 saat önceden rezervasyon (K-91)
-1. Web: http://localhost:3000/tr → **Alış tarihi ve saati** alanının altında "Anlık çağırma yapılamaz: rezervasyon, alış saatinden en az 1 saat önce yapılmalıdır." notu görünür. Saati şimdiden 20 dakika sonraya ayarlayın: alanın altında kırmızı "Alış saati en erken … olabilir." çıkar, **Fiyatları göster** ile ilerlenemez. 1 saat 15 dakika sonrası seçilince hata kalkar.
+### 4. Anlık çağırma yok, en az 2 saat önceden rezervasyon (K-91, K-94)
+1. Web: http://localhost:3000/tr → **Alış tarihi ve saati** alanının altında "Anlık çağırma yapılamaz: rezervasyon, alış saatinden en az 2 saat önce yapılmalıdır." notu görünür. Saati şimdiden 20 dakika sonraya ayarlayın: alanın altında kırmızı "Alış saati en erken … olabilir." çıkar, **Fiyatları göster** ile ilerlenemez. 2 saat 15 dakika sonrası seçilince hata kalkar.
 2. Rezervasyon sihirbazı: bilgiler adımında "Hemen al" seçeneği yoktur. Adres çubuğuna eski bir bağlantıyla yakın saat verilirse (`/tr/book?from=ayt&to=kemer&at=<30 dk sonrası>`) araç adımında "Seçtiğiniz alış saati çok yakın…" uyarısı ve **Alış saatini değiştir** düğmesi çıkar, araç kartları gösterilmez.
-3. Sihirbaz açıkken süre dolarsa (alış saati 1 saatin altına düşerse) onayda rezervasyon reddedilir, müşteri saat seçimine döner ve nedeni görür.
+3. Sihirbaz açıkken süre dolarsa (alış saati 2 saatin altına düşerse) onayda rezervasyon reddedilir, müşteri saat seçimine döner ve nedeni görür.
 4. Mobil müşteri (8081): **Ne zaman?** altında yalnızca tarih/saat seçici vardır (Şimdi/Sonra seçici yok); kural notu görünür, çok yakın saat seçilince kırmızı uyarı çıkar ve **Fiyatları göster** pasif olur.
-5. Admin: **Yeni rezervasyon**'da "Tür" seçimi yoktur; alış zamanının altında "Anlık çağırma yok: en az 1 saat sonrası" yazar, yakın saatte "En erken … olabilir" hatası çıkar.
-6. API: `GET /api/v1/booking-rules` → `{"min_lead_hours":1,"daily_min_lead_hours":24,"instant_allowed":false}`. Admin > Ayarlar'da `scheduled_min_lead_hours` 1-72 arasında kabul edilir (0 reddedilir); 1'den büyük değer web, mobil ve admin'de kural notuna yansır.
+5. Admin: **Yeni rezervasyon**'da "Tür" seçimi yoktur; alış zamanının altında "Anlık çağırma yok: en az 2 saat sonrası" yazar, yakın saatte "En erken … olabilir" hatası çıkar.
+6. API: `GET /api/v1/booking-rules` → `{"min_lead_hours":2,"daily_min_lead_hours":24,"instant_allowed":false}`. Admin > Ayarlar'da `scheduled_min_lead_hours` 2-72 arasında kabul edilir (1 reddedilir); 2'den büyük değer web, mobil ve admin'de kural notuna yansır.
 7. Eski anlık teklif akışı (sürücüye teklif kartı) yalnızca `GETAWAY_ALLOW_INSTANT_BOOKINGS=true` ile açılır (geliştirme ve test); canlıda kapalıdır.
+
+### 4b. Yolcu kimlik formu (K-94)
+1. Web: alış saatini 2 saatten sonraya seçip araç ve bilgiler adımına gelin. **Yolcu bilgileri** bölümünde yolcu sayısı kadar satır vardır: ad, soyad, uyruk (ülke listesi), cinsiyet (E/K) ve kimlik. Uyruk Türkiye ise T.C. kimlik no istenir (geçerli örnek: `10000000146`; sağlama toplamı yanlış numara alan hatası verir), diğer uyruklarda pasaport no istenir (5-20 karakter, örnek: `C01X00T47`).
+2. Alanlar boşken ilerlenemez; hata alanın altında okunur. Doğru girince rezervasyon onaylanır; yolcu sayısı artırılınca yeni satır açılır.
+3. Mobil müşteri (8081) ve admin **Yeni rezervasyon** (transfer ve günlük kiralama) aynı alanları ister; admin günlük girişinde de en az 2 saat ön süre uygulanır.
+4. Rezervasyon detayında ve admin rezervasyon sayfasında kimlik numarası maskeli görünür (ilk ve son hane dışında yıldız).
+5. Veri talebi dökümünde (admin, KVKK) yolcu kimliği maskeli + cinsiyet olarak yer alır; müşteri anonimleştirilince yolcu kayıtları silinir.
+
+### 4c. U-ETDS durumu, sürücü T.C. no ve yeniden deneme (K-94)
+Hazırlık: backend `.env` içinde `GETAWAY_UETDS_PROVIDER=fake` (sahte sağlayıcı, dış istek yok; `off` bildirimi kapatır, `soap` gerçek servistir ve kurum hesabı ister).
+1. Admin (3001) > Sürücüler > bir sürücü > **T.C. kimlik no** alanına geçerli numara girin (örnek `10000000146`); kayıttan sonra alan maskeli görünür.
+2. Planlı bir rezervasyona o sürücüyü atayın; alış saati 2 saat içine girince (veya `uetds_submit_before_minutes` ayarını büyütünce) dakikalık iş bacak satırında **U-ETDS** rozetini "Gönderildi" yapar.
+3. Sürücüyü değiştirin: eski sefer iptal edilir, yeni sürücüyle yeniden bildirilir. Sürücüyü bırakırsanız açık sefer iptal edilir.
+4. Sürücünün T.C. no'sunu boş bırakıp atama yapın: rozet "Hata" olur ve yalnızca bu durumda (ops/admin rolü) **Yeniden dene** düğmesi görünür; numarayı girip düğmeye basınca bildirim yeniden gider. "Reddedildi" durumu otomatik denenmez.
+5. Alıştan 3 saat önce hâlâ sürücüsüz bacak için admin'e bir kez alarm gelir (`unassigned_alarm_hours`, Ayarlar).
+6. Admin > Ayarlar: `uetds_submit_before_minutes` (60-1440), `unassigned_alarm_hours` (2-24) ve `scheduled_min_lead_hours` (2-72) etiketli görünür.
 
 ### 5. İptal ve iade
 1. 48 saatten uzak bir rezervasyonda **Rezervasyonu iptal et** → "%100 iade" önizlemesi → **İptali onayla**.
