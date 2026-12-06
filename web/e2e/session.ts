@@ -110,6 +110,11 @@ export async function bookingWithPhone(page: Page, locale = "tr"): Promise<{ cod
         booking_type: "planli",
         expected_total: quote.total,
         passenger_name: "Test Yolcu",
+        // K-94: yolcu sayısı kadar kimlik zorunlu
+        passengers: [
+          { first_name: "Test", last_name: "Yolcu", nationality: "TR", gender: "E", id_number: "10000000146" },
+          { first_name: "Anna", last_name: "Schmidt", nationality: "DE", gender: "K", id_number: "C01X00T47" },
+        ],
         note: null,
         flights: [],
         locale,
