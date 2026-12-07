@@ -12,20 +12,20 @@
     "test:e2e:video": "playwright test -c playwright.video.config.ts"
   },
   "dependencies": {
-    "lenis": "^1.3.27",
+    "lenis": "^1.3.30",
     "motion": "^12.43.0",
     "next": "15.5.29",
-    "next-intl": "^4.15.1",
+    "next-intl": "^4.16.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/eslintrc": "^3.3.7",
-    "@playwright/test": "^1.65.1",
-    "@types/google.maps": "^3.66.10",
-    "@types/node": "22.20.5",
-    "@types/react": "19.3.0",
+    "@playwright/test": "^1.65.2",
+    "@types/google.maps": "^3.67.0",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "15.5.29",
