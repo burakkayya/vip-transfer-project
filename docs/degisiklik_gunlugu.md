@@ -2,6 +2,12 @@
 
 En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
+## 2026-12-13
+
+- **Mobil web önizlemesinde dosya yükleme düzeltildi.** `appendFile` (`mobile/lib/api.ts`) seçicinin web'de döndürdüğü `file` nesnesini doğrudan ekler; önceden React Native biçimindeki nesne web'de metne dönüşüp sürücü belgesi, araç fotoğrafı ve sürücü kartı fotoğrafı yüklemesi 422 veriyordu. iOS/Android davranışı değişmedi. Yeni birim testi `appendFile.test.ts`; mobil 159 test geçti; önizlemede yükleme 201 ile doğrulandı.
+
+- **Ortaklar için sunum videoları** (repoya girmez; yerelde `sunum-videolari/`, `.git/info/exclude`): müşteri web ve mobil, sürücü mobil ve web paneli, admin paneli senaryoları (19 video, 1080p MP4). Kayıtlar ayrı demo veritabanında (`getaway_demo`, Redis 1) yapıldı; geliştirme verisine dokunulmadı. Yerel başlatıcı `.claude/run-backend-demo.cmd` / `run-worker-demo.cmd` (sahte U-ETDS, konsol WhatsApp/arama, video için gevşetilmiş yolculuk zaman kuralları). Bulgu: mobil web önizlemesinde dosya yükleme 422 (açık konular).
+
 ## 2026-12-06
 
 - **Ortak acenteden alınacak bilgi ve belgeler listesi** (`docs/acente_bilgi_listesi.md`): şirket kimliği, yetkili, TÜRSAB ve taşımacılık belgeleri, banka, PayTR, e-Arşiv, Netgsm/WhatsApp/İYS, U-ETDS, VERBİS/ETBİS, mağazalar (D-U-N-S), alan adı, marka, sözleşmeler ve acenteye sorulacaklar. PR #66 (K-94) merge edildi.
