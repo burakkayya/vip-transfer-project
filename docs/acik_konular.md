@@ -241,6 +241,7 @@ Migration ya da altyapı gerektiren, yapılmayanlar:
 
 Hukukçu ve muhasebeciye sorulacaklar ayrı dosyalarda toplanır: `docs/hukukcu_sorulari.md`, `docs/muhasebeci_sorulari.md` (K-86).
 
+- [ ] Pillow'un CVE-2026-137940 düzeltmesi yayımlanınca sürüm yükseltilmeli ve `.github/workflows/security.yml` içindeki `--ignore-vuln` istisnası kaldırılmalı (2026-12-22; o zamana kadar backend'de `ImageMath` kullanılmaz).
 - [ ] `docs/security/` açık depoda (SEC-INF-9): açık bulgu ayrıntıları özel depoya ya da GitHub Private Security Advisories'e taşınmalı; depo sahibi kararı. `docs/test_senaryolari.md`'de admin e-postası rol adresiyle değiştirilmeli.
 - [x] Erişim talebi (SEC-DATA-5): 2026-11-30 (K-87) admin Müşteriler ve KVKK veri talepleri ekranında "Veri dökümü" düğmesi müşterinin verilerini JSON olarak indirir (yalnızca admin, denetim kaydı). Kalan: dosyanın müşteriye iletim kanalı ve kimlik doğrulaması hukukçuya sorulacak (`docs/hukukcu_sorulari.md` madde 4).
 - [x] Sürücü verisi silme (SEC-DATA-6): 2026-11-30 kullanıcı kararı (K-86): silinmez, saklama süresi hukukçuyla belirlenince ele alınır (`docs/hukukcu_sorulari.md` madde 2).
