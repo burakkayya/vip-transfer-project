@@ -6,6 +6,10 @@ Bildirim şirketin U-ETDS kurum kullanıcısıyla yapılır; kullanıcı ve paro
 Sağlayıcılar: `off` (bildirim yok, `get_uetds_provider()` None döner), `fake` (yalnızca testler; bellekte kayıt,
 `fail_next` ile hata enjekte edilir) ve `soap` (canlı web servisi, elle kurulan SOAP zarfı + httpx).
 
+Sefer açma (`create`) yinelenirse bakanlıkta iki sefer kalabilir; bu yüzden sonucu ayrıca sınıflanır:
+`UetdsUncertain` sefer açılmış olabilir (istek gitti, yanıt alınamadı ya da okunamadı), kendiliğinden yinelenmez;
+`UetdsTripLeftOpen` sefer açıldı ama tamamlanamadı ve geri alınamadı, referansı bellidir, önce kapatılır.
+
 Hatalar: `ServiceUnavailable` geçicidir (zaman aşımı, bağlantı hatası, HTTP 5xx/408/429, sunucu kaynaklı SOAP
 Fault, okunamayan yanıt), yeniden denenir. `UetdsRejected` kalıcıdır, yeniden denemek düzeltmeden işe yaramaz:
 `uetds_rejected` veri hatası (U-ETDS sonucKodu != 0, istemci kaynaklı Client/Sender SOAP Fault), `uetds_config`
@@ -57,6 +61,8 @@ RESULT_OK = "0"
 
 _SOAP_ENV = "http://schemas.xmlsoap.org/soap/envelope/"
 _TRANSIENT_4XX = frozenset({408, 429})
+_NOT_PROCESSED = 429  # 503/408 sayılmaz: aradaki vekil, istek işlendikten sonra da döndürebilir
+_NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
 
 class UetdsRejected(DomainError):
@@ -64,6 +70,23 @@ class UetdsRejected(DomainError):
 
     status_code = 422
     code = "uetds_rejected"
+
+
+class UetdsNotProcessed(ServiceUnavailable):
+    """İstek kesinlikle işlenmedi (bağlantı kurulamadı, 429): yinelemek güvenlidir."""
+
+
+class UetdsUncertain(ServiceUnavailable):
+    """Sefer açma isteği gönderildi, sonucu bilinmiyor: yinelemek çift sefer açabilir."""
+
+
+class UetdsTripLeftOpen(Exception):
+    """Sefer açıldı, personel ya da yolcu eklenemedi ve geri alma da başarısız oldu. `error` asıl hatadır."""
+
+    def __init__(self, trip_ref: str, error: Exception):
+        super().__init__("U-ETDS'de yarım kalan sefer kapatılamadı")
+        self.trip_ref = trip_ref
+        self.error = error
 
 
 @dataclass(frozen=True)
@@ -224,7 +247,8 @@ class SoapUetdsProvider:
                 resp = client.post(self.endpoint, content=envelope.encode("utf-8"), headers=headers)
         except httpx.HTTPError as exc:
             log.warning("uetds %s: bağlantı hatası (%s)", operation, type(exc).__name__)
-            raise ServiceUnavailable("U-ETDS yanıt vermedi") from None
+            error = UetdsNotProcessed if isinstance(exc, _NOT_SENT) else ServiceUnavailable
+            raise error("U-ETDS yanıt vermedi") from None
         try:
             root = parse_xml(resp.content)
         except XmlParseError:
@@ -234,6 +258,8 @@ class SoapUetdsProvider:
         status = resp.status_code
         if status >= 400:
             log.warning("uetds %s: HTTP %s", operation, status)
+            if status == _NOT_PROCESSED:
+                raise UetdsNotProcessed("U-ETDS yanıt vermedi")
             if status >= 500 or status in _TRANSIENT_4XX:
                 raise ServiceUnavailable("U-ETDS yanıt vermedi")
             # 401/403: kullanıcı, parola ya da tanımsız IP; diğer 4xx: istek biçimi. Yeniden denemek düzeltmez.
@@ -257,20 +283,27 @@ class SoapUetdsProvider:
 
     def create(self, trip: UetdsTrip) -> str:
         secrets = [trip.driver_tc, *(p.id_number for p in trip.passengers)]
-        result = self._call(OP_ADD_TRIP, self._trip_params(trip), secrets)
+        try:
+            result = self._call(OP_ADD_TRIP, self._trip_params(trip), secrets)
+        except (UetdsRejected, UetdsNotProcessed):
+            raise  # sefer açılmadı
+        except Exception as exc:
+            log.warning("uetds %s: sonuç bilinmiyor (%s)", OP_ADD_TRIP, type(exc).__name__)
+            raise UetdsUncertain("U-ETDS yanıt vermedi, sefer açılmış olabilir") from None
         trip_ref = result.get(F_REF) or ""
         if not trip_ref:
-            raise ServiceUnavailable("U-ETDS sefer referansı dönmedi")
+            raise UetdsUncertain("U-ETDS sefer referansı dönmedi")
         try:
             self._call(OP_ADD_STAFF, self._staff_params(trip_ref, trip), secrets)
             for p in trip.passengers:
                 self._call(OP_ADD_PASSENGER, self._passenger_params(trip_ref, p), secrets)
-        except Exception:
-            # Yarım kalan sefer geri alınır; yeniden denemede çift sefer açık kalmasın.
+        except Exception as exc:
+            # Yarım kalan sefer geri alınır; alınamazsa referansı çağırana verilir (yeniden açmadan önce kapatılır).
             try:
                 self.cancel(trip_ref, "kayıt tamamlanamadı")
-            except Exception:  # noqa: BLE001 - geri alma en iyi çaba; asıl hata aşağıda yeniden fırlatılır
+            except Exception:  # noqa: BLE001 - asıl hata `error` ile taşınır
                 log.warning("uetds: yarım sefer iptal edilemedi")
+                raise UetdsTripLeftOpen(trip_ref, exc) from None
             raise
         return trip_ref
 

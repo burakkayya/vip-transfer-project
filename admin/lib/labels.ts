@@ -156,6 +156,7 @@ export const UETDS_TONE: Record<string, "ok" | "warn" | "danger" | ""> = {
 export const UETDS_ERROR: Record<string, string> = {
   surucu_tc_eksik: "Sürücünün T.C. kimlik numarası eksik",
   yolcu_listesi_eksik: "Yolcu kimlik bilgileri eksik",
+  sonuc_belirsiz: "Yanıt alınamadı; sefer açılmış olabilir. U-ETDS ekranından kontrol edin",
 };
 
 const OK = ["onaylandi", "atandi", "tamamlandi", "onayli", "aktif", "odendi", "kesildi", "kabul", "bitti"];

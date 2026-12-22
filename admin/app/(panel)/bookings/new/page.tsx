@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import CustomerForm, { type StaffCustomer } from "@/components/CustomerForm";
+import PassengerFields, { PAX_ERROR, paxId } from "@/components/PassengerFields";
 import PlaceInput, { placeBody, type PlaceValue, type Region } from "@/components/PlaceInput";
 import { useCan, useMe } from "@/components/Shell";
 import { ErrorBox, Field, Msg, PageHead, Select, useAction, useData } from "@/components/ui";
@@ -10,8 +11,8 @@ import { ApiError, api, errorMessage, withQuery } from "@/lib/api";
 import { dt, localToIso, money } from "@/lib/format";
 import { BOOKING_CHANNEL, DAILY_PACKAGE, LOCALE, MANUAL_PAYMENT_METHOD, SERVICE_TYPE } from "@/lib/labels";
 import {
-  NAME_MAX, derivePassengers, firstPassengerError, nationalityOptions, passengerApiError, patchPassenger, toPassengersIn,
-  validatePassengers, type PassengerErrorKey, type PassengerErrors, type PassengerField, type PassengerRow,
+  derivePassengers, firstPassengerError, passengerApiError, patchPassenger, toPassengersIn, validatePassengers,
+  type PassengerErrors, type PassengerField, type PassengerRow,
 } from "@/lib/passengers";
 
 interface Catalog {
@@ -49,19 +50,9 @@ interface Created {
   manual: { pay_url: string; share_text: string; payment_due_at: string | null; cash_by_driver?: boolean };
 }
 
-/** K-94 yolcu kimliği hata metinleri. */
-const PAX_ERROR: Record<PassengerErrorKey, string> = {
-  firstRequired: "Adı yazın.",
-  lastRequired: "Soyadı yazın.",
-  genderRequired: "Cinsiyeti seçin.",
-  idRequired: "Kimlik numarasını yazın.",
-  invalidTc: "T.C. kimlik numarası geçersiz (11 hane, algoritmaya uymuyor).",
-  invalidPassport: "Pasaport numarası 5-20 harf ve rakamdan oluşmalı.",
-};
 const PAX_PATCH_FIELD: Partial<Record<keyof PassengerRow, PassengerField>> = {
   firstName: "first", lastName: "last", gender: "gender", idNumber: "id", nationality: "id",
 };
-const paxId = (i: number, f: PassengerField | "nat") => `pax-${i + 1}-${f}`;
 
 const PAYMENT_HOURS: Record<string, string> = { "2": "2 saat", "6": "6 saat", "12": "12 saat", "24": "24 saat", "48": "48 saat", "72": "72 saat" };
 
@@ -113,7 +104,6 @@ export default function NewBookingPage() {
   // K-94: yolcu sayısı kadar yolcu kimliği (U-ETDS). Uyruk varsayılanı müşterinin ülkesi, ilk satır yolcu adından.
   const [paxStored, setPaxStored] = useState<PassengerRow[]>([]);
   const [paxErrors, setPaxErrors] = useState<PassengerErrors>({});
-  const nationalities = useMemo(() => nationalityOptions("tr"), []);
 
   const quoteAction = useAction();
   const submitAction = useAction();
@@ -551,45 +541,7 @@ export default function NewBookingPage() {
           <p className="hint" id="pax-legal">
             Yasal zorunluluk: yolcu bilgileri sefer öncesi Ulaştırma Bakanlığı U-ETDS sistemine bildirilir ve yolculuktan sonra silinir.
           </p>
-          {paxRows.map((r, i) => {
-            const err = paxErrors[i] ?? {};
-            const tr = r.nationality === "TR";
-            const a11y = (f: PassengerField) => ({
-              id: paxId(i, f),
-              "aria-invalid": err[f] ? true : undefined,
-              "aria-describedby": err[f] ? `${paxId(i, f)}-error` : undefined,
-            });
-            return (
-              <fieldset className="place" key={i}>
-                <legend>{i + 1}. yolcu</legend>
-                <div className="row end">
-                  <Field label="Ad" error={err.first} errorId={`${paxId(i, "first")}-error`}>
-                    <input {...a11y("first")} value={r.firstName} maxLength={NAME_MAX} onChange={(e) => changePassenger(i, { firstName: e.target.value })} />
-                  </Field>
-                  <Field label="Soyad" error={err.last} errorId={`${paxId(i, "last")}-error`}>
-                    <input {...a11y("last")} value={r.lastName} maxLength={NAME_MAX} onChange={(e) => changePassenger(i, { lastName: e.target.value })} />
-                  </Field>
-                  <Field label="Uyruk">
-                    <select id={paxId(i, "nat")} value={r.nationality} onChange={(e) => changePassenger(i, { nationality: e.target.value })}>
-                      {nationalities.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="Cinsiyet" error={err.gender} errorId={`${paxId(i, "gender")}-error`}>
-                    <select {...a11y("gender")} value={r.gender} onChange={(e) => changePassenger(i, { gender: e.target.value as PassengerRow["gender"] })}>
-                      <option value="">Seçin</option>
-                      <option value="E">Erkek</option>
-                      <option value="K">Kadın</option>
-                    </select>
-                  </Field>
-                  <Field label={tr ? "T.C. kimlik no" : "Pasaport no"} error={err.id} errorId={`${paxId(i, "id")}-error`}>
-                    <input {...a11y("id")} className="mono" value={r.idNumber} maxLength={tr ? 11 : 20} inputMode={tr ? "numeric" : "text"}
-                      autoComplete="off" spellCheck={false}
-                      onChange={(e) => changePassenger(i, { idNumber: e.target.value.replace(/\s+/g, "").toUpperCase() })} />
-                  </Field>
-                </div>
-              </fieldset>
-            );
-          })}
+          <PassengerFields rows={paxRows} errors={paxErrors} onChange={changePassenger} />
         </fieldset>
         <Field label={daily ? "Gün planı (isteğe bağlı, sürücüye kabulden sonra gösterilir)" : "Not (isteğe bağlı, sürücüye gösterilir)"}>
           <textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />

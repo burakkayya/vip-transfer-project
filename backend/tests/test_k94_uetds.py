@@ -875,13 +875,16 @@ def test_cancel_during_first_submission_still_cancels_trip(client, db, ops, fake
 def test_queue_cancel_keeps_in_flight_placeholder(client, db):
     code = _book(client, otp_login(client, random_phone())).json()["booking_code"]
     leg = _booking(db, code).legs[0]
-    db.add(UetdsSubmission(booking_leg_id=leg.id, status="hata", last_error=uetds_service.IN_FLIGHT, attempts=0))
-    db.commit()
     now = datetime.now(timezone.utc)
+    lease = now + timedelta(minutes=5)
+    db.add(UetdsSubmission(booking_leg_id=leg.id, status="hata", last_error=uetds_service.IN_FLIGHT, attempts=0,
+                           next_attempt_at=lease))
+    db.commit()
     uetds_service.queue_cancel(db, [leg], now)
     db.commit()
     sub = _sub(db, leg.id)
-    assert sub.status == "hata" and sub.next_attempt_at == now
+    # Kira kısaltılmaz: süren gönderim "yanıtı bilinmiyor" sayılmasın; sonuç yazılınca iptal edilir.
+    assert sub.status == "hata" and sub.next_attempt_at == lease
 
 
 def test_lease_covers_soap_calls():
@@ -1333,11 +1336,11 @@ def test_cancel_day_queues_uetds_cancel(client, db, ops, fake_uetds, alarms):
         db.commit()
 
 
-def test_crashed_first_submission_placeholder_closed_when_leg_cancelled(client, db, ops, fake_uetds, alarms):
+def test_crashed_first_submission_of_cancelled_leg_needs_check(client, db, ops, fake_uetds, alarms):
     driver_id = _driver(client, db, ops)
     customer, code, leg = _assigned(client, db, ops, driver_id)
     now = leg.pickup_at - timedelta(minutes=110)
-    # İlk gönderim sırasında işçi çöktü: yer tutucu kaldı, sefer açılmadı, kira doldu.
+    # İlk gönderim sırasında işçi çöktü: yer tutucu kaldı, kira doldu; bakanlıkta sefer açılmış olabilir.
     db.add(UetdsSubmission(booking_leg_id=leg.id, status="hata", last_error=uetds_service.IN_FLIGHT, attempts=0,
                            next_attempt_at=now - timedelta(minutes=1)))
     db.commit()
@@ -1346,8 +1349,9 @@ def test_crashed_first_submission_placeholder_closed_when_leg_cancelled(client, 
     assert uetds_service.leg_status(db, db.get(BookingLeg, leg.id)) == "bekliyor"
     jobs.submit_uetds(db, now)
     sub = _sub(db, leg.id)
-    assert sub.status == "iptal" and sub.next_attempt_at is None and _leg_ops(fake_uetds, leg.id) == []
-    assert uetds_service.leg_status(db, db.get(BookingLeg, leg.id)) == "iptal"
+    assert sub.status == "hata" and sub.last_error == uetds_service.UNCERTAIN and sub.next_attempt_at is None
+    assert _leg_ops(fake_uetds, leg.id) == []
+    assert uetds_service.leg_status(db, db.get(BookingLeg, leg.id)) == "hata"
 
 
 def test_passenger_name_control_characters_rejected(client):
