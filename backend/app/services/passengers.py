@@ -12,15 +12,18 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.errors import DomainError
+from app.errors import Conflict, DomainError
+from app.models.enums import BookingStatus
 
 if TYPE_CHECKING:
     from app.models import Booking
 
 PURGE_AFTER = timedelta(hours=24)
+_EDITABLE = (BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED, BookingStatus.ASSIGNED,
+             BookingStatus.IN_PROGRESS)
 _PASSPORT_RE = re.compile(r"^[A-Z0-9]{5,20}$")
 
 
@@ -58,6 +61,74 @@ def validate_passengers(items: list[PassengerInput], passenger_count: int) -> No
         elif not _PASSPORT_RE.match(p.id_number):
             raise DomainError("pasaport numarası 5-20 harf ve rakam olmalı", code="invalid_passport_number",
                               details={"position": index})
+
+
+@dataclass(frozen=True)
+class PassengerPatch:
+    """Düzeltilen yolcu (`position` 1'den): `id_number` None ise kayıtlı numara korunur (personel yalnızca son 3 haneyi görür)."""
+
+    position: int
+    first_name: str
+    last_name: str
+    nationality: str
+    gender: str
+    id_number: str | None
+
+
+_FIELDS = ("first_name", "last_name", "nationality", "gender", "id_number")
+
+
+def correct_passengers(db: Session, booking: Booking, items: list[PassengerPatch], *, actor_id, ip: str | None,
+                       now: datetime) -> bool:
+    """Personel düzeltmesi: yalnızca verilen yolcular değişir (başka personelin diğer yolcudaki düzeltmesi geri
+    alınmasın). Bildirilmiş ya da hatalı U-ETDS kayıtları yeni listeyle kuyruğa alınır; döner: alındı mı. Denetim kaydına yalnızca sıra ve alan adları yazılır.
+    Çağıran commit eder."""
+    from app.models import BookingPassenger
+    from app.services import audit, bookings, uetds
+
+    bookings.lock_booking(db, booking)
+    purge_at = purge_at_for(booking, now)
+    if booking.status not in _EDITABLE or purge_at <= now:
+        raise Conflict("bu rezervasyonun yolcu kimlikleri artık değiştirilemez", code="passengers_not_editable")
+    rows = {p.position: p for p in db.scalars(
+        select(BookingPassenger).where(BookingPassenger.booking_id == booking.id)
+        .with_for_update(of=BookingPassenger).execution_options(populate_existing=True))}
+    current = {pos: PassengerInput(*(getattr(row, f) for f in _FIELDS)) for pos, row in rows.items()}
+    last = max(item.position for item in items)
+    if last > booking.passenger_count:
+        raise DomainError("yolcu sayısını aşan yolcu sırası", code="passenger_list_mismatch",
+                          details={"expected": booking.passenger_count, "given": last})
+    for item in items:
+        position, row, id_number = item.position, rows.get(item.position), item.id_number
+        if id_number is None:
+            if row is None or row.nationality != item.nationality:
+                raise DomainError("yolcunun kimlik numarası girilmeli", code="passenger_id_required",
+                                  details={"position": position})
+            id_number = row.id_number
+        current[position] = PassengerInput(item.first_name, item.last_name, item.nationality, item.gender, id_number)
+    merged = [current[position] for position in sorted(current)]
+    validate_passengers(merged, booking.passenger_count)
+
+    changes = []
+    for position, p in enumerate(merged, start=1):
+        row = rows.get(position)
+        fields = [f for f in _FIELDS if row is None or getattr(row, f) != getattr(p, f)]
+        if not fields:
+            continue
+        if row is None:
+            row = BookingPassenger(booking_id=booking.id, position=position, purge_at=purge_at)
+            db.add(row)
+        for f in fields:
+            setattr(row, f, getattr(p, f))
+        changes.append({"position": position, "fields": fields})
+    if not changes:
+        return False
+    db.flush()
+    db.expire(booking, ["passengers"])
+    resubmitted = uetds.queue_passenger_change(db, booking, now)
+    audit.record(db, actor_id=actor_id, action="booking.passengers_corrected", entity_type="booking",
+                 entity_id=booking.id, changes={"passengers": changes}, ip=ip)
+    return resubmitted
 
 
 def purge_at_for(booking: Booking, now: datetime) -> datetime:

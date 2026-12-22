@@ -74,6 +74,58 @@ test("admin manuel rezervasyon: müşteri ekle, fiyat, oluştur, elle tahsilat",
   // K-94: bacak kartında U-ETDS rozeti (sağlayıcı kapalı/bekliyor/atanmamış fark etmez) ve maskeli yolcu kimlikleri
   await expect(page.getByRole("columnheader", { name: "U-ETDS" })).toBeVisible();
   await expect(page.getByTestId("uetds-1").locator(".badge")).toBeVisible();
+
+  // K-94: yolcu kimliği düzeltme. Boş numara kayıtlıyı korur; uyruk değişince yeni numara istenir.
+  await page.getByRole("button", { name: "Kimlikleri düzelt" }).click();
+  const second = page.getByRole("group", { name: "2. yolcu" });
+  await expect(second.getByText("Boş bırakılırsa ******T48 korunur")).toBeVisible();
+  await expectNoAxeViolations(page);
+  await second.getByLabel("Uyruk").selectOption("TR");
+  await page.getByRole("button", { name: "Kaydet", exact: true }).click();
+  await expect(second.getByText("Kimlik numarasını yazın.")).toBeVisible();
+  await second.getByLabel("Uyruk").selectOption("DE");
+  // Hata iletisi ipucunun yerine geçer; dar ekranda sayfa yatay taşmaz.
+  await second.getByLabel(/^Pasaport no/).fill("A");
+  await page.getByRole("button", { name: "Kaydet", exact: true }).click();
+  await expect(second.getByText(/^Pasaport numarası 5-20/)).toBeVisible();
+  await expect(second.getByText(/^Boş bırakılırsa/)).toHaveCount(0);
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.setViewportSize(desktop);
+  await second.getByLabel("Soyad", { exact: true }).fill("Mueller");
+  await second.getByLabel(/^Pasaport no/).fill("c01x00t99");
+  await page.getByRole("button", { name: "Kaydet", exact: true }).click();
+  await expect(page.getByText(/^Yolcu kimlikleri kaydedildi/)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Anna Mueller" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "******T99" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "******T47" })).toBeVisible();
+
+  // K-94: sonucu belirsiz bildirim. Durum yanıtta taklit edilir; "Yeniden dene" çıkmaz, kontrol sonucu istenir.
+  const detail = /\/admin\/bookings\/[0-9a-f-]{36}$/;
+  let resolved: unknown = null;
+  await page.route(detail, async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    if (!resolved) json.uetds[0] = { ...json.uetds[0], status: "hata", error: "sonuc_belirsiz", trip_ref: null, resolvable: true };
+    await route.fulfill({ response: res, json });
+  });
+  await page.route(/\/uetds\/resolve$/, async (route) => {
+    resolved = route.request().postDataJSON();
+    await route.fulfill({ json: { leg_id: "x", status: "hata" } });
+  });
+  await page.reload();
+  const uetds = page.getByTestId("uetds-1");
+  await expect(uetds.getByText(/sefer açılmış olabilir/)).toBeVisible({ timeout: 30_000 });
+  await expect(uetds.getByRole("button", { name: /yeniden dene/i })).toHaveCount(0);
+  await uetds.getByRole("button", { name: /kontrol sonucunu gir/ }).click();
+  await expectNoAxeViolations(page);
+  await uetds.getByLabel(/açık seferin referans no/).fill("998877");
+  await uetds.getByRole("button", { name: "Bu seferi kapat" }).click();
+  await expect.poll(() => resolved).toEqual({ trip_ref: "998877" });
+  await expect(uetds.getByText(/sefer açılmış olabilir/)).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
+
   await page.getByLabel(/^Dekont \/ makbuz/).fill("DEKONT-E2E");
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Tahsilatı kaydet" }).click();

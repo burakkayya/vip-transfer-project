@@ -258,6 +258,14 @@ p {
   white-space: nowrap;
 }
 
+/* Dar ekranda yolcu alanlarının iletisi satır içinde akar; sayfa yatay taşmaz. */
+@media (max-width: 640px) {
+  .place .row .field .hint {
+    position: static;
+    white-space: normal;
+  }
+}
+
 .card.row:has(.hint) {
   padding-bottom: 30px;
 }

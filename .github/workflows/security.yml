@@ -93,8 +93,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pip-audit==2.10.1
+      # Tek istisna: CVE-2026-137940 (Pillow ImageMath bölme/mod çökmesi). 13.0.0 en son sürüm, düzeltme henüz yok;
+      # backend ImageMath kullanmaz. Yamalı Pillow çıkınca yükseltilip istisna kaldırılır (docs/acik_konular.md).
       - name: pip-audit
-        run: pip-audit -r backend/requirements.lock --require-hashes --disable-pip --desc on --progress-spinner off
+        run: >-
+          pip-audit -r backend/requirements.lock --require-hashes --disable-pip --desc on --progress-spinner off
+          --ignore-vuln CVE-2026-137940
 
   npm-audit:
     name: npm audit (${{ matrix.app }})

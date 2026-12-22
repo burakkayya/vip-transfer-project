@@ -16,8 +16,9 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
   - [ ] (K-94) Şirketin U-ETDS kurum kullanıcısının alınması ve üretim sunucusunun çıkış IP'sinin tanımlanması (`hesap_kurulumu.md` 7b); `GETAWAY_UETDS_PROVIDER=soap` ancak bundan sonra açılır.
   - [ ] (K-94) Yabancı uyruklu sürücü: sürücü bildirimi şimdilik uyruğu TR sabit varsayar; yabancı uyruklu sürücü olursa uyruk alanı ve pasaport desteği gerekir.
   - [ ] (K-94) Canlıya almadan önce, `GETAWAY_UETDS_PROVIDER=soap` açılmadan, **bütün** sürücülerin T.C. kimlik numarası admin panelinden girilmeli (Sürücü detayında "T.C. kimlik no"); girilmemiş sürücünün seferi U-ETDS'ye gönderilemez, hata durumuna düşer.
-  - [ ] (K-94, SOAP canlıya almadan önce) Admin yolcu kimliği düzeltme ucu yok: bakanlığın reddettiği yolcu (ör. hatalı pasaport no) şimdilik düzeltilemez, yalnızca yeni rezervasyon açılır. Ertelendi (2026-12-06); canlıdan önce `PUT /admin/bookings/{id}/passengers` benzeri, denetim kayıtlı bir uç ve admin formu gerekir.
-  - [ ] (K-94, SOAP canlıya almadan önce) Çift sefer riski: `seferEkle` bakanlıkta işlenip yanıt zaman aşımına uğrarsa görev bunu geçici hata sayar ve 5 dk sonra yeniden açar; bakanlıkta iki sefer kalabilir. Resmi dokümanda `firmaSeferNo` (bizde bacak kimliği) ile sorgulama varsa yeniden denemeden önce sorgulanmalı ya da aynı numarayla ikinci kayıt reddediliyorsa bu ret "zaten var" sayılmalı.
+  - [x] (K-94) Admin yolcu kimliği düzeltme ucu ve formu eklendi (2026-12-22): `PUT /admin/bookings/{id}/passengers`, denetim kayıtlı; bildirilmiş sefer yeni listeyle yeniden gönderilir.
+  - [x] (K-94) Çift sefer riski (2026-12-22): `seferEkle` sonucu bilinmiyorsa görev yeniden sefer açmaz; kayıt `sonuc_belirsiz` olur, alarm gelir, personel U-ETDS ekranına bakıp sonucu admin'den girer.
+  - [ ] (K-94, SOAP canlıya almadan önce) `sonuc_belirsiz` bacak, personel sonucu girene kadar bildirilmemiş sayılır; bu alarmı kimin izleyeceği belirlenmeli. Resmi U-ETDS dokümanına erişilemedi (site yanıt vermedi); dokümanda `firmaSeferNo` ile sorgulama varsa bu kontrol otomatikleştirilebilir. HTTP 503/408 de belirsiz sayılır; bakanlığın bu yanıtları isteği işlemeden verdiği doğrulanırsa yeniden denenebilir yapılır.
   - [ ] (K-94, sürümde) Eski mobil uygulama sürümleri rezervasyon yapamaz: istek `passengers` içermediği için `passenger_list_mismatch` alır. Yeni sürüm yayınlanırken zorunlu güncelleme (en düşük sürüm) açılmalı.
   - [ ] (K-94) Yolcu kimlik verisi saklama süresi: şimdilik son aktif bacaktan veya iptalden 24 saat sonra silinir (`booking_passengers`); hukukçu süresi bekleniyor (`hukukcu_sorulari.md` 19).
 - [ ] (K-96) Otelin misafirden nakit tahsil edip platforma kartla ödemesi ve %10 payın faturalanması (`muhasebeci_sorulari.md` 16, `hukukcu_sorulari.md` 20).
@@ -240,6 +241,7 @@ Migration ya da altyapı gerektiren, yapılmayanlar:
 
 Hukukçu ve muhasebeciye sorulacaklar ayrı dosyalarda toplanır: `docs/hukukcu_sorulari.md`, `docs/muhasebeci_sorulari.md` (K-86).
 
+- [ ] Pillow'un CVE-2026-137940 düzeltmesi yayımlanınca sürüm yükseltilmeli ve `.github/workflows/security.yml` içindeki `--ignore-vuln` istisnası kaldırılmalı (2026-12-22; o zamana kadar backend'de `ImageMath` kullanılmaz).
 - [ ] `docs/security/` açık depoda (SEC-INF-9): açık bulgu ayrıntıları özel depoya ya da GitHub Private Security Advisories'e taşınmalı; depo sahibi kararı. `docs/test_senaryolari.md`'de admin e-postası rol adresiyle değiştirilmeli.
 - [x] Erişim talebi (SEC-DATA-5): 2026-11-30 (K-87) admin Müşteriler ve KVKK veri talepleri ekranında "Veri dökümü" düğmesi müşterinin verilerini JSON olarak indirir (yalnızca admin, denetim kaydı). Kalan: dosyanın müşteriye iletim kanalı ve kimlik doğrulaması hukukçuya sorulacak (`docs/hukukcu_sorulari.md` madde 4).
 - [x] Sürücü verisi silme (SEC-DATA-6): 2026-11-30 kullanıcı kararı (K-86): silinmez, saklama süresi hukukçuyla belirlenince ele alınır (`docs/hukukcu_sorulari.md` madde 2).

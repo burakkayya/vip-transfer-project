@@ -8,14 +8,14 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 
 from app.api.admin import manual_bookings
 from app.api.admin import common
 from app.api.admin.common import Page, page
 from app.api.deps import ClientIp, DbSession, Now, OpsOrFinance, OpsOrSupport, OpsStaff
-from app.api.schemas import BookingOut, MoneyStr
+from app.api.schemas import BookingOut, MoneyStr, PassengerIn
 from app.errors import Conflict, NotFound
 from app.localtime import LOCAL_TZ
 from app.models import Booking, BookingLeg, DispatchOffer, Driver, DriverLedger, Payment, TripEvent, UetdsSubmission
@@ -23,7 +23,7 @@ from app.models.enums import BookingSource, BookingStatus, LegStatus, PaymentSta
 from app.providers.routing import Point, haversine_km
 from app.providers.payments import get_payment_provider
 from app.security.crypto import mask_phone
-from app.services import audit, bookings, daily_rental, dispatch, eta, live_location, ratings, uetds
+from app.services import audit, bookings, daily_rental, dispatch, eta, live_location, passengers, ratings, uetds
 
 router = APIRouter(tags=["admin:operations"])
 
@@ -175,13 +175,21 @@ def _uetds_out(db, b: Booking) -> list[dict]:
         sub = subs.get(leg.id)
         status = uetds.leg_status(db, leg)
         error = sub.last_error if sub is not None and status == "hata" and sub.last_error != uetds.IN_FLIGHT else None
-        out.append({"leg_id": str(leg.id), "status": status, "error": error})
+        out.append({"leg_id": str(leg.id), "status": status, "error": error,
+                    "trip_ref": sub.trip_ref if sub is not None else None,
+                    "resolvable": status == "hata" and uetds.needs_check(sub)})
     return out
 
 
 def _mask_id(no: str) -> str:
     # Kısa (en çok 4 hane) numara hiç gösterilmez; aksi halde yalnızca son 3 hane.
     return "*" * len(no) if len(no) <= 4 else "*" * (len(no) - 3) + no[-3:]
+
+
+def _passengers_out(b: Booking) -> list[dict]:
+    return [{"position": p.position, "first_name": p.first_name, "last_name": p.last_name,
+             "nationality": p.nationality, "gender": p.gender, "id_number": _mask_id(p.id_number)}
+            for p in sorted(b.passengers, key=lambda x: x.position)]
 
 
 @router.get("/bookings/{booking_id}")
@@ -203,9 +211,7 @@ def booking_detail(booking_id: uuid.UUID, staff: OpsOrSupport, db: DbSession):
         "cancel_reason": b.cancel_reason,
         "uetds": _uetds_out(db, b),
         # K-94: U-ETDS yolcu listesi (24 saat sonra silinir); kimlik no yalnızca son 3 hane.
-        "passengers": [{"position": p.position, "first_name": p.first_name, "last_name": p.last_name,
-                        "nationality": p.nationality, "gender": p.gender, "id_number": _mask_id(p.id_number)}
-                       for p in sorted(b.passengers, key=lambda x: x.position)],
+        "passengers": _passengers_out(b),
         "customer_id": str(b.customer_id),
         "customer_name": (b.customer.full_name[:1] + "***") if b.customer.full_name else None,
         # K-54: kaynak, kanal, ödeme son anı, fiyat değişikliği, ödeme bağlantısı ve paylaşım metni.
@@ -243,6 +249,37 @@ def booking_detail(booking_id: uuid.UUID, staff: OpsOrSupport, db: DbSession):
             for e in earnings
         ],
     }
+
+
+class PassengerCorrectionIn(PassengerIn):
+    position: int = Field(ge=1, le=50)
+    # Boşsa kayıtlı numara korunur (ekranda yalnızca son 3 hane görünür).
+    id_number: str | None = Field(default=None, max_length=32)
+
+
+class PassengersIn(BaseModel):
+    """Yalnızca düzeltilen yolcular."""
+
+    passengers: list[PassengerCorrectionIn] = Field(min_length=1, max_length=50)
+
+    @field_validator("passengers")
+    @classmethod
+    def _unique_positions(cls, v: list[PassengerCorrectionIn]):
+        if len({p.position for p in v}) != len(v):
+            raise ValueError("aynı yolcu birden çok kez verilemez")
+        return v
+
+
+@router.put("/bookings/{booking_id}/passengers")
+def correct_passengers(booking_id: uuid.UUID, body: PassengersIn, staff: OpsStaff, db: DbSession, ip: ClientIp,
+                       now: Now):
+    """K-94: yolcu kimliklerini düzeltir (ör. bakanlığın reddettiği pasaport no); U-ETDS bildirimi yenilenir."""
+    b = _booking(db, booking_id)
+    resubmitted = passengers.correct_passengers(
+        db, b, [passengers.PassengerPatch(p.position, p.first_name, p.last_name, p.nationality, p.gender,
+                                           p.id_number) for p in body.passengers], actor_id=staff.id, ip=ip, now=now)
+    db.commit()
+    return {"resubmitted": resubmitted, "passengers": _passengers_out(b)}
 
 
 class AdminCancelIn(BaseModel):
@@ -448,6 +485,32 @@ def uetds_retry(leg_id: uuid.UUID, staff: OpsStaff, db: DbSession, ip: ClientIp,
     if uetds.leg_status(db, leg) != "hata" or uetds.request_retry(db, leg.id, now) is None:
         raise Conflict("yalnızca hata durumundaki U-ETDS bildirimi yeniden denenebilir", code="uetds_not_retryable")
     audit.record(db, actor_id=staff.id, action="uetds.retry", entity_type="booking_leg", entity_id=leg.id, ip=ip)
+    db.commit()
+    return {"leg_id": str(leg.id), "status": uetds.leg_status(db, leg)}
+
+
+class UetdsResolveIn(BaseModel):
+    """Personelin U-ETDS ekranında gördüğü: açık seferin referansı ya da sefer bulunmadığı onayı (biri zorunlu)."""
+
+    trip_ref: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,64}$")
+    not_found: bool = False
+
+    @model_validator(mode="after")
+    def _exactly_one(self):
+        if (self.trip_ref is not None) == self.not_found:
+            raise ValueError("sefer referansı ya da sefer bulunmadığı onayı verilmeli")
+        return self
+
+
+@router.post("/legs/{leg_id}/uetds/resolve")
+def uetds_resolve(leg_id: uuid.UUID, body: UetdsResolveIn, staff: OpsStaff, db: DbSession, ip: ClientIp, now: Now):
+    """K-94: sonucu belirsiz U-ETDS bildirimini elle sonuçlandırır (çift sefer açılmasın)."""
+    leg = _leg(db, leg_id)
+    previous = db.scalar(select(UetdsSubmission.trip_ref).where(UetdsSubmission.booking_leg_id == leg.id))
+    uetds.resolve(db, leg.id, body.trip_ref, now)
+    audit.record(db, actor_id=staff.id, action="uetds.resolve", entity_type="booking_leg", entity_id=leg.id, ip=ip,
+                 changes={"trip_ref": body.trip_ref, "not_found": body.not_found,
+                          "previous_trip_ref": previous})
     db.commit()
     return {"leg_id": str(leg.id), "status": uetds.leg_status(db, leg)}
 

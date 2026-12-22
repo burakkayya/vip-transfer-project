@@ -54,7 +54,7 @@ export function Badge({ value, labels }: { value: string; labels?: Record<string
 
 export function Msg({ message }: { message: { ok: boolean; text: string } | null }) {
   if (!message) return null;
-  return <p className={`alert ${message.ok ? "ok" : "error"}`}>{message.text}</p>;
+  return <p className={`alert ${message.ok ? "ok" : "error"}`} role={message.ok ? "status" : "alert"}>{message.text}</p>;
 }
 
 export function ErrorBox({ error }: { error: string | null }) {
