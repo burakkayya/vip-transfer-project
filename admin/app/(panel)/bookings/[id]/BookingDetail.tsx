@@ -9,6 +9,8 @@ import { dt, money, pct } from "@/lib/format";
 import BookingTimeline from "@/components/BookingTimeline";
 import ChatReview from "@/components/ChatReview";
 import ManualBookingPanel, { type ManualInfo } from "@/components/ManualBookingPanel";
+import PassengerIdentities, { type StoredPassenger } from "@/components/PassengerIdentities";
+import UetdsCheck from "@/components/UetdsCheck";
 import DailyOps, { type DayUsage } from "@/components/DailyOps";
 import {
   BOOKING_STATUS,
@@ -80,9 +82,9 @@ interface Detail {
   price_eur: string;
   cancel_reason: string | null;
   /** K-94: bacak başına U-ETDS durumu ve (hata ise) hata kodu. */
-  uetds?: { leg_id: string; status: string; error: string | null }[];
+  uetds?: { leg_id: string; status: string; error: string | null; trip_ref: string | null; resolvable: boolean }[];
   /** K-94: U-ETDS yolcu listesi; kimlik no yalnızca son 3 hane görünür. */
-  passengers?: { position: number; first_name: string; last_name: string; nationality: string; gender: string; id_number: string }[];
+  passengers?: StoredPassenger[];
   events: { leg_id: string; event: string; at: string }[];
   offers: { leg_id: string; driver_id: string; status: string; offered_at: string }[];
   payments: {
@@ -307,7 +309,10 @@ export default function BookingDetail({ id }: { id: string }) {
                   <span className={`badge ${UETDS_TONE[u.status] ?? ""}`}>{UETDS_STATUS[u.status] ?? u.status}</span>
                   {u.status === "hata" && u.error && <span className="hint">{UETDS_ERROR[u.error] ?? u.error}</span>}
                   {u.status === "atanmamis" && <span className="hint">Sürücü ve araç atanınca bildirilir</span>}
-                  {u.status === "hata" && can("operasyon") && (
+                  {u.resolvable && can("operasyon") && (
+                    <UetdsCheck legId={l.id} legOrder={l.leg_order} tripRef={u.trip_ref} onResolved={() => void reload()} />
+                  )}
+                  {u.status === "hata" && u.error !== "sonuc_belirsiz" && can("operasyon") && (
                     <button className="btn small secondary" aria-label={`Bacak ${l.leg_order} U-ETDS yeniden dene`} disabled={action.busy}
                       onClick={() => void retryUetds(l.id)}>
                       Yeniden dene
@@ -320,23 +325,8 @@ export default function BookingDetail({ id }: { id: string }) {
         ]}
       />
 
-      {data.passengers && data.passengers.length > 0 && (
-        <>
-          <h2>Yolcu kimlikleri (U-ETDS)</h2>
-          <p className="hint">Kimlik no yalnızca son 3 hane görünür; kayıtlar son alıştan 24 saat sonra silinir.</p>
-          <Table
-            rows={data.passengers}
-            rowKey={(p) => String(p.position)}
-            columns={[
-              { key: "no", title: "#", render: (p) => p.position },
-              { key: "name", title: "Ad soyad", render: (p) => `${p.first_name} ${p.last_name}` },
-              { key: "nat", title: "Uyruk", render: (p) => p.nationality },
-              { key: "gender", title: "Cinsiyet", render: (p) => (p.gender === "E" ? "Erkek" : "Kadın") },
-              { key: "id", title: "Kimlik / pasaport no", render: (p) => <span className="mono">{p.id_number}</span> },
-            ]}
-          />
-        </>
-      )}
+      <PassengerIdentities bookingId={id} count={b.passenger_count} passengers={data.passengers ?? []}
+        editable={can("operasyon") && CANCELLABLE.includes(b.status)} onSaved={() => void reload()} />
 
       {b.daily && data.day_usage && (
         <DailyOps bookingId={id} status={b.status} usage={data.day_usage} onChanged={() => void reload()} />

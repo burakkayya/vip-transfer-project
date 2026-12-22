@@ -2,6 +2,14 @@
 
 En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
+## 2026-12-22
+
+- **pip-audit istisnası.** Yeni yayımlanan CVE-2026-137940 (Pillow 13.0.0, `ImageMath` çökmesi) için düzeltilmiş sürüm yok; backend `ImageMath` kullanmadığından `security.yml` taramasında yalnızca bu açık yok sayılır. Yamalı sürüm çıkınca kaldırılacak (`acik_konular.md`).
+
+- **K-94 yolcu kimliği düzeltme.** `PUT /admin/bookings/{id}/passengers` (ops/admin): yalnızca verilen yolcular değişir, boş numara kayıtlıyı korur, denetim kaydına yalnızca yolcu sırası ve alan adları yazılır. Bildirilmiş ya da hatalı U-ETDS kaydı yeni listeyle yeniden gönderilir. Admin rezervasyon sayfasında "Kimlikleri düzelt" formu; manuel rezervasyonla ortak alan bileşeni (`PassengerFields`).
+
+- **K-94 çift sefer önlemi.** `seferEkle` sonucu bilinmiyorsa (okuma zaman aşımı, 408/5xx, okunamayan yanıt, işçi çökmesi) sefer kendiliğinden yeniden açılmaz: `sonuc_belirsiz`, tek alarm. Bağlantı kurulamadı ve 429 yeniden denenir. Yarım kalan ve geri alınamayan sefer önce kapatılır. `POST /admin/legs/{id}/uetds/resolve` ve admin "Kontrol sonucunu gir" ile personel sonucu bildirir; başka işin referansı, farklı referans ve bitmiş yolculuk reddedilir. Bağımsız incelemenin 6 bulgusu düzeltildi. Ekran testi bulguları da düzeltildi (hata ile ipucunun üst üste binmesi, dar ekranda taşma, Vazgeç sonrası kalan ileti, iletilerin ekran okuyucuya duyurulması). Yeni testler: `tests/test_k94_uetds_corrections.py` (36), admin e2e `manual-booking`. Migration yok.
+
 ## 2026-12-13
 
 - **Mobil web önizlemesinde dosya yükleme düzeltildi.** `appendFile` (`mobile/lib/api.ts`) seçicinin web'de döndürdüğü `file` nesnesini doğrudan ekler; önceden React Native biçimindeki nesne web'de metne dönüşüp sürücü belgesi, araç fotoğrafı ve sürücü kartı fotoğrafı yüklemesi 422 veriyordu. iOS/Android davranışı değişmedi. Yeni birim testi `appendFile.test.ts`; mobil 159 test geçti; önizlemede yükleme 201 ile doğrulandı.

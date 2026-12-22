@@ -213,8 +213,8 @@ class PassengerIn(BaseModel):
 
     @field_validator("id_number")
     @classmethod
-    def _norm_id(cls, v: str) -> str:
-        return v.replace(" ", "").upper()
+    def _norm_id(cls, v: str | None) -> str | None:
+        return v.replace(" ", "").upper() if v is not None else None
 
     def to_input(self) -> PassengerInput:
         return PassengerInput(self.first_name, self.last_name, self.nationality, self.gender, self.id_number)
