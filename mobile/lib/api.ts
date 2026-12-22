@@ -156,7 +156,17 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 }
 
 /** Seçilen yerel dosyayı forma ekler (React Native {uri, name, type} dosya parçası). */
-export function appendFile(form: FormData, field: string, asset: { uri: string; name: string; mimeType?: string | null }) {
+export function appendFile(
+  form: FormData,
+  field: string,
+  asset: { uri: string; name: string; mimeType?: string | null; file?: Blob | null },
+) {
+  // Web (`expo start --web`): seçici gerçek File döndürür. React Native biçimindeki nesne web'de metne dönüşür ve
+  // sunucu 422 verir; bu yüzden varsa File doğrudan eklenir. Telefonda `file` yoktur, yerel ağ katmanı uri'yi okur.
+  if (asset.file) {
+    form.append(field, asset.file, asset.name);
+    return;
+  }
   form.append(field, { uri: asset.uri, name: asset.name, type: asset.mimeType ?? mimeFromName(asset.name) } as unknown as Blob);
 }
 

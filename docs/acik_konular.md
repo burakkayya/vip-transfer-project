@@ -103,6 +103,8 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 
 Kodda geçici varsayımla çözüldü. Teyit sonrası güncellenmeli.
 
+- [x] **Mobil web önizlemesinde dosya yükleme 422 veriyordu (2026-12-13, sunum videoları çekilirken bulundu; aynı gün düzeltildi).** `mobile/lib/api.ts` `appendFile` dosyayı yalnızca React Native biçiminde (`{ uri, name, type }`) ekliyordu; web'de (`expo start --web`, 8081/8082) nesne metne dönüşüp `POST /driver/documents` ve `/driver/me/photo` 422 dönüyordu. Artık seçici `file` (web) döndürürse gerçek dosya eklenir; telefonda davranış aynı. Birim testi `mobile/__tests__/appendFile.test.ts`; önizlemede ara katmansız yükleme 201 ile doğrulandı.
+
 - [x] Müşteri kuru: 2026-11-30 (K-88) TCMB efektif satış kuru, marj yok. Elle kur girişi acil durum yedeği olarak kaldı (iki kur birlikte girilir).
 - [x] Sürücü hakedişinde EUR→TRY kuru: 2026-11-30 (K-88) iş bittiği andaki TCMB döviz alış kuru. Muhasebeci teyidi `docs/muhasebeci_sorulari.md` madde 9.
 - [ ] Zorunlu belge listesi (K-78, 2026-11-18): sürücü için kimlik, ehliyet, adli sicil, D2 yetki belgesi, TÜRSAB belgesi; araç için dört fotoğraf, ruhsat, muayene, kasko ve trafik sigortası. Liste `system_settings` üzerinden değiştirilebilir; SRC ve turizm yetki belgesinin gerekip gerekmediği hukukçuyla teyit edilmeli.

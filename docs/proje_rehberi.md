@@ -113,3 +113,4 @@ Tam liste: `kararlar.md` (K-01 ... K-55). Son eklenenler (2026-10-31, 2026-11-02
 | `mvp_plani.md` | MVP ve tam sürüm kapsamı |
 | `test_senaryolari.md` | Ekrandan test senaryoları ve hesaplar |
 | `hesap_kurulumu.md` | Google Cloud, PayTR, Firebase, Expo, Netgsm, Cloudflare hesap adımları |
+| `acente_bilgi_listesi.md` | Ortak acenteden istenecek bilgi ve belgeler (kurulum, başvuru, satın alma) |

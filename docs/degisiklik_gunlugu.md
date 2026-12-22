@@ -10,7 +10,15 @@ En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
 - **K-94 çift sefer önlemi.** `seferEkle` sonucu bilinmiyorsa (okuma zaman aşımı, 408/5xx, okunamayan yanıt, işçi çökmesi) sefer kendiliğinden yeniden açılmaz: `sonuc_belirsiz`, tek alarm. Bağlantı kurulamadı ve 429 yeniden denenir. Yarım kalan ve geri alınamayan sefer önce kapatılır. `POST /admin/legs/{id}/uetds/resolve` ve admin "Kontrol sonucunu gir" ile personel sonucu bildirir; başka işin referansı, farklı referans ve bitmiş yolculuk reddedilir. Bağımsız incelemenin 6 bulgusu düzeltildi. Ekran testi bulguları da düzeltildi (hata ile ipucunun üst üste binmesi, dar ekranda taşma, Vazgeç sonrası kalan ileti, iletilerin ekran okuyucuya duyurulması). Yeni testler: `tests/test_k94_uetds_corrections.py` (36), admin e2e `manual-booking`. Migration yok.
 
+## 2026-12-13
+
+- **Mobil web önizlemesinde dosya yükleme düzeltildi.** `appendFile` (`mobile/lib/api.ts`) seçicinin web'de döndürdüğü `file` nesnesini doğrudan ekler; önceden React Native biçimindeki nesne web'de metne dönüşüp sürücü belgesi, araç fotoğrafı ve sürücü kartı fotoğrafı yüklemesi 422 veriyordu. iOS/Android davranışı değişmedi. Yeni birim testi `appendFile.test.ts`; mobil 159 test geçti; önizlemede yükleme 201 ile doğrulandı.
+
+- **Ortaklar için sunum videoları** (repoya girmez; yerelde `sunum-videolari/`, `.git/info/exclude`): müşteri web ve mobil, sürücü mobil ve web paneli, admin paneli senaryoları (19 video, 1080p MP4). Kayıtlar ayrı demo veritabanında (`getaway_demo`, Redis 1) yapıldı; geliştirme verisine dokunulmadı. Yerel başlatıcı `.claude/run-backend-demo.cmd` / `run-worker-demo.cmd` (sahte U-ETDS, konsol WhatsApp/arama, video için gevşetilmiş yolculuk zaman kuralları). Bulgu: mobil web önizlemesinde dosya yükleme 422 (açık konular).
+
 ## 2026-12-06
+
+- **Ortak acenteden alınacak bilgi ve belgeler listesi** (`docs/acente_bilgi_listesi.md`): şirket kimliği, yetkili, TÜRSAB ve taşımacılık belgeleri, banka, PayTR, e-Arşiv, Netgsm/WhatsApp/İYS, U-ETDS, VERBİS/ETBİS, mağazalar (D-U-N-S), alan adı, marka, sözleşmeler ve acenteye sorulacaklar. PR #66 (K-94) merge edildi.
 
 - **K-94 uçtan uca testleri.** Admin manuel rezervasyon e2e testi yolcu kimliklerini dolduracak şekilde güncellendi. Web (book, daily, lead-time; masaüstü ve telefon) ve admin e2e testlerinin tamamı geçti (Playwright Chromium 1255 kuruldu).
 
