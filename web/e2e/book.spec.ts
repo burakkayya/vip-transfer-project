@@ -105,11 +105,14 @@ test("packages: Standart is preselected, choosing Plus changes the total and is 
   await expect(page.locator("#plan-standard-terms")).toContainText("€");
   // Türk müşteride lira teklif satırı euro Standart toplamının yanında görünmez.
   await expect(page.locator(".price-box")).not.toContainText("₺");
+  await expect(page.locator(".wizard-summary .trust-list")).toContainText("48 saat öncesine kadar");
   const total = page.locator(".confirm-total");
   const before = await total.innerText();
   await page.locator('label[for="plan-plus"]').click();
   await expect(page.locator("#plan-plus")).toBeChecked();
   await expect(page.locator(".price-box")).not.toContainText("€");
+  // Özetteki iptal satırı da seçilen paketin süresini söyler.
+  await expect(page.locator(".wizard-summary .trust-list")).toContainText("24 saat kalana kadar");
   await expect(total).not.toHaveText(before);
   const boxes = page.locator(".wizard-step .check input[type=checkbox]");
   await boxes.nth(0).check();

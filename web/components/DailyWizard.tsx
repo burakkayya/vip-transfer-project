@@ -533,7 +533,7 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
           )}
           <ul className="trust-list">
             <li><Icon name="shield" size={16} /> {tb("fixedPrice")}</li>
-            <li><Icon name="refund" size={16} /> {tb("freeCancel")}</li>
+            <li><Icon name="refund" size={16} /> {tb(finalOption?.code === "plus" ? "planPlusCancel" : "freeCancel")}</li>
             <li><Icon name="lock" size={16} /> {tb("secure")}</li>
           </ul>
         </div>

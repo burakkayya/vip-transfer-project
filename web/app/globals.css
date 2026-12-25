@@ -913,6 +913,12 @@ dl.summary dd {
   font-weight: 600;
 }
 
+.package-total > .total-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
+}
+
 .suggestions .muted-row {
   color: var(--muted);
   cursor: default;
@@ -1683,6 +1689,11 @@ dl.summary dd {
   font-size: 1.08rem;
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
+}
+
+/* Dikey dizilimde 24ch genişlik değil yükseklik olur; başlık kendi boyunda kalır. */
+.stack > .leg-title {
+  flex: none;
 }
 
 .leg-when,

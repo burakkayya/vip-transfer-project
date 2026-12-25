@@ -779,7 +779,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
           )}
           <ul className="trust-list">
             <li><Icon name="shield" size={16} /> {t("fixedPrice")}</li>
-            <li><Icon name="refund" size={16} /> {t("freeCancel")}</li>
+            <li><Icon name="refund" size={16} /> {t(finalOption?.code === "plus" ? "planPlusCancel" : "freeCancel")}</li>
             <li><Icon name="lock" size={16} /> {t("secure")}</li>
           </ul>
         </div>

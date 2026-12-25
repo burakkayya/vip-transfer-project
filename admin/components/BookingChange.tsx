@@ -110,7 +110,7 @@ export default function BookingChange(props: {
       </p>
       <ErrorBox error={catalog.error} />
       <Msg message={action.message} />
-      <div className="row end">
+      <div className="row end hints-flow">
         {!started && (
           <Field label="Alış zamanı (Türkiye saati)">
             <input type="datetime-local" value={at} onChange={(e) => edit(setAt)(e.target.value)} />
