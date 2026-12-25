@@ -513,7 +513,7 @@ Doğrulama durumu etiketleri:
 - Önerilen düzeltme: Serbest adres girildiyse sürücüye "konum doğrulanmadı" uyarısı gösterilmeli ya da serbest adres yalnızca jetonlu seçimde kabul edilmeli.
 - Birleşen ID'ler: yok. Doğrulama: doğrulandı (B). DURUM: AÇIK (iş kuralı kararı)
 
-### BIZ-06: Para birimini istemci seçiyor (`country_code`); kur arbitrajı mümkün
+### BIZ-06: (DÜZELTİLDİ, K-105) Para birimini istemci seçiyor (`country_code`); kur arbitrajı mümkün
 - Kategori: A04:2021; CWE-840. Önem: Düşük (Bilgi'ye yakın).
 - Etkilenen yer: `backend/app/api/schemas.py:109,113`, `currency.py:19-23`, `services/quotes.py:200-205`, `api/customer.py:64-66`, `services/bookings.py:163-171`.
 - Önerilen düzeltme: Para birimi profil ülkesine bağlanmalı. `pickup_at` için azami ileri tarih konmalı (API-09 ile ortak).

@@ -141,7 +141,6 @@ class QuoteIn(BaseModel):
     return_pickup_at: datetime | None = None
     passenger_count: int = Field(ge=1, le=50)
     luggage_count: int = Field(default=0, ge=0, le=50)
-    country_code: str | None = Field(default=None, min_length=2, max_length=2, pattern=r"^[A-Za-z]{2}$")
     with_guarantee: bool = False
     coupon_code: str | None = Field(default=None, min_length=4, max_length=20)  # K-98
 
@@ -161,7 +160,6 @@ class DailyQuoteIn(BaseModel):
     package: DailyPackage = DailyPackage.FULL
     passenger_count: int = Field(ge=1, le=50)
     luggage_count: int = Field(default=0, ge=0, le=50)
-    country_code: str | None = Field(default=None, min_length=2, max_length=2, pattern=r"^[A-Za-z]{2}$")
     coupon_code: str | None = Field(default=None, min_length=4, max_length=20)  # K-98
 
     @field_validator("start_at")

@@ -217,8 +217,9 @@ def test_turkish_customer_pays_try_with_rate(client, db):
 
     db.add(ExchangeRate(rate=D("40.0000"), source="test", valid_from=datetime(2026, 1, 2, tzinfo=timezone.utc)))
     db.commit()
-    headers = otp_login(client, random_phone(), country_code="TR")
-    r = client.post("/api/v1/me/bookings", json=booking_body(client, country="TR"), headers=headers)
+    # K-105: seçilen ülke değil, telefonun ülke kodu belirler.
+    headers = otp_login(client, random_phone("+90532"), country_code="DE")
+    r = client.post("/api/v1/me/bookings", json=booking_body(client, headers=headers), headers=headers)
     assert r.status_code == 201, r.text
     assert r.json()["currency"] == "TRY"
     assert D(r.json()["total_amount"]) % 10 == 0

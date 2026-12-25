@@ -37,6 +37,27 @@ def _booking_body(client, ops, customer_id: str, *, hours_ahead: float = 72, **e
     return body
 
 
+def test_quote_and_booking_currency_follow_the_customers_phone(client, db):
+    """K-105: telefonda alınan rezervasyonda da ölçüt müşterinin numarasıdır; formda seçilen ülke değil."""
+    from app.models import ExchangeRate
+
+    db.add(ExchangeRate(rate=Decimal("40.0000"), source="test", valid_from=datetime(2026, 1, 2, tzinfo=timezone.utc)))
+    db.commit()
+    ops = staff_headers(client, db, ["operasyon"])
+    turkish = _new_customer(client, ops, phone=random_phone("+90532"), country="DE")
+    foreign = _new_customer(client, ops, country="TR")
+    assert (turkish["currency"], foreign["currency"]) == ("TRY", "EUR")
+    base = _booking_body(client, ops, foreign["id"])
+    trip = {k: base[k] for k in ("pickup", "dropoff", "pickup_at", "passenger_count", "luggage_count")}
+    for customer, currency in ((turkish, "TRY"), (foreign, "EUR")):
+        rows = client.post(f"{API}/admin/quotes", headers=ops, json={**trip, "customer_id": customer["id"]}).json()
+        quote = next(q for q in rows if q["vehicle_type_code"] == "minivan")["quote"]
+        assert quote["currency"] == currency
+        r = client.post(f"{API}/admin/bookings", headers=ops,
+                        json={**base, "customer_id": customer["id"], "expected_total": quote["total"]})
+        assert r.status_code == 201 and r.json()["booking"]["currency"] == currency, r.text
+
+
 def test_create_customer_and_lookup(client, db):
     ops = staff_headers(client, db, ["operasyon"])
     phone = random_phone()

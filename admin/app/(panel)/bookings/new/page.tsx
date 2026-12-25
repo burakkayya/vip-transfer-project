@@ -131,7 +131,7 @@ export default function NewBookingPage() {
         package: pkg,
         passenger_count: Number(pax) || 1,
         luggage_count: Number(luggage) || 0,
-        country_code: customer?.country_code ?? null,
+        customer_id: customer?.id ?? null, // K-105: para birimi müşterinin telefonundan
       };
     }
     if (!pickup || !dropoff || !pickupAt) return null;
@@ -141,7 +141,7 @@ export default function NewBookingPage() {
       return_pickup_at: returnAt ? localToIso(returnAt) : null,
       passenger_count: Number(pax) || 1,
       luggage_count: Number(luggage) || 0,
-      country_code: customer?.country_code ?? null,
+      customer_id: customer?.id ?? null, // K-105: para birimi müşterinin telefonundan
     };
   }, [daily, days, pkg, pickup, dropoff, pickupAt, returnAt, pax, luggage, customer]);
   const paxCount = Math.max(1, Number(pax) || 1);

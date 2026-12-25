@@ -81,3 +81,13 @@ export async function checkSession(): Promise<boolean> {
     throw e;
   }
 }
+
+/** Teklif isteği. Kapanmış oturumun çerezi 401 verir ve vekil çerezi siler; istek bir kez oturumsuz yinelenir (K-105). */
+export async function quoteApi<T>(path: "quotes" | "daily-quotes", body: unknown): Promise<T> {
+  try {
+    return await api<T>(path, { body });
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    return api<T>(path, { body });
+  }
+}

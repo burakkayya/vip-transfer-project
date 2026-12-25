@@ -65,7 +65,7 @@ beforeEach(() => {
 });
 
 test("passes route polyline to map", async () => {
-  mockedApi.mockResolvedValue(trip("atandi"));
+  mockedApi.mockImplementation(async (path: string) => (path.endsWith("/meeting-points") ? [] : trip("atandi")) as never);
   await render(<TripScreen />);
   const line = await screen.findByTestId("map-polyline", all);
   expect(line.props.coordinates).toEqual(decodePolyline(ROUTE));

@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveBffPath } from "@/lib/bffPath";
 import { bffCookieNames, cookieSecure } from "@/lib/bffCookies";
+import { shareRefresh } from "@/lib/bffRefresh";
 import { fetchSiteAllowed, isAllowedOrigin, originConfig, type OriginConfig } from "@/lib/bffGuard";
 import { clientIpConfig, upstreamIpHeaders } from "@/lib/clientIp";
 import { requestIdFor } from "@/lib/requestId";
@@ -111,6 +112,9 @@ async function relay(upstream: Response): Promise<NextResponse> {
   return new NextResponse(body, { status: upstream.status, headers });
 }
 
+/** Fiyatı oturumdaki telefona göre değişen, girişsiz de açık uçlar (K-105). */
+const PRICED_PATHS = new Set(["quotes", "daily-quotes"]);
+
 export function createBffHandler(cfg: BffConfig) {
   // WEB-08: üretimde `__Secure-` önekli adlar; eski öneksiz adlar bir kez okunup taşınır (lib/bffCookies.ts).
   const COOKIES = bffCookieNames(cfg.cookieBase);
@@ -167,13 +171,19 @@ export function createBffHandler(cfg: BffConfig) {
     return fetch(upstream, { method: req.method, headers: upstreamHeaders(req, token), body, cache: "no-store" });
   }
 
-  async function refresh(req: NextRequest, refreshToken: string): Promise<Tokens | null> {
+  /** Yeni jetonlar; oturum reddedildiyse null, sunucuya ulaşılamadıysa "unavailable". */
+  async function refresh(req: NextRequest, refreshToken: string): Promise<Tokens | "unavailable" | null> {
+    return shareRefresh(refreshToken, () => requestRefresh(req, refreshToken)).catch(() => "unavailable" as const);
+  }
+
+  async function requestRefresh(req: NextRequest, refreshToken: string): Promise<Tokens | null> {
     const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
       method: "POST",
       headers: { "content-type": "application/json", ...upstreamIpHeaders((name) => req.headers.get(name), IP_CONFIG) },
       body: JSON.stringify({ refresh_token: refreshToken }),
       cache: "no-store",
     });
+    if (res.status >= 500 || res.status === 429) throw new Error(`refresh ${res.status}`);
     return res.ok ? ((await res.json()) as Tokens) : null;
   }
 
@@ -264,18 +274,28 @@ export function createBffHandler(cfg: BffConfig) {
     let renewed: Tokens | null = null;
 
     if (!access && refreshToken) {
-      renewed = await refresh(req, refreshToken);
+      const result = await refresh(req, refreshToken);
+      renewed = result === "unavailable" ? null : result;
       access = renewed?.access_token;
+      if (result === "unavailable" && PRICED_PATHS.has(path)) return errorResponse(503, "unavailable", "session service unavailable");
+      if (!renewed && PRICED_PATHS.has(path)) {
+        // K-105: fiyat oturuma bağlıdır. Oturum açılamadıysa sessizce euro dönülmez; çerez silinir, istemci bir kez
+        // yeniden dener ve oturumsuz (euro) fiyatı açıkça alır.
+        const res = errorResponse(401, "unauthorized", "session expired");
+        clearTokens(req, res);
+        return res;
+      }
     }
 
     let upstream = await callApi(req, target, body, access);
     if (upstream.status === 401 && refreshToken && !renewed) {
-      renewed = await refresh(req, refreshToken);
+      const result = await refresh(req, refreshToken);
+      renewed = result === "unavailable" ? null : result;
       if (renewed) upstream = await callApi(req, target, body, renewed.access_token);
     }
 
     const res = await relay(upstream);
-    if (path === "auth/logout" || (path === "auth/logout-all" && upstream.ok) || (upstream.status === 401 && refreshToken)) {
+    if (path === "auth/logout" || (path === "auth/logout-all" && upstream.ok) || (upstream.status === 401 && (refreshToken || access))) {
       clearTokens(req, res);
     } else if (renewed) {
       setTokens(req, res, renewed);

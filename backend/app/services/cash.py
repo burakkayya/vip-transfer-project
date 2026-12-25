@@ -99,7 +99,7 @@ def single_driver_required(booking: Booking) -> bool:
 
 
 def settle(db, leg: BookingLeg, now, net_try) -> None:
-    """Standart pakette biten yolculuk. `net_try(tutar)`: EUR tutarın TL karşılığı."""
+    """Standart pakette biten yolculuk. `net_try(tutar)`: rezervasyonun para birimindeki tutarın TL karşılığı."""
     booking = leg.booking
     split = commission.leg_split(leg)
     due = to_collect(leg)

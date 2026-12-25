@@ -323,7 +323,7 @@ Etiketler:
 - Sistem: Yalnızca Plus paketle ödenmiş işlerde geçerlidir.
 
 ### 68. %25 kapora kartla, kalanı şoföre nakit [Kurulum bekliyor]
-- Müşteri: İki paketten birini seçer. Standart: %25 kapora kartla, kalanı araçta nakit euro. Plus: tamamı kartla, %10 fazla; karşılığında 24 saate kadar tam iade ve daha uzun ücretsiz bekleme.
+- Müşteri: İki paketten birini seçer. Standart: %25 kapora kartla, kalanı araçta nakit. Plus: tamamı kartla, %10 fazla; karşılığında 24 saate kadar tam iade ve daha uzun ücretsiz bekleme. Telefonu +90 ise tutarlar TL, değilse euro (K-105).
 - Şoför: Alacağı nakdi ekranda görür. Günlük kiralamada nakdin tamamını ilk gün alır.
 - Sistem: Günlük kiralamada nakit alındıktan sonra müşteri siteden iptal edemez, bize ulaşır. Canlı kart ödemesi, hukukçu ve muhasebeci onayı bekliyor.
 

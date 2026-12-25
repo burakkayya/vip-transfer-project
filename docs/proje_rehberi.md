@@ -25,7 +25,7 @@ getawaytransfers.com: İstanbul, Ankara, İzmir, Antalya, Muğla ve Kapadokya'da
 
 1. Müşteri istediği adresi arar (otel, cadde, marina; yalnızca Google Places, backend üzerinden). Backend adresi imzalı jetonla taşır, ilçe istemci tarafından değiştirilemez.
 2. Fiyatı backend hesaplar: seçilen gerçek noktalar arası karayolu mesafesi (K-58; yalnızca Google Routes) x 1,10 € x araç çarpanı, minimum 60 €, gidiş-dönüşte %5 indirim, 5'in katına yukarı yuvarlama. TRY için kur TCMB'den otomatik alınır. Bkz. `fiyatlandirma.md`.
-3. Müşteri telefonla OTP girişi yapar (misafir rezervasyon yok), paketini seçer (K-104) ve kartla öder (PayTR, geliştirmede sahte sağlayıcı). **Standart:** %25 kapora kartla, kalanı araçta nakit euro. **Plus:** tamamı kartla, normal fiyat + %10; 24 saate kadar tam iade ve daha uzun ücretsiz bekleme. Oteller kendi panelinden (`partners.`) misafirleri için Plus fiyatıyla rezervasyon yapar (K-96).
+3. Müşteri telefonla OTP girişi yapar (misafir rezervasyon yok), paketini seçer (K-104) ve kartla öder (PayTR, geliştirmede sahte sağlayıcı). Telefonu +90 olan TL, diğer herkes euro görür ve öder (K-105). **Standart:** %25 kapora kartla, kalanı araçta nakit. **Plus:** tamamı kartla, normal fiyat + %10; 24 saate kadar tam iade ve daha uzun ücretsiz bekleme. Oteller kendi panelinden (`partners.`) misafirleri için Plus fiyatıyla rezervasyon yapar (K-96).
 4. Rezervasyon en az 2 saat önceden yapılır (anlık çağırma yok, K-91, K-94); her yolcunun kimlik bilgisi (ad, uyruk, cinsiyet, TC/pasaport no) rezervasyonda alınır ve atanan iş alıştan 2 saat önce şirket adına U-ETDS'ye otomatik bildirilir (K-94); planlı işte admin sürücü atar ya da iş havuzundan sürücü alır. Sürücü yolculuk adımlarını işaretler, konum paylaşır, müşteri canlı izler.
 5. Yolculuk bitince sürücü hakedişi (komisyon %25 düşülür, K-95; bahşiş de toplam fiyata eklenir ve aynı oranla bölünür, K-75) oluşur, admin banka dosyası ile öder. Uçuş verisi silinmeye işaretlenir.
 
@@ -43,7 +43,7 @@ Mimari notlar ve güvenlik ilkeleri: kök `README.md` ve `yasal_ve_guvenlik.md`.
 
 ## 5. Kararlar
 
-Tam liste: `kararlar.md` (K-01 ... K-104). Son eklenenler (2026-10-31, 2026-11-02 ve 2026-11-03):
+Tam liste: `kararlar.md` (K-01 ... K-105). Son eklenenler (2026-10-31, 2026-11-02 ve 2026-11-03):
 
 | No | Karar | Uygulama durumu |
 |---|---|---|
@@ -67,6 +67,7 @@ Tam liste: `kararlar.md` (K-01 ... K-104). Son eklenenler (2026-10-31, 2026-11-0
 | K-102 | Müşteri haberleri (uçuş iptali, yönlendirme, personel iptali, özür kuponu), bildirime WhatsApp/SMS yedeği, internetsiz kullanım | Uygulandı 2026-12-25 (migration 0032) |
 | K-103 | Personelin tarih/adres/araç değiştirmesi, yolculuk başına iptal, ek yolcu, günlük aşım ücreti | Uygulandı 2026-12-25 (migration 0033) |
 | K-104 | Standart ve Plus paketi | Uygulandı 2026-12-25 (migration 0034) |
+| K-105 | Para birimi telefonun ülke kodundan: +90 TL, diğer herkes euro | Uygulandı 2026-12-26 (migration yok); hukuki teyit bekliyor |
 | K-100 | Logo: papyon ve buluşma noktası, `getawaytransfers` yazısı | Uygulandı: web, admin, mobil ve simgeler; marka araştırması açık |
 | K-92 | Uygulamasız müşteriye WhatsApp (olmazsa SMS) yolculuk bildirimi, maskeli arama (Netgsm santral), destek hatları (web, uygulama, bildirim, sürücü) | Uygulandı 2026-12-05; Netgsm hesapları ve numaralar canlıda girilecek |
 | K-91 | Anlık çağırma yok; rezervasyon alış saatinden en az 1 saat önce (web, mobil, admin; teklif aşamasında da) | Uygulandı 2026-12-01 |

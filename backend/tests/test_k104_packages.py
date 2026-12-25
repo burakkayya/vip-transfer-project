@@ -1,4 +1,4 @@
-"""K-95, K-104: Standart (kapora kartla, kalanı şoföre EUR nakit) ve Plus (tamamı kartla, esnek iptal, uzun bekleme)."""
+"""K-95, K-104: Standart (kapora kartla, kalanı şoföre nakit) ve Plus (tamamı kartla, esnek iptal, uzun bekleme)."""
 
 from __future__ import annotations
 
@@ -33,18 +33,18 @@ def _b(db, code) -> Booking:
     return db.scalar(select(Booking).where(Booking.booking_code == code))
 
 
-def _packages(client, body) -> dict:
+def _packages(client, body, headers=None) -> dict:
     keys = ("pickup", "dropoff", "vehicle_type_code", "pickup_at", "return_pickup_at", "passenger_count",
             "luggage_count", "country_code", "coupon_code")
-    r = client.post(f"{API}/quotes", json={k: body[k] for k in keys if k in body})
+    r = client.post(f"{API}/quotes", json={k: body[k] for k in keys if k in body}, headers=headers)
     assert r.status_code == 200, r.text
     return {**{p["code"]: p for p in r.json()["packages"]}, "price": D(r.json()["price"])}
 
 
 def _book(client, plan, *, customer=None, paid=True, **kw):
     customer = customer or otp_login(client, random_phone())
-    body = booking_body(client, **kw)
-    pkg = _packages(client, body)[plan]
+    body = booking_body(client, headers=customer, **kw)
+    pkg = _packages(client, body, customer)[plan]
     body.update(payment_plan=plan, expected_total=pkg["total"])
     r = client.post(f"{API}/me/bookings", headers=customer, json=body)
     assert r.status_code == 201, r.text
@@ -105,15 +105,85 @@ def test_quote_offers_both_packages(client):
     assert plus["card_amount"] == plus["total"] and D(plus["cash_amount"]) == 0
 
 
-def test_turkish_customer_pays_plus_in_try_and_standard_in_eur(client, db):
+@pytest.fixture
+def try_rate(db):
     db.add(ExchangeRate(rate=D("40.0000"), source="test", valid_from=datetime(2026, 1, 2, tzinfo=timezone.utc)))
     db.commit()
-    _, code, _ = _book(client, "standard", country="TR", paid=False)
+
+
+def _turkish(client):
+    return otp_login(client, random_phone("+90532"), country_code="DE")
+
+
+def test_turkish_phone_sees_both_packages_in_try(client, db, try_rate):
+    """K-105: Türkiye'de yerleşik müşteriye döviz fiyatı verilmez; kapora ve araçtaki nakit de TL'dir."""
+    customer, code, out = _book(client, "standard", customer=_turkish(client))
     b = _b(db, code)
-    assert b.currency.value == "EUR" and b.total_amount == b.price_eur
-    q = _packages(client, booking_body(client, country="TR"))
-    assert q["plus"]["currency"] == "TRY" and q["standard"]["currency"] == "EUR"
+    assert b.currency.value == out["currency"] == "TRY" and b.total_amount > b.price_eur * 10
+    assert b.card_amount + b.cash_amount == b.total_amount and b.total_amount % 5 == 0
+    payment = db.scalar(select(Payment).where(Payment.booking_id == b.id))
+    assert payment.currency.value == "TRY" and payment.amount == b.card_amount
+    q = _packages(client, booking_body(client, headers=customer), customer)
+    assert {q[c]["currency"] for c in ("standard", "plus")} == {"TRY"}
     assert D(q["plus"]["total"]) > D(q["standard"]["total"])
+    assert client.get(f"{API}/me/profile", headers=customer).json()["currency"] == "TRY"
+
+
+def test_only_the_phone_decides_the_currency(client, db, try_rate):
+    """İstemcinin gönderdiği ülke, profil ülkesi ve giriş yapmamış ziyaretçi TL açmaz; Türk numarası euro açamaz."""
+    foreign, turkish = otp_login(client, random_phone(), country_code="TR"), _turkish(client)
+    client.patch(f"{API}/me/profile", headers=foreign, json={"country_code": "TR"})
+    client.patch(f"{API}/me/profile", headers=turkish, json={"country_code": "GB"})
+    for headers, country, expected in ((None, "TR", "EUR"), (foreign, "TR", "EUR"), (turkish, "GB", "TRY")):
+        q = _packages(client, {**booking_body(client), "country_code": country}, headers)
+        assert {q[c]["currency"] for c in ("standard", "plus")} == {expected}
+    assert client.get(f"{API}/me/profile", headers=foreign).json()["currency"] == "EUR"
+    body = {**booking_body(client), "country_code": "GB", "payment_plan": "standard"}
+    r = client.post(f"{API}/me/bookings", headers=turkish, json=body)  # ekranda euro kalmış teklif
+    assert r.status_code == 409 and r.json()["error"]["code"] == "price_changed"
+
+
+def test_expired_token_on_quote_is_rejected_so_the_client_refreshes(client):
+    r = client.post(f"{API}/quotes", json={}, headers={"Authorization": "Bearer bozuk"})
+    assert r.status_code == 401
+
+
+def test_staff_and_driver_sessions_get_euro_and_logged_out_session_is_rejected(client, ops, try_rate):  # noqa: F811
+    b = booking_body(client)
+    b.pop("payment_plan", None)
+    body = {k: b[k] for k in ("pickup", "dropoff", "vehicle_type_code", "pickup_at", "return_pickup_at",
+                              "passenger_count", "luggage_count") if k in b}
+    driver, _ = onboard_driver(client, ops, online=False)
+    customer = _turkish(client)
+    for headers, currency in ((ops, "EUR"), (driver, "EUR"), (customer, "TRY")):
+        r = client.post(f"{API}/quotes", json=body, headers=headers)
+        assert r.status_code == 200 and r.json()["currency"] == currency, r.text
+    assert client.post(f"{API}/auth/logout-all", headers=customer).status_code < 300
+    assert client.post(f"{API}/quotes", json=body, headers=customer).status_code == 401
+
+
+def test_try_standard_cancellation_refunds_half_the_deposit_in_lira(client, db, try_rate):
+    customer, code, out = _book(client, "standard", customer=_turkish(client), hours_ahead=26)
+    q = client.get(f"{API}/me/bookings/{code}/cancellation", headers=customer).json()
+    assert q["refund_percent"] == 50 and q["currency"] == "TRY"
+    assert D(q["refund_amount"]) == (D(out["card_amount"]) / 2).quantize(D("0.01"), "ROUND_DOWN")
+    assert client.post(f"{API}/me/bookings/{code}/cancel", headers=customer, json={}).status_code == 200
+    refund = db.scalar(select(Refund).join(Payment, Refund.payment_id == Payment.id)
+                       .where(Payment.booking_id == _b(db, code).id))
+    assert refund.amount == D(q["refund_amount"])
+
+
+def test_try_standard_trip_leaves_no_payout_and_no_debt(client, db, ops, try_rate, relaxed_trip_clock):  # noqa: F811
+    _, code, _ = _book(client, "standard", customer=_turkish(client))
+    driver, _ = onboard_driver(client, ops, online=False)
+    leg = _legs(db, code)[0]
+    assert client.post(f"{API}/driver/jobs/{leg.id}/accept", headers=driver).status_code == 200
+    _run_trip(client, db, driver, leg.id)
+    b = _b(db, code)
+    cash = db.scalar(select(Payment).where(Payment.booking_id == b.id, Payment.purpose == "cash"))
+    assert cash.currency.value == "TRY" and cash.amount == b.cash_amount
+    assert db.scalar(select(DriverLedger).where(DriverLedger.booking_leg_id == leg.id)) is None
+    assert db.scalar(select(DriverReceivable).where(DriverReceivable.booking_leg_id == leg.id)) is None
 
 
 def test_plan_is_required_and_must_match_total(client):

@@ -7,7 +7,6 @@ hesaplar (gerekçeyle değiştirebilir), rezervasyonu açar. Ödeme iki yoldan b
 
 from __future__ import annotations
 
-import dataclasses
 import uuid
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -38,10 +37,11 @@ from app.api.schemas import (
     _locale,
     validate_pickup_window,
 )
+from app.currency import currency_for_phone
 from app.errors import Conflict, DomainError, NotFound
 from app.localtime import LOCAL_TZ
 from app.models import Booking, Customer, Refund, Region, User, VehicleType
-from app.models.enums import BookingChannel, BookingStatus, BookingType, ManualPaymentMethod, ServiceType
+from app.models.enums import BookingChannel, BookingStatus, BookingType, Currency, ManualPaymentMethod, ServiceType
 from app.providers.routing import get_routing
 from app.security.crypto import blind_index, mask_email, mask_phone, normalize_email, normalize_phone
 from app.services import audit, auth, booking_rules, bookings, daily_rental, notifications, payments, quotes, system_settings
@@ -85,7 +85,7 @@ def _customer_out(c: Customer, *, just_created: bool = False) -> dict:
         "email": mask_email(c.email) if c.email else None,
         "country_code": c.country_code,
         "locale": c.locale,
-        "currency": c.currency.value,
+        "currency": currency_for_phone(c.user.phone).value,
         "verified": c.verified_at is not None,
         "created_at": c.created_at,
     }
@@ -167,8 +167,7 @@ class AdminQuoteIn(BaseModel):
     return_pickup_at: datetime | None = None
     passenger_count: int = Field(ge=1, le=50)
     luggage_count: int = Field(default=0, ge=0, le=50)
-    # REV-C-2: QuoteIn ile aynı desen; yoksa uç içindeki QuoteIn(...) kurulumu 500 üretir.
-    country_code: str | None = Field(default=None, min_length=2, max_length=2, pattern=r"^[A-Za-z]{2}$")
+    customer_id: uuid.UUID | None = None  # K-105: para birimi müşterinin telefonundan; seçilmediyse EUR
 
     @field_validator("pickup_at", "return_pickup_at")
     @classmethod
@@ -177,15 +176,25 @@ class AdminQuoteIn(BaseModel):
         return validate_pickup_window(v)
 
 
+def _customer_currency(db: DbSession, customer_id: uuid.UUID | None) -> Currency:
+    if customer_id is None:
+        return Currency.EUR
+    customer = db.get(Customer, customer_id)
+    if customer is None or customer.deleted_at is not None:
+        raise NotFound("müşteri bulunamadı")
+    return currency_for_phone(customer.user.phone)
+
+
 @router.post("/quotes")
 def admin_quotes(body: AdminQuoteIn, staff: OpsOrSupport, db: DbSession, now: Now):
     types = db.scalars(select(VehicleType).where(VehicleType.is_active.is_(True))
                        .order_by(VehicleType.capacity)).all()
+    currency = _customer_currency(db, body.customer_id)
     out: list[dict] = []
     for vt in types:
-        req = QuoteIn(**body.model_dump(), vehicle_type_code=vt.code)
+        req = QuoteIn(**body.model_dump(exclude={"customer_id"}), vehicle_type_code=vt.code)
         try:
-            q = quotes.build_quote(db, to_quote_input(db, req), router=get_routing(), now=now)
+            q = quotes.build_quote(db, to_quote_input(db, req, currency), router=get_routing(), now=now)
         except DomainError as exc:
             if exc.code in ("capacity_exceeded", "luggage_exceeded"):
                 out.append({"vehicle_type_code": vt.code, "error": exc.code, "message": str(exc)})
@@ -199,17 +208,19 @@ class AdminDailyQuoteIn(DailyQuoteIn):
     """K-79: günlük kiralama için tüm aktif araç tiplerinin fiyatı (müşteri teklifiyle aynı hesap)."""
 
     vehicle_type_code: str | None = None  # type: ignore[assignment]
+    customer_id: uuid.UUID | None = None  # K-105: para birimi müşterinin telefonundan
 
 
 @router.post("/daily-quotes")
 def admin_daily_quotes(body: AdminDailyQuoteIn, staff: OpsOrSupport, db: DbSession, now: Now):
     types = db.scalars(select(VehicleType).where(VehicleType.is_active.is_(True))
                        .order_by(VehicleType.capacity)).all()
+    currency = _customer_currency(db, body.customer_id)
     out: list[dict] = []
     for vt in types:
-        req = DailyQuoteIn(**body.model_dump(exclude={"vehicle_type_code"}), vehicle_type_code=vt.code)
+        req = DailyQuoteIn(**body.model_dump(exclude={"vehicle_type_code", "customer_id"}), vehicle_type_code=vt.code)
         try:
-            q = daily_rental.build_daily_quote(db, to_daily_input(db, req), now=now)
+            q = daily_rental.build_daily_quote(db, to_daily_input(db, req, currency), now=now)
         except DomainError as exc:
             if exc.code in ("capacity_exceeded", "luggage_exceeded", "daily_rate_unavailable"):
                 out.append({"vehicle_type_code": vt.code, "error": exc.code, "message": str(exc)})
@@ -386,9 +397,7 @@ def create_manual_booking(body: AdminBookingIn, staff: OpsStaff, db: DbSession, 
     customer = db.get(Customer, body.customer_id)
     if customer is None or customer.deleted_at is not None:
         raise NotFound("müşteri bulunamadı")
-    req = to_quote_input(db, body)
-    if req.country_code is None:
-        req = dataclasses.replace(req, country_code=customer.country_code)
+    req = to_quote_input(db, body, currency_for_phone(customer.user.phone))
     q = quotes.build_quote(db, req, router=get_routing(), now=now)
     if body.cash_by_driver and (len(q.legs) != 1 or q.service_type is not ServiceType.TRANSFER):
         # Gidiş-dönüşte iki bacak farklı sürücüye gidebilir; kim ne kadar tahsil edecek belirsiz kalır.
@@ -484,9 +493,7 @@ def create_manual_daily_booking(body: AdminDailyBookingIn, staff: OpsStaff, db: 
     customer = db.get(Customer, body.customer_id)
     if customer is None or customer.deleted_at is not None:
         raise NotFound("müşteri bulunamadı")
-    req = to_daily_input(db, body)
-    if req.country_code is None:
-        req = dataclasses.replace(req, country_code=customer.country_code)
+    req = to_daily_input(db, body, currency_for_phone(customer.user.phone))
     # K-91/K-94: müşterideki 24 saat ön koşulu admin girişinde yok, ama yasal alt sınır (en az 2 saat, ayar daha
     # uzun olabilir) transferdeki gibi burada da geçerli.
     lead_hours = booking_rules.min_lead_hours(db)

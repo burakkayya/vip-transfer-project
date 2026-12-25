@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import pricing
 from app.config import get_settings
-from app.currency import convert_eur_price, currency_for_country
+from app.currency import convert_eur_price
 from app.errors import DomainError, NotFound, ServiceUnavailable, TooManyRequests
 from app.models import (
     DailyRate,
@@ -49,7 +49,7 @@ class QuoteInput:
     return_pickup_at: datetime | None
     passenger_count: int
     luggage_count: int
-    country_code: str | None
+    currency: Currency = Currency.EUR  # K-105: çağıran, müşterinin telefonundan belirler
     with_guarantee: bool = False
 
 
@@ -64,7 +64,6 @@ class LegPlan:
     duration_minutes: int
     price: Decimal  # müşteri para biriminde
     route_polyline: str | None = None
-    price_eur: Decimal | None = None  # Standart paket her zaman EUR (K-95)
 
 
 @dataclass(frozen=True)
@@ -284,7 +283,7 @@ def build_quote(
     )
     legs_eur = pricing.quote_legs([r.distance_km for r in routes], domain_rule, domain_discount)
 
-    currency = currency_for_country(req.country_code)
+    currency = req.currency
     rate = latest_exchange_rate(db, now) if currency is Currency.TRY else None
     if currency is Currency.TRY and rate is None:
         raise ServiceUnavailable("TRY kuru tanımlı değil")
@@ -319,9 +318,8 @@ def build_quote(
             duration_minutes=route.duration_minutes,
             price=leg_price,
             route_polyline=route.polyline,
-            price_eur=leg_eur,
         )
-        for (pp, dp, pr, dr, at), route, leg_price, leg_eur in zip(places, routes, leg_prices, legs_eur.leg_prices)
+        for (pp, dp, pr, dr, at), route, leg_price in zip(places, routes, leg_prices)
     )
     return Quote(
         vehicle_type=vt,

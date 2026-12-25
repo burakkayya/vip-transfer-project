@@ -60,7 +60,11 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
 18. **Standart ve Plus paketi (K-95, K-104):** Standart: %25 kapora kartla, kalanı araçta şoföre nakit euro. Plus: tamamı
     kartla, normal fiyat + %10; karşılığında 24 saate kadar tam iade ve daha uzun ücretsiz bekleme. 5464 s. Kanun m.17
     kartla ödemede ek ücreti yasaklıyor. Plus yalnızca kartla alınabildiği için fark yine de kart farkı sayılır mı?
-    a) Türkiye'de yerleşik müşteriden araçta euro nakit alınması (32 sayılı Karar) uygun mu? Bugün nakit her zaman euro.
+    a) Para birimi (32 sayılı Karar, 2008-32/34 sayılı Tebliğ m.8; K-105): telefonu +90 olan müşteri iki pakette de TL,
+       diğer herkes euro görür ve öder. Şunlar uygun mu?
+       - Türkiye'de yerleşik olup yabancı numara kullanan müşteriden euro alınması.
+       - Giriş yapmamış ziyaretçiye (Türkiye'den olsa da) euro fiyat gösterilmesi (Fiyat Etiketi Yönetmeliği m.9).
+       - Türkiye'deki otelin (iki taraf da yerleşik) euro ödemesi (K-96). Yasaksa otel panelini de TL yapmamız gerekir.
     b) Uçuş iptalinde müşteriye tam iade yerine yeni tarih ya da yeni uçuş sunuluyor, kendi iptalinde normal kademe
        uygulanıyor (K-102). Metin bunu yeterince açık söylüyor mu?
     c) Gidiş-dönüşte biri iptal edilince indirim iadeden düşülüyor (K-103). Uygun mu?

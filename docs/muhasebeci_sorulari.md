@@ -39,7 +39,7 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
 
 ## B2B/B2C modülleri (2026-12-05)
 
-15. **Standart ve Plus paketi (K-95, K-104):** müşteri %25'i kartla platforma, %75'i araçta şoföre EUR nakit öder. Platform yalnızca %25'i mi
+15. **Standart ve Plus paketi (K-95, K-104):** müşteri %25'i kartla platforma, %75'i araçta şoföre nakit öder (+90 telefonda TL, diğerlerinde euro; K-105). Platform yalnızca %25'i mi
     faturalar (acente modeli; sistem bugün Standart'ta yalnızca kaporaya fatura hazırlıyor)? Şoför %75 için müşteriye hangi belgeyi kesmeli (e-Arşiv, serbest meslek makbuzu)?
     Tamamı kartla ödemede (normal fiyat + %10) fatura tam tutara mı kesilir? Döviz nakdin şoför tarafında kaydı?
 16. **Otel kanalı (K-96):** otel misafirden nakit alır, platforma kart fiyatını kartla öder. Platform otele mi, misafire mi

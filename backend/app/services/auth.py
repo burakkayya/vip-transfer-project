@@ -24,7 +24,7 @@ from app.security import tokens
 from app.security.crypto import blind_index, normalize_email
 from app.security.passwords import hash_password, verify_password
 from app.services import audit
-from app.currency import currency_for_country
+from app.currency import currency_for_phone
 
 TOTP_ISSUER = "getawaytransfers.com"
 
@@ -219,13 +219,14 @@ def get_or_create_customer(
             user_id=user.id,
             country_code=country,
             locale=locale,
-            currency=currency_for_country(country),
+            currency=currency_for_phone(phone),
             verified_at=_now(),
         )
         db.add(customer)
         db.flush()
     if customer.deleted_at is not None:
         raise Forbidden("hesap silinmiş")
+    customer.currency = currency_for_phone(phone)  # K-105'ten önce ülke seçiminden yazılmış kayıtlar düzelir
     if customer.verified_at is None:
         # Admin'in eklediği müşteri (K-54) telefonunu ilk SMS kodu girişinde doğrular.
         customer.verified_at = _now()
@@ -262,7 +263,7 @@ def create_customer_by_staff(
         email=email,
         country_code=country,
         locale=locale,
-        currency=currency_for_country(country),
+        currency=currency_for_phone(phone),
         verified_at=None,
     )
     db.add(customer)

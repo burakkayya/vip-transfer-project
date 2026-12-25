@@ -144,7 +144,7 @@ test("international number with another country's code switches the country", as
   await page.fill("#otp-phone", `(+44) 7700 ${uk.national.slice(4)}`);
   await page.locator("form:has(#otp-phone) button[type=submit]").click();
   await expect(page.locator("#otp-code")).toBeVisible({ timeout: 15_000 });
-  // Müşteri ülkesi numarayla tutarlı: seçim Birleşik Krallık'a döner (para birimi TRY değil GBP/EUR olur).
+  // Müşteri ülkesi numarayla tutarlı: seçim Birleşik Krallık'a döner (para birimi de euro olur, K-105).
   await expect(page.locator(".otp-sent")).toContainText(`+44 ${uk.national}`);
   await page.getByRole("button", { name: "Numarayı değiştir" }).click();
   await expect(page.locator("#otp-country")).toHaveValue("GB");

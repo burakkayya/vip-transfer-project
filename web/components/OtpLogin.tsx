@@ -15,7 +15,7 @@ import CountrySelect from "./CountrySelect";
 const RESEND_SECONDS = 45;
 
 /** Ekran 4: telefon ile OTP doğrulama. Hesap yoksa backend oluşturur (K-16). */
-export default function OtpLogin(props: { onDone: (country: string) => void; country?: string }) {
+export default function OtpLogin(props: { onDone: (country: string) => void; country?: string; /** Girişten sonraki iş sürüyor (fiyat yenileme). */ busy?: boolean }) {
   const t = useTranslations("otp");
   const tb = useTranslations("book");
   const te = useTranslations("errors");
@@ -26,7 +26,8 @@ export default function OtpLogin(props: { onDone: (country: string) => void; cou
   const [phone, setPhone] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [sending, setBusy] = useState(false);
+  const busy = sending || !!props.busy;
   /** Sunucu veya ağ hatası (her iki adımda). */
   const [error, setError] = useState<string | null>(null);
   /** Alan hatası: telefon adımında numara, kod adımında kod alanına bağlanır. */

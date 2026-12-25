@@ -128,7 +128,6 @@ export default function Daily() {
     package: pkg,
     passenger_count: pax,
     luggage_count: lug,
-    country_code: profile?.country_code ?? null,
   });
 
   async function loadQuotes() {

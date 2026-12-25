@@ -16,10 +16,11 @@ from sqlalchemy.orm import Session
 
 from app import request_context
 from app.config import get_settings
+from app.currency import currency_for_phone
 from app.db import get_db
 from app.errors import Forbidden, Unauthorized
 from app.models import BookingLeg, Customer, Driver, PartnerUser, User
-from app.models.enums import DriverStatus, LegStatus, RoleCode, UserKind
+from app.models.enums import Currency, DriverStatus, LegStatus, RoleCode, UserKind
 from app.models.partner import ACTIVE as PARTNER_ACTIVE
 from app.models.partner import MANAGER as PARTNER_MANAGER
 from app.security import tokens
@@ -123,6 +124,18 @@ def current_customer(db: DbSession, principal: CurrentPrincipal) -> Customer:
 
 
 CurrentCustomer = Annotated[Customer, Depends(current_customer)]
+
+
+def quote_currency(db: DbSession, creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]) -> Currency:
+    """K-105: girişsiz uçlarda fiyatın para birimi. Girişli müşteride telefonun ülke kodu, diğer herkeste EUR.
+    Süresi dolmuş jeton 401 döner; istemci yeniler ve tekrar dener (müşteri yanlış para birimi görmez)."""
+    if creds is None:
+        return Currency.EUR
+    user = current_principal(db, creds).user
+    return currency_for_phone(user.phone) if user.kind is UserKind.CUSTOMER else Currency.EUR
+
+
+QuoteCurrency = Annotated[Currency, Depends(quote_currency)]
 
 
 def current_driver_user(principal: CurrentPrincipal) -> User:

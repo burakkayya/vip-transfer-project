@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import tr from "../messages/tr.json";
 import { expectNoAxeViolations } from "./a11y";
-import { login, warmUp } from "./session";
+import { login, loginOnScreen, turkishMobile, warmUp } from "./session";
 
 // K-29 / K-79 şoförlü günlük kiralama sihirbazı (`/daily`). Fiyatlar API'den gelir; burada teklif yanıtı sahte
 // verilir, istemcinin fiyatı hesaplamadığı ve tekil/çoğul gün metinleri sınanır.
@@ -105,4 +105,27 @@ test("daily booking sends one identity per passenger", async ({ page }) => {
     { first_name: "Test", last_name: "Yolcu", nationality: "TR", gender: "E", id_number: "10000000146" },
     { first_name: "Max", last_name: "Muster", nationality: "DE", gender: "E", id_number: "C01X00T47" },
   ]);
+});
+
+test("a +90 phone turns the daily price into lira after the SMS login", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/tr/daily");
+  await page.locator("#daily-start").click();
+  await page.locator("#daily-start").pressSequentially("Kemer", { delay: 40 });
+  await page.locator("[role=listbox] [role=option]").first().click();
+  await page.getByRole("button", { name: tr.daily.showPrices }).click();
+  await expect(page.locator(".vehicle-card").first()).toContainText("€");
+  await page.locator(".vehicle-card:not([disabled])").first().click();
+  await page.fill("#daily-name", "Test Yolcu");
+  await page.selectOption("#daily-p-1-gender", "E");
+  await page.fill("#daily-p-1-id", "10000000146");
+  await page.fill("#daily-p-2-first", "Ayse");
+  await page.fill("#daily-p-2-last", "Deneme");
+  await page.selectOption("#daily-p-2-gender", "K");
+  await page.fill("#daily-p-2-id", "20000000046");
+  await page.locator("form.wizard-step button[type=submit]").click();
+  await loginOnScreen(page, turkishMobile().e164);
+  await expect(page.locator(".confirm-total")).toContainText("₺", { timeout: 30_000 });
+  await expect(page.locator(".price-box")).toContainText("₺");
+  await expect(page.locator(".price-box")).not.toContainText("€");
 });

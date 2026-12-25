@@ -158,7 +158,6 @@ export default function Book() {
     return_pickup_at: roundTrip ? wallClockIso(returnAt) : null,
     passenger_count: pax,
     luggage_count: lug,
-    country_code: profile?.country_code ?? null,
     with_guarantee: withDetails && d.guarantee,
   });
 

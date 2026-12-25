@@ -16,6 +16,7 @@ from enum import Enum
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.currency import currency_for_phone
 from app.models import (
     AuthSession,
     Booking,
@@ -162,7 +163,7 @@ def build_customer_export(db: Session, c: Customer, now: datetime) -> dict:
             "email": c.email,
             "country_code": c.country_code,
             "locale": c.locale,
-            "currency": _v(c.currency),
+            "currency": _v(currency_for_phone(u.phone)),  # K-105
             "created_at": _v(c.created_at),
             "verified_at": _v(c.verified_at),
             "deleted_at": _v(c.deleted_at),

@@ -1,7 +1,8 @@
 """Standart ve Plus paketi (K-95, K-104): tutar hesabı. Saf fonksiyonlar, I/O yok.
 
 P = formülün normal fiyatı.
-- Standart: toplam P. Şirket payı (komisyon) şimdi kartla, şoför payı yolculukta şoföre EUR nakit.
+- Standart: toplam P. Şirket payı (komisyon) şimdi kartla, şoför payı yolculukta şoföre nakit; ikisi de
+  müşterinin para biriminde (K-105).
 - Plus: toplam P x 1,10 (adıma yukarı yuvarlanır), tamamı kartla. Fark paket ücretidir: 24 saate kadar tam iade ve
   uzun ücretsiz bekleme.
 - full: paketler kapalıyken ve personel girişinde; toplam P, tamamı kartla (ya da personelin seçtiği yolla).

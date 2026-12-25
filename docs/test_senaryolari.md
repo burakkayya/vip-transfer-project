@@ -126,7 +126,7 @@ SMS doğrulama ek kontrolleri (B-W3; `/book` Doğrulama adımı ve oturumsuz `/a
 - Kod adımında "Kodu **+90 …** numarasına gönderdik." yazar ve imleç kod alanındadır. Yanlış kod (`000000`) → alanın altında "Kod hatalı veya süresi dolmuş.", imleç koda döner; numara değişmez.
 - **Kodu tekrar gönder** ilk gönderimden sonra 45 saniye "… sn sonra tekrar gönderebilirsiniz" diye sayar; süre dolunca basılır ve "Yeni kodu … numarasına gönderdik." yazar, sayaç yeniden başlar.
 - **Numarayı değiştir** telefon adımına döner; yazılan numara alanda kalır.
-- Türkiye seçiliyken `+49 151 …` yazılırsa kod Almanya numarasına gider ve **Numarayı değiştir** sonrası ülke **Deutschland (+49)** görünür (müşteri ülkesi ve para birimi numarayla tutarlı). `(+90) 532 …`, `0090 532 …` ve `90 532 123 45 67` aynı numaraya (+90 532…) gider. Listede olmayan bir kod (`+81 …`) alan hatası verir.
+- Türkiye seçiliyken `+49 151 …` yazılırsa kod Almanya numarasına gider ve **Numarayı değiştir** sonrası ülke **Deutschland (+49)** görünür (para birimi de numaraya göre euro olur, K-105). `(+90) 532 …`, `0090 532 …` ve `90 532 123 45 67` aynı numaraya (+90 532…) gider. Listede olmayan bir kod (`+81 …`) alan hatası verir.
 
 ### 2. Serbest adres ve gerçek noktaya göre fiyat (K-58)
 1. Mobil veya web rezervasyonda **Nereye** alanına ilçe değil, gerçek bir adres yazın: "Kemer Marina", "Rixos Sungate", "Atatürk Caddesi Konyaaltı". Google Places sonuçları "başlık, adres" biçiminde gelir (backend `GETAWAY_PLACES_PROVIDER=google`, anahtar `backend/.env`).
@@ -255,7 +255,10 @@ Hazırlık: backend `.env` içinde `GETAWAY_UETDS_PROVIDER=fake` (sahte sağlay�
 4. Gidiş-dönüş indirimi varsayılan olarak %5'tir (K-30). Web'de gidiş-dönüş seçip toplamın iki tek yönün toplamından %5 az (5'in katına yuvarlı) olduğunu kontrol edin. Admin → Fiyatlandırma'dan değiştirilebilir.
 
 ### 12. Para birimi
-1. Web'de bilgiler adımında ülkeyi **Türkiye** seçin: fiyatlar TL olur (admin → Döviz kuru; kur TCMB'den saatlik otomatik gelir, K-33). Diğer ülkelerde EUR. Tüm fiyatlar 5'in katıdır (K-32).
+1. Giriş yapmadan fiyat alın (site dili Türkçe olsa da, ülke Türkiye seçilse de): fiyatlar **euro** (K-105).
+2. Bilgiler adımından sonra **+90** ile başlayan numarayla girin: onay adımında iki paket de, özet kutusu ve toplam da **TL** olur; Standart'ta "araçta nakit" de TL yazar. Araç adımına dönünce fiyatlar TL kalır. Kur TCMB'den saatlik otomatik gelir (admin → Döviz kuru, K-33). Tüm fiyatlar 5'in katıdır (K-32).
+3. Çıkış yapıp başka ülke koduyla (+49, +44...) girin: her yer euro. Profilde ülkeyi Türkiye yapmak para birimini değiştirmez.
+4. Aynı adımları mobil uygulamada ve günlük kiralamada deneyin.
 
 ### 13. Dil
 1. Web üst menüden dili değiştirin (şu an TR, EN, DE, RU; hedef on dil, K-34). Mobil müşteri uygulaması cihaz (tarayıcı) diline göre açılır.
@@ -281,7 +284,7 @@ Not: uygulama tamamen kapalıyken bildirim için FCM gerekir (açık konu); uygu
 
 Hazırlık: admin paneli (3001), operasyon yetkili personel. Müşteri web sitesi (3000) ödeme bağlantısı için açık olmalı.
 
-1. **Müşteriler → Müşteri ekle**: telefon (+49...), ad soyad, ülke (Almanya → EUR, Türkiye → TRY), dil. Aynı numara yeniden eklenirse "Bu numarayla kayıtlı müşteri var" ve **Mevcut müşteriyi kullan**.
+1. **Müşteriler → Müşteri ekle**: telefon (+49...), ad soyad, ülke, dil. Para birimini telefon belirler: +90 ise TRY, diğerleri EUR (K-105). Aynı numara yeniden eklenirse "Bu numarayla kayıtlı müşteri var" ve **Mevcut müşteriyi kullan**.
 2. **Rezervasyonlar → Yeni rezervasyon**: telefonu yazıp **Müşteriyi bul**. Kayıt yoksa aynı ekranda müşteri eklenir ve seçilir; kartta "Henüz SMS koduyla giriş yapmadı".
 3. Alış zamanı (en az 2 saat sonra; "Tür" seçimi yok, anlık çağırma yok), isteğe bağlı dönüş. Alış ve varış için **Adres veya otel ara** (öneri listesinden seçilir, bölge altta yazar) ya da **İlçe / havalimanı seç**; adres notu sürücüye gider.
 4. **Fiyatları hesapla**: her araç tipi fiyatıyla listelenir, kapasiteyi aşanlar "Kapasite yetmiyor" ile seçilemez. Yolculuk bilgisi değişirse "fiyatları yeniden hesaplayın" uyarısı çıkar ve oluştur düğmesi kapanır.
@@ -390,7 +393,7 @@ Geliştirmede sağlayıcılar kapalıdır; denemek için backend'i `GETAWAY_WHAT
 
 ## Kısa yolculuk ve on iki dil (K-76, K-77)
 
-1. Rezervasyonda "Taksim" → "Sultanahmet" (birkaç km), ülke Almanya: her araçta en az **60 €** görünür, rezervasyon devam eder (hata yok). Gidiş-dönüş seçilince toplam **60 €** olur (indirim 30 € tabanının altına indirmez). Türkiye seçilince 30 €'nun TL karşılığı görünür.
+1. Rezervasyonda "Taksim" → "Sultanahmet" (birkaç km), ülke Almanya: her araçta en az **60 €** görünür, rezervasyon devam eder (hata yok). Gidiş-dönüş seçilince toplam **60 €** olur (indirim 30 € tabanının altına indirmez). +90 numarayla giriş yapınca aynı fiyatların TL karşılığı görünür (K-105).
 2. Ana sayfada SSS "Fiyat nasıl hesaplanır?" cevabında kısa yolculuklarda en düşük ücretin 60 € olduğu yazar (12 dilde).
 3. Üst bardaki dil seçicide 12 dil kendi adıyla listelenir (Türkçe, English, Deutsch, Español, Русский, Français, العربية, 简体中文, 日本語, Italiano, Português, 한국어); seçilen dilde sayfa yenilenir ve seçim hatırlanır.
 4. **العربية** seçilince sayfa sağdan sola akar: logo sağda, menü solda, metinler sağa yaslı, düğmelerdeki oklar sola bakar, Latin harfli rota adları ("Antalya Havalimanı → Kemer") soldan sağa okunur; fiyat ve saatler Batı rakamıyla yazılır; telefon alanı soldan sağa kalır. Yatay kaydırma çıkmaz (telefon genişliğinde de).
@@ -402,7 +405,7 @@ Geliştirmede sağlayıcılar kapalıdır; denemek için backend'i `GETAWAY_WHAT
 
 ## Şoförlü günlük kiralama (K-29, K-79)
 
-1. **Web:** menüde **Günlük kiralama** (`/tr/daily`). Başlangıç noktası (ör. Kemer'de bir otel), ilk gün saati (en az 24 saat sonra; daha yakın tarih alan hatası verir), gün sayısı (1-14), paket (Tam gün / Yarım gün), yolcu ve bagaj, ardından **Fiyatları göster**. Her araçta "₺… / gün · Günde 10 saat · 200 km" ve toplam görünür (Türkçede TRY, İngilizcede EUR). Tam gün fiyatları EUR'da Minivan 250, VIP Van 275, Minibüs 300, VIP Minibüs 375 (K-82). Listenin altında ve onay özetinde "Günlük fiyatlara günde 200 km'ye kadar yol dahildir." yazar (yarım günde 120 km).
+1. **Web:** menüde **Günlük kiralama** (`/tr/daily`). Başlangıç noktası (ör. Kemer'de bir otel), ilk gün saati (en az 24 saat sonra; daha yakın tarih alan hatası verir), gün sayısı (1-14), paket (Tam gün / Yarım gün), yolcu ve bagaj, ardından **Fiyatları göster**. Her araçta "€… / gün · Günde 10 saat · 200 km" ve toplam görünür (+90 telefonla giriş yapıldıysa TRY, yoksa EUR; K-105). Tam gün fiyatları EUR'da Minivan 250, VIP Van 275, Minibüs 300, VIP Minibüs 375 (K-82). Listenin altında ve onay özetinde "Günlük fiyatlara günde 200 km'ye kadar yol dahildir." yazar (yarım günde 120 km).
 2. Araç, yolcu adı ve gün planı notu, **Yolcu bilgileri** (her yolcu için ad, soyad, uyruk, cinsiyet, T.C./pasaport no; K-94, senaryo 4b), SMS doğrulama; onay ekranında K-14 iptal metni ve aşım ücreti bilgisi, **Rezervasyonu oluştur ve öde**. Ödeme sayfasında satırlar "1. gün", "2. gün" diye görünür.
 3. Rezervasyon detayında "Günlük kiralama · N gün · Tam gün", günlük sınırlar ve her gün ayrı yolculuk kartı.
 4. **Mobil müşteri:** ana sayfada **Günlük şoförlü araç** kartı, aynı adımlar (yolcu kimlik formu dahil); rezervasyon ekranına geçer, ödeme açılır.
@@ -478,7 +481,7 @@ Admin ve operasyon rolüyle (destek ve muhasebe bu ekranları görmez).
 ### 22. Kur ve nakit işte yolcu gelmedi (K-88)
 
 1. **Kur:** admin (muhasebe) → **Döviz kuru**: tabloda "Efektif satış" ve "Döviz alış" sütunları; worker çalışıyorsa TCMB kaydı iki kurla gelir. Elle eklemede iki alan zorunludur; alış satıştan büyükse "alış kuru satış kurundan büyük olamaz" hatası.
-2. Türkiye'den müşteriyle fiyat alın: TL tutar euro fiyat x efektif satış kuru (5'e yuvarlı).
+2. +90 numaralı müşteriyle giriş yapıp fiyat alın: TL tutar euro fiyat x efektif satış kuru (5'e yuvarlı).
 3. **Hakediş:** EUR bir işi tamamlayın → admin → **Sürücü hakedişleri**: TL karşılık döviz alış kuruyla hesaplanır.
 4. **Nakit işte yolcu gelmedi:** nakit (sürücüye ödenecek) manuel rezervasyonda sürücü "Vardım", bekleme süresi sonunda "Yolcu gelmedi" der. Admin (operasyon) → **Nakit iş, gelmedi**: kayıt "Karar bekleyenler"de; sürücü payı görünür. Gerekçe (en az 10 karakter) ve tutar girip **Öde** → sürücü hakedişine eklenir (pay aşılırsa hata). Ya da **Ödeme yok**. Karar verilen kayıt "Karar verilenler"e geçer; ikinci karar verilemez. Destek rolü karar veremez.
 
@@ -496,7 +499,7 @@ Admin ve operasyon rolüyle (destek ve muhasebe bu ekranları görmez).
 
 ### 25. Standart ve Plus paketi (K-104)
 
-1. Web'de ya da uygulamada bir güzergâh seçin. Araç adımından sonra iki paket görünür, **Standart** seçili gelir. Standart'ta "şimdi kartla" (%25) ve "araçta nakit" tutarı euro yazar, Plus'ta %10 yüksek tek tutar yazar.
+1. Web'de ya da uygulamada bir güzergâh seçin. Araç adımından sonra iki paket görünür, **Standart** seçili gelir. Standart'ta "şimdi kartla" (%25) ve "araçta nakit" tutarı yazar, Plus'ta %10 yüksek tek tutar yazar. +90 telefonda iki paket de TL, diğerlerinde ikisi de eurodur (K-105).
 2. Standart ile ödeyin: karttan yalnızca kapora çekilir. Şoför uygulamasında iş kartında alınacak nakit görünür; yolculuk bitince Kazanç'ta ödenecek hakediş oluşmaz (şoför payını nakit almıştır).
 3. Plus ile ödeyin, alışa 25 saat varken iptal önizlemesini açın: %100. Standart'ta aynı saatte %50.
 4. Günlük kiralama, Standart: nakdin tamamı ilk gün alınır, bütün günler tek şoföre atanır. İlk gün "Yolcu alındı" dendikten sonra müşteri iptal etmek isterse "bize ulaşın" uyarısı çıkar. Admin bir günü iptal edince rezervasyon sayfasında o günün nakdinin hangi şoförde olduğu ve müşteriye geri verilmesi gerektiği yazar.

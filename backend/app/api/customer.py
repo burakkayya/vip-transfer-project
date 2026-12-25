@@ -41,7 +41,7 @@ from app.api.schemas import (
     _locale,
 )
 from app.config import get_settings
-from app.currency import currency_for_country
+from app.currency import currency_for_phone
 from app.db import SessionLocal
 from app.errors import Conflict, DomainError, NotFound
 from app.models import Booking, Consent, DataRequest
@@ -81,10 +81,7 @@ def create_booking(body: BookingCreateIn, customer: CurrentCustomer, db: DbSessi
         raise DomainError(
             "aydınlatma metni ve mesafeli satış ön bilgilendirmesi onaylanmalı", code="consent_required"
         )
-    req = to_quote_input(db, body)
-    if req.country_code is None:
-        # Para birimi müşteri profilindeki ülkeye göre belirlenir.
-        req = dataclasses.replace(req, country_code=customer.country_code)
+    req = to_quote_input(db, body, currency_for_phone(customer.user.phone))
     quotes.check_user_rate_limit(customer.user_id)  # F1-5: teklif yeniden hesaplanır (ücretli Routes API)
     q = quotes.build_quote(db, req, router=get_routing(), now=now)
     booking = bookings.create_booking(
@@ -129,9 +126,7 @@ def create_daily_booking(body: DailyBookingCreateIn, customer: CurrentCustomer, 
         raise DomainError(
             "aydınlatma metni ve mesafeli satış ön bilgilendirmesi onaylanmalı", code="consent_required"
         )
-    req = to_daily_input(db, body)
-    if req.country_code is None:
-        req = dataclasses.replace(req, country_code=customer.country_code)
+    req = to_daily_input(db, body, currency_for_phone(customer.user.phone))
     daily_rental.check_lead_time(db, req.start_at, now)
     q = daily_rental.build_daily_quote(db, req, now=now)
     booking = bookings.create_booking(
@@ -266,7 +261,7 @@ def _profile(customer) -> ProfileOut:
         phone=customer.user.phone,
         country_code=customer.country_code,
         locale=customer.locale,
-        currency=customer.currency.value,
+        currency=currency_for_phone(customer.user.phone).value,
     )
 
 
@@ -284,7 +279,6 @@ def update_profile(body: ProfileIn, customer: CurrentCustomer, db: DbSession, ip
         customer.email = data["email"].lower() if data["email"] else None
     if "country_code" in data and data["country_code"]:
         customer.country_code = data["country_code"].upper()
-        customer.currency = currency_for_country(customer.country_code)
     if data.get("locale"):
         customer.locale = _locale(data["locale"])
     audit.record(db, actor_id=customer.user_id, action="customer.update_profile",

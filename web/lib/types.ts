@@ -69,7 +69,6 @@ export interface QuoteRequest {
   return_pickup_at?: string | null;
   passenger_count: number;
   luggage_count: number;
-  country_code?: string | null;
   with_guarantee: boolean;
   coupon_code?: string | null;
 }

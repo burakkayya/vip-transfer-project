@@ -125,7 +125,7 @@ class Booking(Base):
     # (driver_receivables, 2026-11-29 kullanıcı kararı). Yalnızca tek yön transfer.
     cash_by_driver: Mapped[bool] = mapped_column(default=False, server_default="false")
 
-    # K-95, K-104 ödeme paketi: "standard" (kapora kartla, kalan şoföre EUR nakit), "plus" (tamamı kartla, esnek iptal)
+    # K-95, K-104 ödeme paketi: "standard" (kapora kartla, kalan şoföre nakit), "plus" (tamamı kartla, esnek iptal)
     # ya da "full" (paketler kapalıyken ve personel girişinde). total_amount = card_amount + cash_amount;
     # card_amount boşsa tamamı kartladır. plan_fee Plus farkı, discount_amount kupon indirimi (şirket payından).
     payment_plan: Mapped[str] = mapped_column(String(10), default="full", server_default="full")

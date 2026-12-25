@@ -2,6 +2,13 @@
 
 En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
+## 2026-12-26
+
+- **Para birimini telefonun ülke kodu belirler (K-105, kullanıcı kararı).** +90 telefon: Standart ve Plus ikisi de TL (Standart'ta şoföre nakit dahil). Diğer herkes, giriş yapmamış ziyaretçi ve oteller: euro. Site dili, ülke seçimi ve profil ülkesi artık para birimini etkilemez. Sunucu tek yetkilidir; teklif uçları giriş jetonundaki telefona bakar, istekten `country_code` kaldırıldı. Standart paketi her zaman euroya çeviren kod kaldırıldı. Migration yok, mevcut rezervasyonlar değişmez.
+- Web'de SMS girişinden sonra araç fiyatları ve onay adımı yenilenir. Ülke alanının ipucu ve mesafeli satış metnindeki "euro nakit" ifadesi 12 dilde düzeltildi. Admin telefon rezervasyonu müşterinin numarasına göre fiyat verir.
+- **Bağımsız inceleme (`code-reviewer`): 4 bulgu (1 önemli, 3 küçük), hepsi düzeltildi.** Önemli: erişim çerezi dolunca paralel teklif istekleri ayrı ayrı oturum yeniliyordu, +90 müşteri bazı araçlarda euro görebilirdi; yenileme artık tek sefer yapılır ve paylaşılır (`web/lib/bffRefresh.ts`). Diğerleri: kapatılmış oturumun çereziyle fiyatların açılmaması, günlük kiralamada giriş sonrası düğmenin açık kalması, kişisel veri dökümündeki para birimi.
+- **Test durumu:** backend 921 testin 919'u geçti (kalan 2'si yerel Python 3.10'daki bilinen "Z" hatası), inceleme sonrası değişen kod ayrıca koşturuldu; mobil 177; web Playwright 137 (TL girişi, dolmuş ve kapatılmış oturum, günlük kiralama dahil). Mobil uygulama gerçek telefonda denenmedi.
+
 ## 2026-12-25
 
 - K-96 otel paneli: backend, web paneli (`partners.` alan adı), admin "Partner oteller" sayfası ve misafir görünümü yazıldı, tarayıcıda uçtan uca denendi. Misafire gönderilecek özet metninden tutar kaldırıldı, otel rezervasyonunda misafire ödeme SMS'i engellendi. Yeni testler: `tests/test_k96_partners.py`, `web/e2e/partner-portal.spec.ts`. 

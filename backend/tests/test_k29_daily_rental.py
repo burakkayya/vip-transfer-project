@@ -17,7 +17,7 @@ from tests.trip_clock import make_due
 API = "/api/v1"
 
 
-def _quote_body(client, *, days=3, package="tam", vehicle="minivan", hours_ahead=72, country=None, **extra):
+def _quote_body(client, *, days=3, package="tam", vehicle="minivan", hours_ahead=72, **extra):
     body = {
         "pickup": {"region_id": region_id(client, "kemer"), "address": "Otel Örnek, Kemer"},
         "vehicle_type_code": vehicle,
@@ -27,8 +27,6 @@ def _quote_body(client, *, days=3, package="tam", vehicle="minivan", hours_ahead
         "passenger_count": 3,
         "luggage_count": 2,
     }
-    if country:
-        body["country_code"] = country
     body.update(extra)
     return body
 
@@ -72,7 +70,8 @@ def test_daily_quote_half_day_and_try(client, db):
 
     db.add(ExchangeRate(rate=Decimal("40.0000"), source="test", valid_from=datetime(2026, 1, 2, tzinfo=timezone.utc)))
     db.commit()
-    tr = client.post(f"{API}/daily-quotes", json=_quote_body(client, days=2, country="TR")).json()
+    turkish = otp_login(client, random_phone("+90532"))  # K-105: para birimi telefonun ülke kodundan
+    tr = client.post(f"{API}/daily-quotes", json=_quote_body(client, days=2), headers=turkish).json()
     assert tr["currency"] == "TRY"
     assert Decimal(tr["day_price"]) % 5 == 0 and Decimal(tr["total"]) == Decimal(tr["day_price"]) * 2
 

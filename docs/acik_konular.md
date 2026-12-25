@@ -21,6 +21,7 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 
 - [x] Altı modül de geliştirildi (2026-12-25). Tasarım: `docs/superpowers/specs/2026-12-05-b2b-b2c-moduller-design.md`.
 - [ ] (K-96, canlı) DNS `partners` kaydı, `PARTNER_HOST`, `ALLOWED_ORIGINS` ve zorunlu `GETAWAY_PUBLIC_PARTNER_URL` (`deploy/README.md`).
+- [ ] (K-105) Para birimi kuralı (telefonu +90 olan TL, diğer herkes euro) hukukçuya sorulacak: giriş öncesi euro fiyat, yabancı numaralı yerleşikler ve **otellerin euro ödemesi** (`hukukcu_sorulari.md` 18a).
 - [ ] (K-95) Standart ve Plus paketi kurgusunun (K-104) 5464 s. Kanun m.17'ye uygunluğu (`hukukcu_sorulari.md` 18). Teyide kadar özellik ayarla kapatılabilir.
 - [ ] (K-95) Platformun yalnızca %25'i faturalaması, şoförün %75'i belgelemesi (`muhasebeci_sorulari.md` 15).
 - [ ] (K-94) U-ETDS: şirket kullanıcı bilgileri, yolcu bildirimi teknik dokümanı (tarifesiz yolcu), kimlik verisi saklama süresi, 2 saat / 1 saat kuralının güncel durumu, ayrı TÜRSAB bildirimi var mı (`hukukcu_sorulari.md` 19).

@@ -4,7 +4,7 @@ import Image from "next/image";
 import { vehicleName } from "@/lib/vehicleNames";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, CREATE_TIMEOUT_MS, api, isAbort } from "@/lib/api";
+import { ApiError, CREATE_TIMEOUT_MS, api, isAbort, quoteApi } from "@/lib/api";
 import { dateTime, localInputToIso, money } from "@/lib/format";
 import { FLIGHT_RE } from "./FlightPanel";
 import { useApiError, useBookingRules, useSession } from "@/lib/hooks";
@@ -54,7 +54,6 @@ function quoteRequest(trip: Trip, vehicle: string, d: Details, withNotes: boolea
     return_pickup_at: trip.roundTrip ? localInputToIso(trip.returnAt) : null,
     passenger_count: trip.pax,
     luggage_count: trip.lug,
-    country_code: d.country,
     with_guarantee: withNotes && d.guarantee,
   };
 }
@@ -185,7 +184,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
     };
   }, [vehicleTypes.length, vehicleTypesTry]);
 
-  // Araç listesindeki fiyatlar: rota, tarih veya ülke (para birimi) değişince yeniden hesaplanır.
+  // Araç listesindeki fiyatlar: rota veya tarih değişince ve girişten sonra (para birimi, K-105) yeniden hesaplanır.
   useEffect(() => {
     if (!ready || editing || !trip.from || !trip.to || vehicleTypes.length === 0) return;
     let cancelled = false;
@@ -193,7 +192,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
     const base = { ...details, guarantee: false };
     Promise.all(
       vehicleTypes.map((vt) =>
-        api<Quote>("quotes", { body: quoteRequest(trip, vt.code, base, false) }).then(
+        quoteApi<Quote>("quotes", quoteRequest(trip, vt.code, base, false)).then(
           (q) => [vt.code, q] as const,
           (e) => [vt.code, e instanceof ApiError ? e : new ApiError(0, "network", "")] as const,
         ),
@@ -207,7 +206,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, trip, editing, vehicleTypes, details.country, quotesTry]);
+  }, [ready, trip, editing, vehicleTypes, quotesTry]);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -235,7 +234,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
   /** Teklifi kuponla yeniler. Kupon artık geçmiyorsa kaldırılır ve hata çağırana iletilir. */
   async function refreshQuote(code: string | null): Promise<Quote> {
     try {
-      const q = await api<Quote>("quotes", { body: finalRequest(code) });
+      const q = await quoteApi<Quote>("quotes", finalRequest(code));
       setFinalQuote(q);
       setCoupon(code);
       return q;
@@ -656,9 +655,11 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
             <p className="muted">{t("verifyText")}</p>
             {errorBox}
             <OtpLogin
+              busy={busy}
               country={details.country}
               onDone={() => {
                 setLoggedIn(true);
+                setQuotesTry((n) => n + 1); // K-105: para birimini telefonun ülke kodu belirler
                 void goConfirm();
               }}
             />
@@ -761,14 +762,9 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
           </dl>
           {shownQuote && (
             <div className="price-box">
-              {/* Standart paket her zaman euro; lira teklifin satırları euro toplamın yanında gösterilmez. */}
-              {(!finalOption || finalOption.currency === shownQuote.currency) && (
-                <>
-                  <div className="row spread"><span>{t("price")}</span><span className="amount">{fmt(shownQuote.price, shownQuote.currency)}</span></div>
-                  {Number(shownQuote.guarantee_fee) > 0 && (
-                    <div className="row spread"><span>{t("guaranteeFee")}</span><span className="amount">{fmt(shownQuote.guarantee_fee, shownQuote.currency)}</span></div>
-                  )}
-                </>
+              <div className="row spread"><span>{t("price")}</span><span className="amount">{fmt(shownQuote.price, shownQuote.currency)}</span></div>
+              {Number(shownQuote.guarantee_fee) > 0 && (
+                <div className="row spread"><span>{t("guaranteeFee")}</span><span className="amount">{fmt(shownQuote.guarantee_fee, shownQuote.currency)}</span></div>
               )}
               {finalOption ? (
                 <PackageTotal option={finalOption} />

@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 from app.api.admin import common
 from app.api.admin.common import Page, page
 from app.api.deps import AdminOnly, ClientIp, DbSession, Now, OpsOrSupport, OpsStaff
+from app.currency import currency_for_phone
 from app.errors import Conflict, DomainError, Forbidden, NotFound
 from app.models import AuditLog, AuthSession, Booking, Customer, DataRequest, Role, User
 from app.models.enums import (
@@ -38,7 +39,7 @@ def _customer_row(c: Customer, booking_count: int) -> dict:
         "email": mask_email(c.email) if c.email else None,
         "country_code": c.country_code,
         "locale": c.locale,
-        "currency": c.currency.value,
+        "currency": currency_for_phone(c.user.phone).value,
         "booking_count": booking_count,
         "created_at": c.created_at,
         "deleted": c.deleted_at is not None,

@@ -19,6 +19,12 @@ export function fictionalPhone() {
   return { e164: `+1${national}`, national, dial: "+1" };
 }
 
+/** Türkiye numarası (K-105: +90 → TL). Ayrılmış kurgusal aralık yoktur; konsol SMS sağlayıcısı mesaj göndermez. */
+export function turkishMobile() {
+  const national = `5320000${String(rand(1000)).padStart(3, "0")}`;
+  return { e164: `+90${national}`, national, dial: "+90" };
+}
+
 /** Kurgusal Birleşik Krallık cep numarası: Ofcom 07700 900000–900999 aralığını dizi ve filmler için ayırmıştır. */
 export function fictionalUkMobile() {
   const tail = String(rand(1000)).padStart(3, "0");
@@ -75,7 +81,7 @@ function pickupAt() {
 }
 
 /**
- * Giriş yapar ve Antalya Havalimanı → Kemer için ödeme bekleyen bir rezervasyon oluşturur (TRY).
+ * Giriş yapar ve Antalya Havalimanı → Kemer için ödeme bekleyen bir rezervasyon oluşturur (EUR; numara +1).
  * Kodu ve giriş numarasını döner.
  */
 export async function bookingWithPhone(page: Page, locale = "tr"): Promise<{ code: string; phone: string }> {
@@ -101,7 +107,6 @@ export async function bookingWithPhone(page: Page, locale = "tr"): Promise<{ cod
         return_pickup_at: null,
         passenger_count: 2,
         luggage_count: 2,
-        country_code: "TR",
         with_guarantee: false,
       };
       const quote = await call("quotes", req);
@@ -109,7 +114,7 @@ export async function bookingWithPhone(page: Page, locale = "tr"): Promise<{ cod
       const booking = await call("me/bookings", {
         ...req,
         booking_type: "planli",
-        // K-104: paket zorunlu. Plus: tamamı kartla ve TRY (Standart her zaman EUR kapora).
+        // K-104: paket zorunlu. Plus: tamamı kartla.
         payment_plan: plus.code,
         expected_total: plus.total,
         passenger_name: "Test Yolcu",

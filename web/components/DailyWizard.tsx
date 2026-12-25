@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
-import { ApiError, CREATE_TIMEOUT_MS, api, isAbort } from "@/lib/api";
+import { ApiError, CREATE_TIMEOUT_MS, api, isAbort, quoteApi } from "@/lib/api";
 import { dateTime, inputFromNow, localInputToIso, money } from "@/lib/format";
 import { useApiError, useSession } from "@/lib/hooks";
 import { defaultCountry } from "@/lib/site";
@@ -102,7 +102,6 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
     package: plan.pkg,
     passenger_count: plan.pax,
     luggage_count: plan.lug,
-    country_code: country,
   });
   const mapFrom = useMemo<MapPoint | null>(() => {
     const e = plan.start;
@@ -141,12 +140,16 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
     setAtError(null);
     setError(null);
     setStep("vehicle");
+    await fetchQuotes();
+  }
+
+  async function fetchQuotes() {
     setLoadingQuotes(true);
     setQuotes({});
     setFinalQuote(null);
     const rows = await Promise.all(
       props.vehicleTypes.map((vt) =>
-        api<DailyQuote>("daily-quotes", { body: request(vt.code) }).then(
+        quoteApi<DailyQuote>("daily-quotes", request(vt.code)).then(
           (q) => [vt.code, q] as const,
           (err) => [vt.code, err instanceof ApiError ? err : new ApiError(0, "network", "")] as const,
         ),
@@ -159,7 +162,7 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
   /** Teklifi kuponla yeniler. Kupon artık geçmiyorsa kaldırılır ve hata çağırana iletilir. */
   async function refreshQuote(code: string | null): Promise<DailyQuote> {
     try {
-      const q = await api<DailyQuote>("daily-quotes", { body: { ...request(vehicle!), coupon_code: code } });
+      const q = await quoteApi<DailyQuote>("daily-quotes", { ...request(vehicle!), coupon_code: code });
       setFinalQuote(q);
       setCoupon(code);
       return q;
@@ -445,9 +448,14 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
             {head(tb("verifyTitle"), "details")}
             <p className="muted">{tb("verifyText")}</p>
             {errorBox}
-            <OtpLogin country={country} onDone={() => {
+            <OtpLogin busy={busy} country={country} onDone={() => {
               setLoggedIn(true);
-              void run(confirmQuote);
+              // K-105: para birimini telefonun ülke kodu belirler; araç fiyatları da yenilenir.
+              void run(async () => {
+                const list = fetchQuotes();
+                await confirmQuote();
+                await list;
+              });
             }} />
           </div>
         )}
@@ -518,10 +526,7 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
           </dl>
           {shownQuote && (
             <div className="price-box">
-              {/* Standart paket her zaman euro; lira günlük ücret euro toplamın yanında gösterilmez. */}
-              {(!finalOption || finalOption.currency === shownQuote.currency) && (
-                <div className="row spread"><span>{t("perDay", { price: fmt(shownQuote.day_price, shownQuote.currency) })}</span><span className="amount">× {shownQuote.days}</span></div>
-              )}
+              <div className="row spread"><span>{t("perDay", { price: fmt(shownQuote.day_price, shownQuote.currency) })}</span><span className="amount">× {shownQuote.days}</span></div>
               <div className="row spread"><span>{t("limits", { hours: shownQuote.hours_per_day, km: shownQuote.km_per_day })}</span></div>
               <p className="hint">{t("kmIncluded", { km: shownQuote.km_per_day })}</p>
               {finalOption ? (
