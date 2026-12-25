@@ -43,7 +43,7 @@ const paid = (page: Page, code: string) => mockBooking(page, code, () => ({ stat
 async function mockRefund(page: Page, code: string, refund: { refund_percent: number; refund_amount: string }) {
   await page.route(`**/bff/me/bookings/${code}/cancellation`, (route) =>
     route.fulfill({
-      json: { hours_left: "120.00", guarantee_applied: false, currency: "TRY", ...refund },
+      json: { hours_left: "120.00", guarantee_applied: false, currency: "EUR", ...refund },
     }),
   );
 }
@@ -60,8 +60,8 @@ async function clickUntil(button: Locator, visible: Locator) {
   }).toPass({ timeout: 30_000 });
 }
 
-const fmtTry = (amount: string) =>
-  new Intl.NumberFormat("tr", { style: "currency", currency: "TRY", maximumFractionDigits: 2 }).format(Number(amount));
+const fmtEur = (amount: string) =>
+  new Intl.NumberFormat("tr", { style: "currency", currency: "EUR", maximumFractionDigits: 2 }).format(Number(amount));
 
 /** İki rengin WCAG kontrast oranı (`rgb(...)` / `rgba(...)`). */
 function contrast(a: string, b: string) {
@@ -104,7 +104,7 @@ test("cancel preview states K-14 refund for >48h", async ({ page }) => {
   const panel = cancelPanel(page);
   // Oran ve tutar API'nin döndürdüğüdür; Türkçe yüzde biçimi "%100".
   await expect(panel).toContainText("%100");
-  await expect(panel.locator(".cancel-refund")).toHaveText(fmtTry("4190.00"));
+  await expect(panel.locator(".cancel-refund")).toHaveText(fmtEur("4190.00"));
   // K-14 kademeleri birebir.
   await expect(panel).toContainText(
     "alış saatinden 48 saat veya daha önce iptalde %100, 24-48 saat kala %50 iade yapılır; 24 saatten az kala iade yapılmaz.",
@@ -319,7 +319,7 @@ test("refund preview failure shows retry", async ({ page }) => {
   await mockRefund(page, code, { refund_percent: 50, refund_amount: "2095.00" });
   await error.getByRole("button", { name: "Tekrar dene" }).click();
   await expect(cancelPanel(page)).toContainText("%50");
-  await expect(cancelPanel(page).locator(".cancel-refund")).toHaveText(fmtTry("2095.00"));
+  await expect(cancelPanel(page).locator(".cancel-refund")).toHaveText(fmtEur("2095.00"));
 });
 
 test("keep closes the panel and returns focus to the cancel button", async ({ page }) => {

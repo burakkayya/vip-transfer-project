@@ -118,19 +118,20 @@ test("a +90 phone turns both packages into lira right after the SMS login", asyn
 });
 
 test("a +90 session with an expired access cookie still sees every price in lira", async ({ page, context }) => {
+  // Üretim derlemesinde çerez adı `__Secure-` önekiyle başlar (lib/bffCookies.ts).
   // Araç başına bir teklif aynı anda gider; yenileme jetonu tek kullanımlıktır (lib/bffRefresh.ts).
   await login(page, "tr", turkishMobile().e164);
-  await context.clearCookies({ name: "ga_at" });
+  await context.clearCookies({ name: /ga_at$/ });
   await vehicleStep(page);
   for (const price of await page.locator(".vehicle-card .price").all()) await expect(price).toContainText("₺");
-  expect((await context.cookies()).some((c) => c.name === "ga_rt" && c.value)).toBe(true);
+  expect((await context.cookies()).some((c) => /ga_rt$/.test(c.name) && c.value)).toBe(true);
 });
 
 test("a closed session falls back to euro prices without a reload", async ({ page, context }) => {
   await login(page, "tr", turkishMobile().e164);
   // Oturum başka cihazdan kapatılmış gibi: jetonlar artık geçersiz.
   const cookies = await context.cookies();
-  await context.addCookies(cookies.filter((c) => c.name.startsWith("ga_")).map((c) => ({ ...c, value: "gecersiz" })));
+  await context.addCookies(cookies.filter((c) => /ga_[ar]t$/.test(c.name)).map((c) => ({ ...c, value: "gecersiz" })));
   await vehicleStep(page);
   for (const price of await page.locator(".vehicle-card .price").all()) await expect(price).toContainText("€");
 });
