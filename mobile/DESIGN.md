@@ -23,6 +23,7 @@ colors:
   champagne-soft: "#f5eee2"
   pine-green-on-dark: "#7fd3a4"
   signal-red-on-dark: "#ff6b5e"
+  champagne-brass-on-dark: "#cdab78"
 typography:
   display:
     fontFamily: "Inter_800ExtraBold"

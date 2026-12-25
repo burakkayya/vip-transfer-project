@@ -197,6 +197,14 @@ test.describe("BFF HTTP sertleştirme (web sunucusu gerekli)", () => {
     expect(res.status, res.body).toBe(403);
   });
 
+  // K-102: uçuş numarası PUT ile kaydedilir; vekil yöntemi tanımazsa Next 405 döner ve istek backend'e hiç gitmez.
+  test("flight number PUT is forwarded, not rejected as unknown method", async ({ baseURL, request }) => {
+    const res = await request.put(`${baseURL}/bff/me/bookings/GATEST01/legs/00000000-0000-0000-0000-000000000000/flight`, {
+      headers: { origin: new URL(baseURL!).origin }, data: { flight_no: "TK1" },
+    });
+    expect(res.status()).not.toBe(405);
+  });
+
   test("cross-site GET with side effects is rejected before upstream", async ({ baseURL }) => {
     // Müşteri sohbet GET'i karşı tarafın mesajlarını okundu işaretler (WEB-07).
     for (const site of ["cross-site", "same-site"]) {

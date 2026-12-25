@@ -93,11 +93,31 @@ test("consent boxes start unchecked and pay is disabled until both required are 
   await expect(boxes.nth(2)).not.toHaveAttribute("required", /.*/);
   await expect(boxes.nth(0)).toHaveAttribute("aria-required", "true");
   await expect(boxes.nth(1)).toHaveAttribute("aria-required", "true");
-  // İptal kademeleri onay adımında K-14 ile birebir: sınırlar (48 ve 24 saat) ve oranlar birlikte.
-  const tiers = page.locator(".cancel-tiers");
-  await expect(tiers).toContainText("48 saat veya daha önce iptalde %100");
-  await expect(tiers).toContainText("24-48 saat kala %50");
-  await expect(tiers).toContainText("24 saatten az kala iade yapılmaz");
+  // K-104: iptal koşulu her paketin kendi kartında yazar.
+  await expect(page.locator("#plan-standard-terms")).toContainText("48 saat öncesine kadar tamamı, 24-48 saat arasında yarısı");
+  await expect(page.locator("#plan-plus-terms")).toContainText("24 saat kalana kadar iptalde tam iade");
+});
+
+test("packages: Standart is preselected, choosing Plus changes the total and is sent", async ({ page }) => {
+  test.setTimeout(120_000);
+  await confirmStep(page);
+  await expect(page.locator("#plan-standard")).toBeChecked();
+  await expect(page.locator("#plan-standard-terms")).toContainText("€");
+  // Türk müşteride lira teklif satırı euro Standart toplamının yanında görünmez.
+  await expect(page.locator(".price-box")).not.toContainText("₺");
+  const total = page.locator(".confirm-total");
+  const before = await total.innerText();
+  await page.locator('label[for="plan-plus"]').click();
+  await expect(page.locator("#plan-plus")).toBeChecked();
+  await expect(page.locator(".price-box")).not.toContainText("€");
+  await expect(total).not.toHaveText(before);
+  const boxes = page.locator(".wizard-step .check input[type=checkbox]");
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  const create = page.waitForRequest((r) => r.url().endsWith("/bff/me/bookings") && r.method() === "POST");
+  await page.locator("button.btn.primary.big").click();
+  expect((await create).postDataJSON().payment_plan).toBe("plus");
+  await expect(page).toHaveURL(/\/tr\/bookings\/[A-Z0-9]+\/pay/, { timeout: 30_000 });
 });
 
 test("invalid flight number shows field-level error", async ({ page }) => {

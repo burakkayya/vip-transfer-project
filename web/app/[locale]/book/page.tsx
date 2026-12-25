@@ -19,7 +19,8 @@ export default async function BookPage({ params, searchParams }: Props) {
   return (
     <div className="container page">
       <h1 className="page-title">{t("title")}</h1>
-      <BookingWizard regions={regions} vehicleTypes={vehicleTypes} initial={tripFromParams(query, regions, locale)} />
+      <BookingWizard regions={regions} vehicleTypes={vehicleTypes} initial={tripFromParams(query, regions, locale)}
+        editing={query.edit === "1"} />
     </div>
   );
 }

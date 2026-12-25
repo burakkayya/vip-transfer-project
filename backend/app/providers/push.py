@@ -93,20 +93,22 @@ class FcmPush:
             return self._access[0]
 
     def message(self, token: str, title: str, body: str, data: dict[str, str]) -> dict:
-        # Ses Android'de kanaldan gelir; "sound" verilirse expo-notifications onu özel ses dosyası sanar.
-        android_notification: dict[str, str] = {"channel_id": ANDROID_CHANNEL}
-        apns: dict = {"payload": {"aps": {"sound": "default"}}}
+        # K-102: Android'e yalnızca veri iletisi gider ("notification" yok). expo-notifications `title`/`message`
+        # alanlarından bildirimi uygulama kapalıyken de gösterir ve arka plan görevini çalıştırır; görev bildirimi
+        # sunucuya onaylar (onay gelmezse WhatsApp/SMS). Ses kanaldan gelir; "sound" özel ses dosyası sanılır.
+        payload = {k: str(v) for k, v in data.items()}
+        payload |= {"title": title, "message": body, "channelId": ANDROID_CHANNEL}
+        apns: dict = {"payload": {"aps": {"alert": {"title": title, "body": body}, "sound": "default"}}}
         # Aynı olay uygulama içinden yerel bildirim olarak da gösterilebilir; aynı etiket ikinciyi birincinin
         # yerine koyar, kullanıcı tek bildirim görür (Android tag, iOS apns-collapse-id; en fazla 64 bayt).
         if data.get("update_id"):
-            android_notification["tag"] = data["update_id"]
+            payload["tag"] = data["update_id"]
             apns["headers"] = {"apns-collapse-id": data["update_id"][:64]}
         return {
             "message": {
                 "token": token,
-                "notification": {"title": title, "body": body},
-                "data": {k: str(v) for k, v in data.items()},
-                "android": {"priority": "high", "notification": android_notification},
+                "data": payload,
+                "android": {"priority": "high"},
                 "apns": apns,
             }
         }

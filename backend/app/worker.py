@@ -111,6 +111,9 @@ async def every_minute(ctx) -> None:
     _run(jobs.mark_stuck_refunds_unknown)  # REV-A-7
     _run(jobs.whatsapp_sms_fallback)  # K-92
     _run(jobs.alarm_unassigned_legs)  # K-94
+    _run(jobs.watch_operations)  # K-101
+    _run(jobs.issue_return_coupons)  # K-98
+    _run(jobs.match_empty_legs)  # K-99
     # K-94: en sona; bakanlık yavaşsa süre bütçesi (uetds.SUBMIT_BUDGET) dolana dek sürer, öncekileri bekletmez.
     _run(jobs.submit_uetds)
 
@@ -130,6 +133,7 @@ async def evening(ctx) -> None:
 
 async def daily(ctx) -> None:
     _run(jobs.expire_documents)
+    _run(jobs.warn_expiring_documents)  # K-101
     _run(retention.purge)  # K-83 saklama süreleri
 
 

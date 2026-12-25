@@ -141,6 +141,7 @@ def build_daily_quote(db: Session, req: DailyQuoteInput, *, now: datetime) -> Qu
             duration_minutes=t.hours * 60,
             price=t.day_price,
             route_polyline=None,
+            price_eur=day_eur,
         )
         for i in range(req.days)
     )
@@ -180,7 +181,7 @@ MAX_DAY_KM = 3000
 @dataclass(frozen=True)
 class DayUsage:
     """Bir günün kullanımı. Saat başladı ve bitti olaylarından, km sürücünün beyanından. Aşım tam saate ve tam km'ye
-    yukarı yuvarlanır; tutar bilgi amaçlıdır (tahsil akışı yok)."""
+    yukarı yuvarlanır; tutarı personel onaylayınca müşteriye ödeme bağlantısı gider (K-103, `charges`)."""
 
     started_at: datetime | None
     finished_at: datetime | None
@@ -221,7 +222,7 @@ def report_day(db: Session, driver, leg, km_used: int, now: datetime) -> None:
     """Sürücü günün km'sini gün içinde ya da bittikten sonra 24 saat içinde girer (düzeltebilir)."""
     from app.errors import Conflict
     from app.models.enums import LegStatus, TripEventType
-    from app.services import audit
+    from app.services import audit, charges
 
     if not leg.booking.is_daily:
         raise DomainError("gün sonu kaydı yalnızca günlük kiralamada girilir", code="not_daily")
@@ -241,5 +242,7 @@ def report_day(db: Session, driver, leg, km_used: int, now: datetime) -> None:
     old = leg.day_km_used
     leg.day_km_used = km_used
     leg.day_reported_at = now
+    db.flush()
+    charges.sync_overage(db, leg)  # K-103: onay bekleyen aşım yeni km ile yenilenir
     audit.record(db, actor_id=driver.user_id, action="booking_leg.day_report", entity_type="booking_leg",
                  entity_id=leg.id, changes={"km_used": km_used, "previous": old})

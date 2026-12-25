@@ -14,8 +14,8 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from app.models import BookingLeg, TripUpdate
-from app.services import push_outbox
+from app.models import BookingLeg, Driver, TripUpdate
+from app.services import customer_texts, push_outbox
 
 class _Safe(dict):
     def __missing__(self, key: str) -> str:
@@ -52,6 +52,36 @@ CUSTOMER_TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "zh": ("您的司机已确定", "{driver} 将在您预订的每一天驾驶 {vehicle}（{plate}）为您服务。"),
         "ja": ("ドライバーが決まりました", "ご予約の全日程、{driver} が {vehicle}（{plate}）でご一緒します。"),
         "ko": ("기사님이 배정되었습니다", "{driver} 기사님이 예약하신 모든 날 {vehicle}({plate})로 함께합니다."),
+    },
+    # K-101: iş başka şoföre verildi (atanmış işte ya da yolda arıza nedeniyle).
+    "driver_replaced": {
+        "tr": ("Sürücünüz değişti", "Yeni sürücünüz {driver}, {vehicle} ({plate}). Ek ücret ödemezsiniz."),
+        "en": ("Your driver has changed", "Your new driver is {driver}, {vehicle} ({plate}). There is no extra charge."),
+        "de": ("Ihr Fahrer hat gewechselt", "Ihr neuer Fahrer ist {driver}, {vehicle} ({plate}). Es entstehen keine Mehrkosten."),
+        "ru": ("Ваш водитель изменился", "Ваш новый водитель: {driver}, {vehicle} ({plate}). Доплата не требуется."),
+        "es": ("Su conductor ha cambiado", "Su nuevo conductor es {driver}, {vehicle} ({plate}). Sin coste adicional."),
+        "fr": ("Votre chauffeur a changé", "Votre nouveau chauffeur est {driver}, {vehicle} ({plate}). Sans supplément."),
+        "it": ("Il suo autista è cambiato", "Il suo nuovo autista è {driver}, {vehicle} ({plate}). Nessun costo aggiuntivo."),
+        "pt": ("Seu motorista mudou", "Seu novo motorista é {driver}, {vehicle} ({plate}). Sem custo adicional."),
+        "ar": ("تم تغيير سائقك", "سائقك الجديد هو {driver} بسيارة {vehicle} ({plate}). لا توجد رسوم إضافية."),
+        "zh": ("您的司机已更换", "您的新司机是 {driver}，{vehicle}（{plate}）。不收取额外费用。"),
+        "ja": ("ドライバーが変更になりました", "新しいドライバーは {driver}、{vehicle}（{plate}）です。追加料金はかかりません。"),
+        "ko": ("기사님이 변경되었습니다", "새 기사님은 {driver} 기사님, {vehicle}({plate})입니다. 추가 요금은 없습니다."),
+    },
+    # K-101: alış saati geçti, sürücü hâlâ yola çıkmadı.
+    "driver_late": {
+        "tr": ("Sürücünüz gecikiyor", "Gecikme için özür dileriz. Ekibimiz ilgileniyor, kısa süre içinde bilgi vereceğiz."),
+        "en": ("Your driver is running late", "We are sorry for the delay. Our team is on it and will update you shortly."),
+        "de": ("Ihr Fahrer verspätet sich", "Wir entschuldigen uns für die Verspätung. Unser Team kümmert sich darum und meldet sich in Kürze."),
+        "ru": ("Ваш водитель задерживается", "Приносим извинения за задержку. Наша команда уже занимается этим и скоро сообщит новости."),
+        "es": ("Su conductor se retrasa", "Lamentamos el retraso. Nuestro equipo se está ocupando y le informará en breve."),
+        "fr": ("Votre chauffeur a du retard", "Nous sommes désolés pour ce retard. Notre équipe s'en occupe et vous informera rapidement."),
+        "it": ("Il suo autista è in ritardo", "Ci scusiamo per il ritardo. Il nostro team se ne sta occupando e la aggiornerà a breve."),
+        "pt": ("Seu motorista está atrasado", "Pedimos desculpas pelo atraso. Nossa equipe está cuidando disso e dará notícias em breve."),
+        "ar": ("سائقك متأخر", "نعتذر عن التأخير. فريقنا يتابع الأمر وسنوافيك بالمستجدات قريباً."),
+        "zh": ("您的司机晚点了", "对于延误我们深表歉意。我们的团队正在处理，会尽快通知您。"),
+        "ja": ("ドライバーが遅れています", "遅れまして申し訳ございません。担当チームが対応しており、まもなくご連絡します。"),
+        "ko": ("기사님이 늦어지고 있습니다", "지연되어 죄송합니다. 담당 팀이 확인 중이며 곧 안내해 드리겠습니다."),
     },
     "driver_en_route": {
         "tr": ("Sürücünüz yola çıktı", "{driver} alış noktasına geliyor. Tahmini varış {eta} dk."),
@@ -274,6 +304,8 @@ CUSTOMER_TEXTS: dict[str, dict[str, tuple[str, str]]] = {
     },
 }
 
+CUSTOMER_TEXTS.update(customer_texts.TEXTS)
+
 DRIVER_TEXTS: dict[str, tuple[str, str]] = {
     "customer_finished": ("Yolcu yolculuğu bitirdi", "{pickup} → {dropoff} tamamlandı. Hakedişiniz Kazanç'a eklendi."),
     "trip_cancelled": ("Yolculuk iptal edildi", "{pickup} → {dropoff}, {pickup_at}."),
@@ -284,6 +316,13 @@ DRIVER_TEXTS: dict[str, tuple[str, str]] = {
     "passenger_landed": ("{passenger} indi", "{pickup} alışı. Yolcu pasaport ve bagaj aşamasında."),
     "passenger_baggage": ("{passenger} bagajda", "{pickup} alışı. Birazdan çıkışta olacak."),
     "passenger_exiting": ("{passenger} çıkıyor", "{pickup} alışı. Yolcu karşılama alanına geliyor."),
+    "passenger_at_point": ("{passenger} buluşma noktasında", "{pickup} alışı. Yolcu buluşma noktasında sizi bekliyor."),
+    # K-99 boş dönüş
+    "empty_leg_ask": ("Dönüşünüzü dolduralım mı?", "{dropoff} dönüşünüze uyan bir iş çıkarsa yarım hakedişle size "
+                      "atayalım mı? Karar vermek için dokunun."),
+    "empty_leg_assigned": ("Dönüş işiniz hazır", "{pickup} → {dropoff}, {pickup_at}. Hakediş {amount} {currency}."),
+    "empty_leg_full_pay": ("Dönüş işiniz tam hakedişe çevrildi", "Önceki işiniz artık olmadığı için {pickup} → {dropoff} "
+                           "tam hakedişle sizde. Yapmak istemezseniz işi bırakabilirsiniz."),
     "trip_rated": ("Yolculuğunuz {stars}/5 puan aldı", "{pickup} → {dropoff}"),
     "tip_received": ("Bahşiş: {amount} {currency}", "{pickup} → {dropoff}. Komisyon düşülerek Kazanç'a eklendi."),
     # K-60 uçuş takibi. PRIV-04: uçuş numarası bildirime yazılmaz (yolculuk ekranında görünür).
@@ -291,6 +330,20 @@ DRIVER_TEXTS: dict[str, tuple[str, str]] = {
     "flight_landed": ("Uçuş indi", "{time} itibarıyla indi. {pickup} alışı."),
     "flight_cancelled": ("Uçuş iptal edildi", "{pickup} alışı. Operasyonla iletişime geçin."),
     "flight_diverted": ("Uçuş başka havalimanına yönlendirildi", "{pickup} alışı. Operasyonla iletişime geçin."),
+    # K-102, K-103 yolculukta değişiklik
+    "flight_changed": ("Uçuş bilgisi değişti", "{pickup} alışı, {pickup_at}. Yeni uçuşu yolculuk ekranında görün."),
+    "job_changed": ("İşinizde değişiklik var", "{pickup} → {dropoff}. Alış: {pickup_at}. Ayrıntı için dokunun."),
+    # K-101 şoför ve operasyon uyarıları
+    "depart_reminder": ("Yola çıkma vakti", "{pickup_at} alışına {minutes} dk kaldı ({pickup}). "
+                        "Yola çıkınca \"Yola çıktım\" düğmesine dokunun."),
+    "finish_reminder": ("Yolculuğu bitirmediniz", "{pickup} → {dropoff}. Yolcuyu bıraktıysanız yolculuğu bitirin."),
+    "job_reassigned": ("Bu iş sizden alındı", "{pickup} → {dropoff}, {pickup_at}. Artık bu işe gitmenize gerek yok."),
+    "release_rejected": ("İş sizde kalıyor", "{pickup} → {dropoff}, {pickup_at}. Sorununuz sürüyorsa operasyonu arayın."),
+    "job_clash": ("Sonraki işinize yetişemeyebilirsiniz", "Uçuş gecikti. {time} alışınız ({pickup}) için "
+                  "operasyonla görüşün."),
+    "new_job": ("Yeni iş: {pickup} → {dropoff}", "{pickup_at}, kazancınız {amount} {currency}. Ayrıntı için dokunun."),
+    "document_expiring": ("{document} süresi doluyor", "{days} gün kaldı ({date}). Yenisini yüklemezseniz iş "
+                          "alamazsınız."),
 }
 
 # PRIV-04: çağıran bu değerleri geçse de metne girmez (şablon değişse bile ikinci savunma).
@@ -328,23 +381,39 @@ def to_customer(db: Session, leg: BookingLeg, code: str, *, text_key: str | None
                         recipient_id=booking.customer_id, code=code, title=title, body=body, data=data)
     db.add(update)
     push_outbox.enqueue(db, booking.customer, code, title, body, {**data, "update_id": str(update.id)})
-    if not booking.customer.push_token:
-        # K-92: uygulaması olmayan müşteriye kritik bildirim WhatsApp (teslim edilemezse SMS) ile gider.
-        from app.services import customer_alerts
+    # K-92: uygulaması olmayan müşteriye kritik bildirim WhatsApp (teslim edilemezse SMS) ile gider. K-102: uygulaması
+    # olana yalnızca push onaylanmazsa gider.
+    from app.services import customer_alerts
 
-        customer_alerts.deliver(db, leg, code, text_key or code, dict(values))
+    customer_alerts.deliver(db, leg, code, text_key or code, dict(values), update_id=update.id)
     return update
 
 
-def to_driver(db: Session, leg: BookingLeg, code: str, **params: object) -> TripUpdate | None:
-    if leg.driver is None:
+def to_driver(db: Session, leg: BookingLeg, code: str, *, driver: Driver | None = None,
+              **params: object) -> TripUpdate | None:
+    """`driver`: bacağa atanmamış şoföre bildirim (K-101: havuzdaki yeni iş). Verilmezse bacağın şoförü."""
+    driver = driver or leg.driver
+    if driver is None:
         return None
     title_t, body_t = DRIVER_TEXTS[code]
     values = _values(leg, params)
     title, body = title_t.format_map(values)[:120], body_t.format_map(values)[:500]
     data = _data(leg, code)
     update = TripUpdate(id=uuid.uuid4(), booking_leg_id=leg.id, recipient_type="driver",
-                        recipient_id=leg.driver.id, code=code, title=title, body=body, data=data)
+                        recipient_id=driver.id, code=code, title=title, body=body, data=data)
     db.add(update)
-    push_outbox.enqueue(db, leg.driver, code, title, body, {**data, "update_id": str(update.id)})
+    push_outbox.enqueue(db, driver, code, title, body, {**data, "update_id": str(update.id)})
+    return update
+
+
+def to_driver_account(db: Session, driver: Driver, code: str, **params: object) -> TripUpdate:
+    """K-101: bir yolculuğa bağlı olmayan şoför bildirimi (ör. belge süresi)."""
+    title_t, body_t = DRIVER_TEXTS[code]
+    values = _Safe({k: str(v) for k, v in params.items() if k not in _PRIVATE_PARAMS})
+    title, body = title_t.format_map(values)[:120], body_t.format_map(values)[:500]
+    data = {"type": code}
+    update = TripUpdate(id=uuid.uuid4(), booking_leg_id=None, recipient_type="driver", recipient_id=driver.id,
+                        code=code, title=title, body=body, data=data)
+    db.add(update)
+    push_outbox.enqueue(db, driver, code, title, body, {**data, "update_id": str(update.id)})
     return update

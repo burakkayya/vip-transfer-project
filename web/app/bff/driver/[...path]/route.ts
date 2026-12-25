@@ -33,7 +33,7 @@ const handle = createBffHandler({
   cookiePath: "/bff/driver",
   allowed: ALLOWED,
   clientApp: "web-driver",
-  driverHost: true,
+  site: "driver",
   maxBody: (path) => (path === "driver/documents" || path === "driver/me/photo" ? UPLOAD_MAX : 16 * 1024),
   // Giriş her zaman sürücü hesabıyla yapılır; istemci amacı değiştiremez.
   rewriteLogin: (body) => {

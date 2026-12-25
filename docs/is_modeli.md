@@ -26,13 +26,15 @@ Uber'den farkı: taksimetre yoktur, fiyat önceden hesaplanır ve ödeme rezerva
 - Oran `commission_rules` tablosunda tanımlıdır.
 - Genel, bölge veya araç tipi bazında farklı oran tanımlanabilir.
 - Oranın değişmesi mevcut rezervasyonları etkilemez, yalnızca yeni rezervasyonlara uygulanır.
-- Örnek: 60 € toplam fiyat, %20 komisyon, 48 € sürücü payı (K-75).
+- Genel oran %25 (K-95; önce %20, K-75). Örnek: 60 € normal fiyat, 15 € komisyon, 45 € sürücü payı.
+- Paketler (K-104): **Standart** 60 €: 15 € kapora kartla, 45 € araçta şoföre nakit euro. **Plus** 66 €: tamamı kartla; sürücü payı yine 45 €, fark platformda kalır.
+- Otel kanalı (K-96): otel Plus fiyatını kartla öder, misafire kendi payıyla (varsayılan %10) satar.
 - Bahşiş toplam fiyata eklenir; komisyon bahşiş dahil toplamdan alınır (K-75).
 
 ## Eşleştirme
 
-- Anlık çağırma yoktur (K-91): mevzuat gereği rezervasyon alış saatinden en az 1 saat önce yapılır. Eski anlık eşleştirme kodu (uygun sürücülere teklif, ilk kabul eden atanır) durur ama kapalıdır.
-- Planlı: müşteri en az 1 saat sonrasına rezervasyon yapar, admin veya otomatik kural ile sürücü atanır ya da iş havuzundan sürücü alır.
+- Anlık çağırma yoktur (K-91): mevzuat gereği rezervasyon alış saatinden en az 2 saat önce yapılır (K-94). Eski anlık eşleştirme kodu (uygun sürücülere teklif, ilk kabul eden atanır) durur ama kapalıdır.
+- Planlı: müşteri en az 2 saat sonrasına rezervasyon yapar, admin veya otomatik kural ile sürücü atanır ya da iş havuzundan sürücü alır.
 - Sürücüye yalnızca karşılama için gerekli bilgiler (ad, uçuş numarası, karşılama noktası) gösterilir.
 
 ## Bölge

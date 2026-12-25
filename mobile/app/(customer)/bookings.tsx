@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { dateTime, money } from "@/lib/format";
 import { regionName } from "@/lib/airports";
 import { LOCALE, errorText, statusLabel, t } from "@/lib/i18n";
+import { isOffline, loadOfflineList, saveOfflineList } from "@/lib/offlineTrips";
 import type { Booking } from "@/lib/types";
 import { VEHICLE_IMAGE, vehicleName } from "@/lib/vehicles";
 
@@ -20,11 +21,24 @@ export default function Bookings() {
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
 
+  const [offlineAt, setOfflineAt] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     try {
-      setList(await api<Booking[]>("me/bookings"));
+      const items = await api<Booking[]>("me/bookings");
+      setList(items);
       setError(null);
+      setOfflineAt(null);
+      void saveOfflineList(items, (b) => b.booking_code);
     } catch (e) {
+      // K-102: internet yoksa cihazdaki şifreli kopya gösterilir (yalnızca açık yolculuklar).
+      const saved = isOffline(e) ? await loadOfflineList<Booking>() : null;
+      if (saved) {
+        setList(saved.items);
+        setOfflineAt(saved.at);
+        setError(null);
+        return;
+      }
       setError(errorText(e));
     }
   }, []);
@@ -43,6 +57,7 @@ export default function Bookings() {
       refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }}>
       <Segmented value={tab} onChange={setTab} options={[{ value: "upcoming", label: t("bookings.upcoming") }, { value: "past", label: t("bookings.past") }]} />
       <Alert text={error} />
+      {offlineAt ? <Alert tone="warn" text={t("offline.banner", { time: dateTime(offlineAt, LOCALE) })} /> : null}
       {list === null && !error && [0, 1, 2].map((i) => <Skeleton key={i} height={150} radius={22} />)}
       {list !== null && shown.length === 0 && (
         <Animated.View entering={FadeInDown.duration(400)} style={{ alignItems: "center", gap: 10, paddingVertical: 28, paddingHorizontal: 12 }}>
@@ -88,7 +103,8 @@ export default function Bookings() {
                   <T style={{ fontWeight: "600" }} numberOfLines={1}>{vehicleName(b.vehicle_type, LOCALE)}</T>
                 </Row>
                 <Row gap={6} style={{ flexWrap: "nowrap" }}>
-                  <T style={{ fontWeight: "800", fontSize: 17, letterSpacing: -0.3 }}>{money(b.total_amount, b.currency, LOCALE)}</T>
+                  {b.partner_name ? <T style={{ color: colors.muted, flexShrink: 1 }} numberOfLines={1}>{b.partner_name}</T>
+                    : <T style={{ fontWeight: "800", fontSize: 17, letterSpacing: -0.3 }}>{money(b.total_amount, b.currency, LOCALE)}</T>}
                   <Ionicons name="chevron-forward" size={18} color={colors.faint} style={rtlFlip("chevron-forward")} />
                 </Row>
               </Row>

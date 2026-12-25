@@ -95,10 +95,16 @@ p {
   line-height: 1;
 }
 
-.brand-name {
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  font-size: 0.92rem;
+.brand-mark {
+  width: 34px;
+  height: auto;
+  flex: none;
+}
+
+.brand-word {
+  width: 146px;
+  height: auto;
+  flex: none;
 }
 
 .brand-sub {

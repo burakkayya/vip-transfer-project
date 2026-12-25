@@ -1,13 +1,17 @@
-// Getaway logosu (web sitesindekiyle aynı).
+import { LOGO_MARK, LOGO_WORD } from "@/lib/logoPaths";
+
+// getawaytransfers logosu (web sitesindekiyle aynı, K-100).
 export default function Logo() {
   return (
-    <span className="brand">
-      <svg width={30} height={30} viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="8" fill="#0b0b0c" />
-        <path d="M21.75 11.18A7.5 7.5 0 1 0 23.5 16H16.5" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
+    <span className="brand" role="img" aria-label="Getaway Transfers Admin">
+      <svg className="brand-mark" viewBox={LOGO_MARK.viewBox} aria-hidden="true">
+        <path d={LOGO_MARK.wings} fill="currentColor" />
+        <path d={LOGO_MARK.pin} style={{ fill: "var(--accent)" }} />
       </svg>
-      <span className="brand-text">
-        <span className="brand-name">GETAWAY</span>
+      <span className="brand-text" aria-hidden="true">
+        <svg className="brand-word" viewBox={LOGO_WORD.viewBox}>
+          <path d={LOGO_WORD.path} fill="currentColor" />
+        </svg>
         <span className="brand-sub">ADMIN</span>
       </span>
     </span>

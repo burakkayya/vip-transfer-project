@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, SmallInteger, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, Money, created_at, str_enum, uuid_pk
@@ -47,6 +47,7 @@ class Payment(Base):
     recorded_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     note: Mapped[str | None] = mapped_column(String(500))
     # K-62: "booking" rezervasyon tahsilatı, "tip" yolculuk sonrası bahşiş (iade/iptal hesabına girmez).
+    # K-103: "charge" ek ödeme (BookingCharge). K-95: "cash" Standart pakette şoförün aldığı nakit (kart iadesine girmez).
     purpose: Mapped[str] = mapped_column(String(10), default="booking", server_default="booking")
 
     refunds: Mapped[list[Refund]] = relationship(back_populates="payment", lazy="selectin")
@@ -114,6 +115,32 @@ class DriverLedger(Base):
     created_at: Mapped[datetime] = created_at()
 
 
+class Coupon(Base):
+    """K-98: müşteriye bağlı, tek kullanımlık indirim kodu. `return` tek yön transfere dönüş kuponu, `apology` bizim
+    kaynaklı iptalde özür kuponu. `used_booking_id` rezervasyon açılınca dolar (services/coupons.py)."""
+
+    __tablename__ = "coupons"
+    __table_args__ = (
+        CheckConstraint("kind IN ('return', 'apology')", name="kind_values"),
+        CheckConstraint("percent BETWEEN 1 AND 50", name="percent_range"),
+        Index("uq_coupons_one_return", "source_booking_id", unique=True, postgresql_where=text("kind = 'return'")),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    code: Mapped[str] = mapped_column(String(12), unique=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    percent: Mapped[int] = mapped_column(SmallInteger)
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    source_booking_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bookings.id", ondelete="CASCADE"),
+                                                                index=True)
+    valid_until: Mapped[datetime]
+    used_booking_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bookings.id", ondelete="SET NULL"),
+                                                              index=True)
+    used_at: Mapped[datetime | None]
+    voided_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = created_at()
+
+
 class DriverReceivable(Base):
     """Sürücüden alınacak: nakit tahsil edilen işte şirket payı (tahsil edilen - sürücü hakedişi).
 
@@ -162,3 +189,53 @@ class Invoice(Base):
     )
     issued_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = created_at()
+    # K-103: ek ödemenin faturası (boşsa rezervasyonun kendi faturası).
+    charge_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("booking_charges.id"))
+
+
+class BookingChargeShare(Base):
+    """Birden çok yolculuğu kapsayan farkın (araç tipi değişikliği) yolculuk payı: iade ve şoför payı buna göredir."""
+
+    __tablename__ = "booking_charge_shares"
+
+    charge_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("booking_charges.id", ondelete="CASCADE"), primary_key=True)
+    booking_leg_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("booking_legs.id", ondelete="CASCADE"),
+                                                      primary_key=True, index=True)
+    amount: Mapped[Decimal] = mapped_column(Money)
+    ledger_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("driver_ledger.id"))
+
+
+class BookingCharge(Base):
+    """K-103: rezervasyona sonradan eklenen ödeme (günlük kiralamada paket aşımı, değişikliğin fiyat farkı)."""
+
+    __tablename__ = "booking_charges"
+    __table_args__ = (
+        CheckConstraint("kind IN ('daily_overage', 'change_difference')", name="kind_values"),
+        CheckConstraint("status IN ('onay_bekliyor', 'odeme_bekliyor', 'odendi', 'iptal', 'iade')",
+                        name="status_values"),
+        CheckConstraint("amount > 0", name="positive_amount"),
+        Index("uq_booking_charges_one_overage", "booking_leg_id", unique=True,
+              postgresql_where=text("kind = 'daily_overage'")),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    booking_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bookings.id", ondelete="CASCADE"), index=True)
+    booking_leg_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("booking_legs.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(16))
+    amount: Mapped[Decimal] = mapped_column(Money)
+    currency: Mapped[Currency] = mapped_column(str_enum(Currency))
+    # Aşımın dökümü (yalnızca günlük kiralama).
+    extra_hours: Mapped[int | None]
+    extra_km: Mapped[int | None]
+    note: Mapped[str | None] = mapped_column(String(500))
+    # Son açılan ödeme; ödendiyse tahsilatın kendisi.
+    payment_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("payments.id"), index=True)
+    ledger_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("driver_ledger.id"))
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime | None]
+    paid_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = created_at()
+
+    # Boşsa ek ödemenin tamamı `booking_leg_id` yolculuğunundur.
+    shares: Mapped[list[BookingChargeShare]] = relationship(cascade="all, delete-orphan")

@@ -13,6 +13,10 @@ const QUOTE = {
   vehicle_type_code: "minivan", package: "tam", days: 1, hours_per_day: 10, km_per_day: 250, day_price: "170.00",
   price: "170.00", total: "170.00", currency: "EUR", extra_hour_price: "20.00", extra_km_price: "0.80",
   schedule: [{ day: 1, start_at: "2030-01-02T06:00:00Z", price: "170.00" }],
+  packages: [
+    { code: "standard", total: "170.00", card_amount: "42.50", cash_amount: "127.50", plan_fee: "0.00", discount: "0.00", currency: "EUR" },
+    { code: "plus", total: "187.00", card_amount: "187.00", cash_amount: "0.00", plan_fee: "17.00", discount: "0.00", currency: "EUR" },
+  ],
 };
 
 test("plan step has no axe violations and the menu links to it", async ({ page }) => {

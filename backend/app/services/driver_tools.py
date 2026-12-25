@@ -19,7 +19,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import commission
+from app import commission, packages
 from app.config import get_settings
 from app.errors import Conflict, DomainError, NotFound
 from app.localtime import LOCAL_TZ, local_date
@@ -64,7 +64,10 @@ def no_show_after(leg: BookingLeg) -> datetime | None:
     if leg.arrived_at is None:
         return None
     s = get_settings()
-    wait = s.no_show_wait_airport_minutes if is_airport_pickup(leg) else s.no_show_wait_minutes
+    if leg.booking.payment_plan == packages.PLUS:
+        wait = s.plus_wait_airport_minutes if is_airport_pickup(leg) else s.plus_wait_minutes
+    else:
+        wait = s.no_show_wait_airport_minutes if is_airport_pickup(leg) else s.no_show_wait_minutes
     unlock = max(leg.arrived_at, expected_at(leg)) + timedelta(minutes=wait)
     if leg.passenger_status_at is not None and leg.passenger_status_at >= leg.arrived_at:
         # Yolcu yoldayken ("bagajda", "çıkıyor") bekleme uzar.
@@ -94,6 +97,9 @@ def mark_no_show(db: Session, driver: Driver, leg: BookingLeg, at: Point, now: d
         raise NotFound("yolculuk bulunamadı")
     if leg.status is not LegStatus.ARRIVED:
         raise Conflict("önce alış noktasına vardığınızı bildirin", code="invalid_transition")
+    if leg.relay_at is not None:
+        # K-101: yolda kalan araçtan alınacak yolcu; bulunamıyorsa operasyon karar verir.
+        raise Conflict("yolcu yolda kalan araçta; operasyonla iletişime geçin", code="relay_trip")
     if flight_unverified(leg):
         raise Conflict("uçuşun inişi doğrulanamadı; operasyonla iletişime geçin", code="flight_unverified")
     radius = pickup_radius_m(leg)

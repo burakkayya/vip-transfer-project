@@ -1,0 +1,100 @@
+/* K-96 otel paneli: sürücü panelinin (dp-*) üzerine yalnızca bu panele özgü parçalar. */
+
+.ot-who {
+  display: grid;
+  gap: 2px;
+  text-align: end;
+}
+
+.ot-guest-view {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.ot-guest-view input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--ink);
+}
+
+.ot-prices {
+  display: grid;
+  gap: 2px;
+}
+
+.vehicle-price .ot-prices {
+  text-align: end;
+}
+
+.ot-sale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.vehicle-price .ot-sale {
+  justify-content: flex-end;
+}
+
+.ot-sale strong {
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+}
+
+.ot-cost {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.ot-total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.ot-total > div {
+  display: grid;
+  gap: 2px;
+}
+
+.ot-pair {
+  display: contents;
+}
+
+.ot-pair dd {
+  display: grid;
+  gap: 2px;
+}
+
+.ot-narrow {
+  max-width: 460px;
+}
+
+@media (max-width: 760px) {
+  .ot-who {
+    text-align: start;
+  }
+
+  .vehicle-price .ot-prices {
+    text-align: start;
+  }
+
+  .vehicle-price .ot-sale {
+    justify-content: flex-start;
+  }
+}
+
+#ot-guest,
+#ot-cars {
+  scroll-margin-top: 110px;
+}

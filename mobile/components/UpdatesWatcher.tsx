@@ -8,6 +8,8 @@ import { AppState, Platform } from "react-native";
 import { api } from "@/lib/api";
 import { VARIANT } from "@/lib/config";
 import { isActiveChat, presentedUpdateIds, registerPushToken, setupNotifications, showLocal } from "@/lib/notify";
+import { flushPendingArrival } from "@/lib/pendingArrival";
+import { ackUpdates } from "@/lib/pushAck";
 import { parseBookingCode, parseLegId } from "@/lib/routeParams";
 import { useSession } from "@/lib/session";
 import { storage } from "@/lib/storage";
@@ -74,6 +76,7 @@ export default function UpdatesWatcher() {
 
     async function poll() {
       if (stopped) return;
+      if (VARIANT === "driver") void flushPendingArrival().catch(() => undefined); // K-102: bağlantı gelince "Vardım"
       try {
         if (cursor.current === null) {
           cursor.current = (await storage.get(CURSOR_KEY)) ?? new Date(Date.now() - FIRST_RUN_WINDOW_MS).toISOString();
@@ -82,13 +85,16 @@ export default function UpdatesWatcher() {
         const items = await api<TripUpdate[]>(`${path}?after=${encodeURIComponent(cursor.current)}`);
         // Push olarak çekmeceye düşmüş olaylar yeniden gösterilmez (ikinci kez ses/titreşim olmasın).
         const presented = items.some((u) => !seen.current.has(u.id)) ? await presentedUpdateIds() : new Set<string>();
+        const handledIds: string[] = [];
         for (const u of items) {
           if (seen.current.has(u.id)) continue;
           seen.current.add(u.id);
+          handledIds.push(u.id);
           if (presented.has(u.id)) continue;
           if (u.code === "new_message" && isActiveChat(u.data)) continue;
           await showLocal(u.title, u.body, { ...u.data, update_id: u.id }, u.id);
         }
+        void ackUpdates(handledIds); // K-102: gösterilen haber WhatsApp/SMS ile ayrıca gitmez
         if (items.length) {
           cursor.current = items[items.length - 1].created_at;
           await storage.set(CURSOR_KEY, cursor.current);

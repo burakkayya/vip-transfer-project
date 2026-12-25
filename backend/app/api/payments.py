@@ -12,7 +12,7 @@ from app.config import DEV_ENVS, get_settings
 from app.errors import DomainError, NotFound
 from app.models import Booking, Payment
 from app.models.enums import PaymentProviderCode
-from app.providers.payments import FakeProvider, get_payment_provider, result_path
+from app.providers.payments import FakeProvider, get_payment_provider, PARTNER_RESULT, result_path
 from app.services import payments
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -91,8 +91,9 @@ _FAKE_DONE = """<!doctype html><html lang="tr"><meta charset="utf-8"><title>{tit
 
 
 def _frame_headers() -> dict[str, str]:
-    """Sahte sayfa yalnızca müşteri sitesinin iFrame'inde açılabilir."""
-    return {"Content-Security-Policy": f"frame-ancestors {get_settings().public_web_url}"}
+    """Sahte sayfa yalnızca müşteri sitesinin ve otel panelinin (K-96) iFrame'inde açılabilir."""
+    s = get_settings()
+    return {"Content-Security-Policy": f"frame-ancestors {s.public_web_url} {s.public_partner_url}"}
 
 
 def _fake_provider() -> FakeProvider:
@@ -131,5 +132,7 @@ async def fake_complete(oid: str, request: Request, db: DbSession, now: Now):
     booking = db.get(Booking, payment.booking_id)
     locale = booking.locale if booking is not None else None
     url = f"{get_settings().public_web_url}{result_path(payment.purpose, locale)}?status={result}"
+    if booking is not None and booking.partner_id is not None and payment.purpose != "tip":  # K-96
+        url = f"{get_settings().public_partner_url}{PARTNER_RESULT}?status={result}"
     title = "Ödeme tamamlandı" if result == "ok" else "Ödeme reddedildi"
     return HTMLResponse(_FAKE_DONE.format(url=url, title=title), headers=_frame_headers())

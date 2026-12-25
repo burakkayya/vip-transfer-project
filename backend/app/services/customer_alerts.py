@@ -1,5 +1,9 @@
 """K-92: uygulaması olmayan müşteriye yolculuk bildirimi (WhatsApp, teslim edilemezse SMS).
 
+K-102: uygulaması olan müşteriye önce push gider ve ileti `push_wait` olarak bekletilir. Uygulama bildirimi
+gösterdiğini `push_ack_minutes` içinde onaylarsa (`POST /me/updates/ack`) satır silinir; onaylamazsa ya da push
+gönderilemezse aynı içerik aşağıdaki sırayla gider (telefon çevrimdışı ya da bildirimler kapalı olabilir).
+
 Web'den rezervasyon yapıp uygulamayı indirmeyen müşterinin push jetonu yoktur; yolculuk bildirimleri (K-51) ona
 ulaşmaz. Karşılama için kritik bildirimler (sürücü belli oldu, sürücü kartı, yola çıktı, geldi, buluşma rehberi,
 rötar, sizi bulamadık, sürücü yazdı) bu müşteriye:
@@ -29,7 +33,7 @@ import uuid
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import event, select
+from sqlalchemy import delete, event, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -45,7 +49,10 @@ log = logging.getLogger(__name__)
 OFFLINE_KEYS = (
     "driver_assigned", "daily_driver_assigned_all", "driver_card", "driver_en_route", "driver_en_route_noeta",
     "driver_arrived", "meeting_guide", "flight_delay_customer", "flight_delay_customer_unassigned", "no_show",
-    "new_message",
+    "new_message", "driver_replaced", "driver_late", "flight_cancelled_customer", "flight_diverted_customer",
+    "flight_no_missing", "booking_changed", "booking_cancelled", "booking_cancelled_norefund",
+    "booking_cancelled_partner",
+    "booking_cancelled_by_us", "booking_cancelled_by_us_plain", "return_coupon", "overage_charge", "change_charge", "extra_passengers_form",
 )
 # Uygulama metni "uygulamayı açın" diyen bildirimlerin WhatsApp/SMS metni (bağlantı web'e açılır).
 OFFLINE_TEXT = {"new_message": "new_message_offline"}
@@ -153,14 +160,15 @@ def _recent_message_alert(db: Session, leg: BookingLeg, now: datetime) -> bool:
 
 
 def deliver(db: Session, leg: BookingLeg, code: str, key: str, values: dict[str, str],
-            now: datetime | None = None) -> OutboundMessage | None:
-    """Push jetonu olmayan müşteriye kritik bildirimi kuyruğa alır; commit sonrası WhatsApp ya da SMS ile gider."""
+            now: datetime | None = None, update_id: uuid.UUID | None = None) -> OutboundMessage | None:
+    """Kritik bildirimi kuyruğa alır; commit sonrası WhatsApp ya da SMS ile gider. Push jetonu olan müşteride ileti
+    push onayını bekler (`update_id`: push'un `trip_updates` kaydı)."""
     if key not in OFFLINE_KEYS:
         return None
     booking = leg.booking
     customer = booking.customer
     phone = customer.user.phone if customer.user is not None else None
-    if not phone or customer.push_token:
+    if not phone or (customer.push_token and update_id is None):
         return None
     now = now or datetime.now(timezone.utc)
     if code == "new_message" and _recent_message_alert(db, leg, now):
@@ -169,7 +177,8 @@ def deliver(db: Session, leg: BookingLeg, code: str, key: str, values: dict[str,
     values = {**values, "booking_code": booking.booking_code, "link": notifications.booking_url(booking),
               "help": support_contacts.contact_text(db)}
     msg = OutboundMessage(id=uuid.uuid4(), customer_id=customer.id, booking_leg_id=leg.id, code=code,
-                          phone_index=blind_index(phone), status="queued",
+                          phone_index=blind_index(phone), status="push_wait" if customer.push_token else "queued",
+                          trip_update_id=update_id if customer.push_token else None,
                           sms_text=_sms_text(key, locale, values, db), created_at=now, updated_at=now)
     if wa.enabled():
         language = template_language(locale)
@@ -179,8 +188,26 @@ def deliver(db: Session, leg: BookingLeg, code: str, key: str, values: dict[str,
     else:
         msg.channel = "sms"
     db.add(msg)
-    db.info.setdefault(_KEY, []).append(msg.id)
+    if msg.status == "queued":
+        db.info.setdefault(_KEY, []).append(msg.id)
     return msg
+
+
+def confirm_push(db: Session, customer_id: uuid.UUID, update_ids: list[uuid.UUID]) -> None:
+    """Uygulama bildirimi gösterdi: bekleyen WhatsApp/SMS yedeği silinir."""
+    db.execute(delete(OutboundMessage).where(
+        OutboundMessage.customer_id == customer_id, OutboundMessage.status == "push_wait",
+        OutboundMessage.trip_update_id.in_(update_ids)).execution_options(synchronize_session=False))
+
+
+def push_failed(db: Session, update_id: uuid.UUID, now: datetime) -> None:
+    """Push hiç gönderilemedi: onay beklenmeden yedek kanala geçilir (commit sonrası)."""
+    msg = db.scalar(select(OutboundMessage).where(OutboundMessage.trip_update_id == update_id,
+                                                  OutboundMessage.status == "push_wait")
+                    .with_for_update(skip_locked=True))
+    if msg is not None:
+        msg.status, msg.created_at = "queued", now
+        db.info.setdefault(_KEY, []).append(msg.id)
 
 
 @event.listens_for(Session, "after_commit")
@@ -268,6 +295,17 @@ def run_fallbacks(db: Session, now: datetime) -> int:
     """Dakikalık iş: kaybolan kuyruk gönderimleri ile süresinde teslim edilmeyen ya da teslim edilemeyen WhatsApp
     iletilerinin SMS yedeği. Satırlar `skip_locked` ile alınır (arka plan gönderimi ve teslim bildirimiyle yarışmaz)."""
     count = 0
+    ack_wait = timedelta(minutes=get_settings().push_ack_minutes)
+    for msg in db.scalars(select(OutboundMessage).where(
+            OutboundMessage.status == "push_wait", OutboundMessage.created_at <= now - ack_wait)
+            .order_by(OutboundMessage.created_at).limit(BATCH).with_for_update(skip_locked=True)).all():
+        if msg.created_at <= now - FALLBACK_MAX_AGE:
+            db.delete(msg)  # bilgi bayatladı
+            continue
+        msg.created_at = now  # SMS yedeğinin süresi WhatsApp'ın gönderildiği andan sayılır
+        _process(db, msg, now)
+        count += 1
+    db.flush()
     for msg in db.scalars(select(OutboundMessage).where(
             OutboundMessage.status == "queued", OutboundMessage.created_at <= now - QUEUED_GRACE,
             OutboundMessage.created_at > now - FALLBACK_MAX_AGE)

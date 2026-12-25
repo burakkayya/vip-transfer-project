@@ -68,11 +68,13 @@ def test_fcm_sends_v1_message_and_caches_access_token(credentials, monkeypatch):
     assert kw["headers"]["Authorization"] == "Bearer ya29.test"
     msg = kw["json"]["message"]
     assert msg["token"] == "tok-1"
-    assert msg["notification"] == {"title": "Sürücünüz geldi", "body": "Vito · 07 GA 001"}
+    # K-102: yalnızca veri iletisi; uygulama kapalıyken de arka plan görevi çalışır ve bildirimi onaylar.
+    assert "notification" not in msg and "notification" not in msg["android"]
     assert msg["android"]["priority"] == "high"
-    assert msg["android"]["notification"]["channel_id"] == "trip"
-    assert msg["android"]["notification"]["tag"] == "u1"
-    assert "tag" not in http.calls[2][1]["json"]["message"]["android"]["notification"]
+    assert msg["data"] == {"type": "driver_arrived", "update_id": "u1", "title": "Sürücünüz geldi",
+                           "message": "Vito · 07 GA 001", "channelId": "trip", "tag": "u1"}
+    assert msg["apns"]["payload"]["aps"]["alert"] == {"title": "Sürücünüz geldi", "body": "Vito · 07 GA 001"}
+    assert "tag" not in http.calls[2][1]["json"]["message"]["data"]
 
 
 def test_fcm_unregistered_token_and_other_errors(credentials, monkeypatch):

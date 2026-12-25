@@ -2,7 +2,20 @@
 
 En yeni üstte. Her değişiklikte ilgili `.md` dosyaları da güncellenir.
 
+## 2026-12-25
+
+- K-96 otel paneli: backend, web paneli (`partners.` alan adı), admin "Partner oteller" sayfası ve misafir görünümü yazıldı, tarayıcıda uçtan uca denendi. Misafire gönderilecek özet metninden tutar kaldırıldı, otel rezervasyonunda misafire ödeme SMS'i engellendi. Yeni testler: `tests/test_k96_partners.py`, `web/e2e/partner-portal.spec.ts`. 
+- **Boşluklar ve bekleyen özellikler geliştirildi.** Kullanıcının tek tek seçtiği maddeler: K-95 ve K-104 (Standart ve Plus paketi, %25 komisyon), K-97 (buluşma noktası), K-98 (dönüş kuponu), K-99 (boş dönüş), K-101 (şoför ve operasyon uyarıları), K-102 (müşteri haberleri, WhatsApp/SMS yedeği, internetsiz kullanım), K-103 (değişiklik, yolculuk başına iptal, ek yolcu, günlük aşım). Migration 0031-0037; her modülün testi `backend/tests/test_k9*.py`, `test_k10*.py`.
+- **Bağımsız inceleme (2 `code-reviewer`): 15 bulgu, 1'i kritik, hepsi düzeltildi.** Kritik: şirket kaynaklı iptalde tamamlanmış gidişin parası da iade ediliyordu. Diğerleri: nakdi önceden alınmış günlerin iptali ve gelmeme kaydı, ek ödemenin yolculuklara bölünmesi (`booking_charge_shares`), aynı değişikliğin iki kez kaydedilmesi, migration geri alma, otel vergi numarasının şifrelenmesi, denetim kaydındaki fatura bilgisi, otel hesabı eklerken başka hesapların anlaşılması, veri dökümünde ödenmemiş otel rezervasyonu ve eksik alıcılar, boş dönüş ilçesinin silinmesi, web vekilinde `PUT` (uçuş numarası kaydı 405 alıyordu). Geri alma ve yeniden yükseltme dolu test veritabanında denendi.
+- **Yasal metinler 1.1 (12 dil, taslak).** Aydınlatma, iptal ve iade, mesafeli satış ve çerez metinleri projenin son haline göre yeniden yazıldı. "Pasaport bilgisi tutulmaz" ifadesi kaldırıldı; yolcu kimliği, U-ETDS, WhatsApp, maskeli arama, otel kanalı, saklama süreleri ve sürücü bölümü eklendi. Hukukçu onayı bekler; yeni sorular `hukukcu_sorulari.md` 18, 20, 21, 22.
+- **Özet kutusunda para birimi düzeltildi.** Türk müşteri Standart paketi seçince lira teklif satırı euro toplamın yanında duruyordu; artık yalnızca seçilen paketin para birimi görünür (transfer ve günlük kiralama).
+- **Test durumu:** backend 918 test (Python 3.10'da bilinen 2 "Z" hatası dışında geçti, CI 3.12 kullanır), mobil 177, web Playwright (paket zorunluluğuna göre güncellendi). Mobil uygulama gerçek telefonda, admin ekranları tarayıcıda uçtan uca denenmedi.
+- **Gerçek hayat senaryoları dokümanı.** `gercek_hayat_senaryolari.md`: müşteri ve şoför gözünden 71 durum, koddan doğrulanmış bugünkü davranış (31 çalışıyor, 13 dış kurulum bekliyor, 22 boşluk, 5 henüz yapılmadı). Boşluklar `acik_konular.md`'ye eklendi. Kod değişmedi.
+
 ## 2026-12-22
+
+- **Görsel kalitesi.** Sitede, mobil uygulamada ve admin girişinde kullanılan fotoğraflar Real-ESRGAN ile yeniden büyütüldü (hizmet kartları 960 → 2880 px, araçlar 1500 → 2400 px, yandan Vito 870 → 2610 px, kıyı 1600 → 3200 px, giriş 3168 → 3840 px); renkler özgün görselle eşitlendi. `next/image` kalitesi 75 → 90; kıyı görseli telefonda da tam çözünürlükte iniyor. Tasarım ve yerleşim değişmedi.
+- **Yeni logo: papyon (K-100).** Kullanıcı üç tur öneriden "Buluşma noktası"nı seçti: papyonun düğümü konum iğnesi, yanında `getawaytransfers` yazısı. Site (üst ve alt bilgi, sürücü paneli), admin, mobil giriş ekranı ve havalimanı karşılama tabelasına kondu. Site simgesi, `apple-touch-icon`, mobil uygulama simgesi (iOS, Android uyarlanabilir ve tek renk) ve Android bildirim simgesi eklendi. Ana dosyalar `docs/logo/`, çizim verisi `lib/logoPaths.ts` (üç uygulamada aynı). Koyu zemindeki iğne rengi `champagne-brass-on-dark` adıyla `DESIGN.md`'ye eklendi, token dosyaları yeniden üretildi.
 
 - **pip-audit istisnası.** Yeni yayımlanan CVE-2026-137940 (Pillow 13.0.0, `ImageMath` çökmesi) için düzeltilmiş sürüm yok; backend `ImageMath` kullanmadığından `security.yml` taramasında yalnızca bu açık yok sayılır. Yamalı sürüm çıkınca kaldırılacak (`acik_konular.md`).
 

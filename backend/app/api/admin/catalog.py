@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field, model_validator
@@ -253,6 +253,8 @@ class PolicyIn(BaseModel):
     name: str = Field(max_length=100)
     tiers: list[TierIn] = Field(min_length=1, max_length=10)
     valid_from: datetime | None = None
+    # K-104: "plus" yalnızca Plus paketine uygulanır.
+    plan: Literal["plus"] | None = None
 
     @model_validator(mode="after")
     def _has_zero_tier(self):
@@ -265,7 +267,7 @@ class PolicyIn(BaseModel):
 
 
 def _policy_row(p: CancellationPolicy) -> dict:
-    return {**_row(p, "id", "name", "valid_from", "is_active", "created_at"),
+    return {**_row(p, "id", "name", "valid_from", "is_active", "created_at", "plan"),
             "tiers": [{"hours_before_pickup": t.hours_before_pickup, "refund_percent": t.refund_percent}
                       for t in p.tiers]}
 
@@ -279,7 +281,7 @@ def list_policies(staff: OpsStaff, db: DbSession):
 @router.post("/cancellation-policies", status_code=201)
 def create_policy(body: PolicyIn, staff: AdminOnly, db: DbSession, ip: ClientIp, now: Now):
     """Yeni politika yalnızca yeni rezervasyonlara uygulanır; mevcutlar dondurulmuş politikayı kullanır."""
-    p = CancellationPolicy(name=body.name, valid_from=body.valid_from or now,
+    p = CancellationPolicy(name=body.name, valid_from=body.valid_from or now, plan=body.plan,
                            tiers=[CancellationPolicyTier(**t.model_dump()) for t in body.tiers])
     db.add(p)
     db.flush()
@@ -428,6 +430,25 @@ def _check_document_list(key: str, value: Any) -> None:
             raise DomainError(f"{item} bu listeye eklenemez", code="invalid_setting_value")
 
 
+# Tam sayı ayarların sınırları: (alt, üst, birim).
+_INT_RANGES = {
+    "unassigned_early_alarm_hours": (4, 72, "saat"),
+    "depart_reminder_minutes": (30, 240, "dakika"),
+    "depart_alarm_minutes": (10, 180, "dakika"),
+    "finish_reminder_minutes": (10, 240, "dakika"),
+    "finish_alarm_minutes": (30, 720, "dakika"),
+    "driver_free_release_hours": (2, 168, "saat"),
+    "new_job_urgent_hours": (2, 72, "saat"),
+    "return_coupon_percent": (0, 50, "yüzde"),
+    "apology_coupon_percent": (0, 50, "yüzde"),
+    "return_coupon_delay_hours": (1, 72, "saat"),
+    "empty_leg_radius_km": (1, 50, "km"),
+    "empty_leg_min_minutes": (15, 120, "dakika"),
+    "empty_leg_max_minutes": (30, 360, "dakika"),
+    "empty_leg_home_km": (5, 100, "km"),
+    "empty_leg_share_percent": (10, 100, "yüzde"),
+}
+
 _OVERRIDE_KEYS = ("price_override_min_percent", "price_override_max_percent")
 
 
@@ -475,6 +496,10 @@ def put_setting(key: str, body: SettingIn, staff: AdminOnly, db: DbSession, ip: 
         raise DomainError("U-ETDS bildirim süresi 60-1440 dakika arasında olmalı", code="invalid_setting_value")
     if key == "unassigned_alarm_hours" and not 2 <= body.value <= 24:
         raise DomainError("sürücüsüz iş alarmı 2-24 saat arasında olmalı", code="invalid_setting_value")
+    if key in _INT_RANGES:
+        lo, hi, unit = _INT_RANGES[key]
+        if not lo <= body.value <= hi:
+            raise DomainError(f"değer {lo}-{hi} {unit} arasında olmalı", code="invalid_setting_value")
     _check_override_percents(db, key, body.value)
     value = _check_support_value(key, body.value)
     system_settings.put(db, key, value, staff.id, ip)

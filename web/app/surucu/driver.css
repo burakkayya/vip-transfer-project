@@ -764,3 +764,12 @@ body.dp > main {
     break-before: avoid;
   }
 }
+
+.dp button.text-link {
+  font: inherit;
+  font-weight: 600;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}

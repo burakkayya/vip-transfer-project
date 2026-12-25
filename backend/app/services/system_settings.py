@@ -20,6 +20,18 @@ DEFAULTS: dict[str, Any] = {
     "uetds_submit_before_minutes": 120,
     # K-94: alışa bu kadar saat kala hâlâ sürücüsü atanmamış rezervasyon için operasyona alarm.
     "unassigned_alarm_hours": 3,
+    # K-101: şoförü olmayan iş için ilk (erken) alarm; ikincisi `unassigned_alarm_hours`.
+    "unassigned_early_alarm_hours": 12,
+    # K-101 gecikme: alışa bu kadar dakika kala yola çıkmamış şoföre hatırlatma, sonra personele alarm.
+    "depart_reminder_minutes": 90,
+    "depart_alarm_minutes": 45,
+    # K-101 bitirilmeyen yolculuk: tahmini varıştan sonra şoföre hatırlatma ve personele alarm (dakika).
+    "finish_reminder_minutes": 30,
+    "finish_alarm_minutes": 120,
+    # K-101: alışa bundan fazla varsa şoför işi kendisi bırakır; azsa personele istek gider.
+    "driver_free_release_hours": 24,
+    # K-101: gece (23:00-07:00) yalnızca alışı bu kadar saat içinde olan yeni iş bildirilir.
+    "new_job_urgent_hours": 12,
     # K-29: günlük kiralama ilk günün başlangıcından en az kaç saat önce alınır (sürücü planlaması için).
     "daily_min_lead_hours": 24,
     # K-79: günlük kiralama gününden önce ve sonra sürücünün başka işe başlamadan dinlenme süresi (saat).
@@ -29,11 +41,24 @@ DEFAULTS: dict[str, Any] = {
     # Sınır dışı tutarı yalnızca admin rolü girebilir.
     "price_override_min_percent": 50,
     "price_override_max_percent": 150,
+    # K-104: Standart ve Plus paketi. Kapalıysa tek fiyat (tamamı kartla) sunulur.
+    "payment_packages_enabled": True,
+    # K-98 kuponları: yüzde (0 kapatır) ve dönüş kuponunun ödeme sonrası gecikmesi.
+    "return_coupon_percent": 5,
+    "return_coupon_delay_hours": 3,
+    "apology_coupon_percent": 5,
+    # K-99 boş dönüş: açık mı, yeni alışın bırakışa uzaklığı, varıştan sonraki süre aralığı, eve yakınlık, şoför payı.
+    "empty_leg_enabled": True,
+    "empty_leg_radius_km": 15,
+    "empty_leg_min_minutes": 30,
+    "empty_leg_max_minutes": 120,
+    "empty_leg_home_km": 30,
+    "empty_leg_share_percent": 50,
     # Ödenmeyen rezervasyon kaç dakika sonra iptal edilir.
     "pending_payment_minutes": 30,
     "try_rounding_step": 5,
-    "kvkk_disclosure_version": "1.0",
-    "distance_sales_version": "1.0",
+    "kvkk_disclosure_version": "1.1",
+    "distance_sales_version": "1.1",
     # K-78: sürücü detayları ve araç detayları (admin ayarlardan değiştirebilir).
     "required_driver_documents": [
         DocumentType.PERSONAL_ID.value,

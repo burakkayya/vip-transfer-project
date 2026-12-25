@@ -2,7 +2,8 @@
 
 - Buluşma rehberi: havalimanı (ve terminal) başına fotoğraflı adımlar, müşterinin dilinde. Uçuş inince
   (K-60), yolcu "İndim" deyince ya da sürücü "Vardım" deyince müşteriye bir kez bildirilir.
-- Yolcu durumu: "İndim / Bagajdayım / Çıkıyorum" tek dokunuşla sürücüye gider.
+- Buluşma noktası (K-97): terminal başına koordinat ve kısa ad; personel onaylayınca müşteri ve sürücü görür.
+- Yolcu durumu: "İndim / Bagajdayım / Çıkıyorum / Buluşma noktasındayım" tek dokunuşla sürücüye gider.
 - Sürücü kartı: fotoğraf, diller, araç, renk ve plaka alıştan bir gün önce müşteriye bildirilir.
 - Girişsiz takip bağlantısı: müşteri paylaşır, karşılayan yakını uygulamasız izler. Bağlantı yalnızca
   durum, sürücünün adı, araç ve konumu gösterir; telefon, adres ve ödeme bilgisi göstermez.
@@ -26,7 +27,8 @@ from app.models.enums import BookingStatus, LegStatus, RegionType
 from app.services import trip_updates
 
 # Yolcu durumu ve sürücüye giden bildirim kodu.
-PASSENGER_STATUSES = {"indi": "passenger_landed", "bagajda": "passenger_baggage", "cikiyor": "passenger_exiting"}
+PASSENGER_STATUSES = {"indi": "passenger_landed", "bagajda": "passenger_baggage", "cikiyor": "passenger_exiting",
+                      "noktada": "passenger_at_point"}
 # Yolcu durumu alıştan en çok bu kadar önce bildirilebilir (önceki günün işine yanlışlıkla gitmesin).
 STATUS_EARLIEST = timedelta(hours=12)
 PRE_PICKUP = (LegStatus.ASSIGNED, LegStatus.EN_ROUTE, LegStatus.ARRIVED)
@@ -60,7 +62,17 @@ def localized(guide: MeetingGuide, lang: str) -> dict:
              "photo_path": f"/api/v1/meeting-guides/{guide.id}/photos/{i}" if step.get("photo_key") else None}
             for i, step in enumerate(guide.steps or [])
         ],
+        "point": {"lat": guide.point_lat, "lng": guide.point_lng, "label": _text(guide.point_label or {}, lang)}
+        if guide.point_visible else None,
     }
+
+
+def driver_points(db: Session, leg: BookingLeg) -> list[dict]:
+    """Sürücünün alış havalimanındaki onaylı buluşma noktaları (Türkçe)."""
+    if leg.pickup_region.type is not RegionType.AIRPORT:
+        return []
+    return [{"terminal": g.terminal, "lat": g.point_lat, "lng": g.point_lng, "label": _text(g.point_label or {}, "tr"),
+             "note": g.driver_note} for g in guides_for(db, leg.pickup_region_id) if g.point_visible]
 
 
 def guide_leg(booking: Booking) -> BookingLeg | None:

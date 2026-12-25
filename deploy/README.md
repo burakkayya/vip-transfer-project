@@ -42,7 +42,7 @@ Bu klasör sunucuya kurulum için gereken her şeyi içerir. Gizli değerler hi�
    Admin ve personel API uçları `api.` alan adından dışarıya kapalıdır (Caddy 404); admin paneli backend'e iç ağdan gider.
 6. **FCM:** Firebase servis hesabı JSON'u `secrets/app/firebase-service-account.json`; konteyner kullanıcısı (uid 10001)
    okuyabilmeli: `chown 10001 secrets/app/firebase-service-account.json && chmod 400 ...`.
-7. **DNS (Cloudflare, proxy açık):** `@`, `www`, `admin`, `driver`, `api` → sunucu IP'si (A kaydı). `getawaytransfer.com` için de
+7. **DNS (Cloudflare, proxy açık):** `@`, `www`, `admin`, `driver`, `partners`, `api` → sunucu IP'si (A kaydı). `getawaytransfer.com` için de
    aynı ya da Cloudflare yönlendirme kuralı. Turhost'tan gelen park NS kayıtları (`www`, `ns1`, `test`, `track` vb.) silinir.
 8. **Başlat:** `docker compose -f docker-compose.prod.yml up -d --build`. `migrate` şemayı günceller, sonra `api` ve
    `worker` açılır. İlk admin: `docker compose -f docker-compose.prod.yml run --rm api python -m app.cli seed` ve
@@ -55,6 +55,9 @@ Bu klasör sunucuya kurulum için gereken her şeyi içerir. Gizli değerler hi�
    yeni sertifika gerekmez; Authenticated Origin Pulls yalnızca `driver.` ana bilgisayarına da bağlanmalıdır.
    `DRIVER_HOST` ve `ADMIN_HOST` çalışma anında (`env_file`) okunur; imajın derlemesinde tanımlı olmaları gerekmez.
    Yayından önce bir kez doğrulayın: `curl -H 'Host: admin.getawaytransfers.com' …` 200, yabancı `Host` 404 vermeli.
+   **Otel paneli (K-96):** `partners.getawaytransfers.com` aynı biçimde çalışır: `.env.web` içinde `PARTNER_HOST` ve
+   `ALLOWED_ORIGINS` listesinde `https://partners.getawaytransfers.com`, `.env.prod` içinde `GETAWAY_PUBLIC_PARTNER_URL`.
+   Authenticated Origin Pulls bu ana bilgisayara da bağlanmalıdır. Otel hesabı admin panelindeki Partner oteller ekranından açılır.
 10. **Zero Trust:** Cloudflare > Zero Trust > Access > Applications: `admin.getawaytransfers.com`, yalnızca şirket e-postaları.
 
 ## Güncelleme

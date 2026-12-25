@@ -7,9 +7,9 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { ApiError, CREATE_TIMEOUT_MS, api, isAbort } from "@/lib/api";
 import { dateTime, inputFromNow, localInputToIso, money } from "@/lib/format";
 import { useApiError, useSession } from "@/lib/hooks";
-import { MARKETING_CONSENT_VERSION, defaultCountry } from "@/lib/site";
+import { defaultCountry } from "@/lib/site";
 import { toPlace } from "@/lib/trip";
-import type { Booking, DailyPackage, DailyQuote, Endpoint, Region, VehicleType } from "@/lib/types";
+import type { Booking, DailyPackage, DailyQuote, Endpoint, PlanCode, Region, VehicleType } from "@/lib/types";
 import { vehicleName } from "@/lib/vehicleNames";
 import { vehicleImage } from "@/lib/vehicles";
 import AddressField from "./AddressField";
@@ -17,6 +17,7 @@ import CountrySelect from "./CountrySelect";
 import { ErrorState } from "./ErrorState";
 import Icon, { vehicleIcon } from "./Icon";
 import OtpLogin from "./OtpLogin";
+import { CouponField, PackageChoice, PackageTotal, isCouponError, pickPackage } from "./Packages";
 import PassengerIdentityFields, { usePassengerIdentities } from "./PassengerIdentityFields";
 import RouteMap, { type MapPoint } from "./RouteMap";
 import Segmented from "./Segmented";
@@ -67,6 +68,9 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
   // K-94: yolcu sayısı kadar yolcu kimliği (U-ETDS).
   const pax = usePassengerIdentities("daily-p", plan.pax, country, name);
   const [finalQuote, setFinalQuote] = useState<DailyQuote | null>(null);
+  // K-104 ödeme paketi ve K-98 kupon: son adımda seçilir.
+  const [payPlan, setPayPlan] = useState<PlanCode | null>(null);
+  const [coupon, setCoupon] = useState<string | null>(null);
   const [consents, setConsents] = useState({ disclosure: false, distanceSales: false, marketing: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,8 +156,26 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
     setLoadingQuotes(false);
   }
 
+  /** Teklifi kuponla yeniler. Kupon artık geçmiyorsa kaldırılır ve hata çağırana iletilir. */
+  async function refreshQuote(code: string | null): Promise<DailyQuote> {
+    try {
+      const q = await api<DailyQuote>("daily-quotes", { body: { ...request(vehicle!), coupon_code: code } });
+      setFinalQuote(q);
+      setCoupon(code);
+      return q;
+    } catch (e) {
+      if (code !== null && code === coupon && isCouponError(e)) await refreshQuote(null);
+      throw e;
+    }
+  }
+
   async function confirmQuote() {
-    setFinalQuote(await api<DailyQuote>("daily-quotes", { body: request(vehicle!) }));
+    try {
+      await refreshQuote(coupon);
+    } catch (e) {
+      if (!isCouponError(e)) throw e;
+      setError(errorText(e)); // kupon kaldırıldı; adım kuponsuz fiyatla açılır
+    }
     setStep("confirm");
   }
 
@@ -177,9 +199,13 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
 
   function createBooking() {
     return run(async () => {
+      const option = pickPackage(finalQuote!.packages, payPlan)!;
       const body = {
         ...request(vehicle!),
-        expected_total: finalQuote!.total,
+        coupon_code: coupon,
+        payment_plan: option.code,
+        expected_total: option.total,
+        accept_marketing: consents.marketing,
         passenger_name: name.trim(),
         note: note.trim() || null,
         child_seat_count: Math.min(childSeats, plan.pax),
@@ -190,18 +216,14 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
       };
       try {
         const booking = await api<Booking>("me/daily-bookings", { body, timeoutMs: CREATE_TIMEOUT_MS });
-        if (consents.marketing) {
-          await api("me/consents", {
-            body: { consent_type: "pazarlama", accepted: true, version: MARKETING_CONSENT_VERSION },
-          }).catch(() => undefined);
-        }
         router.push(`/bookings/${booking.booking_code}/pay`);
       } catch (e) {
         if (e instanceof ApiError && e.code === "price_changed") {
-          const q = await api<DailyQuote>("daily-quotes", { body: request(vehicle!) });
-          setFinalQuote(q);
-          throw new Shown(tb("priceChanged", { total: fmt(q.total, q.currency) }));
+          const next = pickPackage((await refreshQuote(coupon)).packages, option.code)!;
+          throw new Shown(tb("priceChanged", { total: fmt(next.total, next.currency) }));
         }
+        if (isCouponError(e)) await refreshQuote(null);
+        if (e instanceof ApiError && (e.code === "package_unavailable" || e.code === "payment_plan_required")) await refreshQuote(coupon);
         const paxField = pax.applyApiError(e);
         if (paxField) {
           // K-94: yolcu kimliği hatası bilgiler adımındaki ilgili alanın altında gösterilir.
@@ -233,6 +255,7 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
   const selectedType = props.vehicleTypes.find((v) => v.code === vehicle);
   const selectedQuote = vehicle ? quotes[vehicle] : undefined;
   const shownQuote = finalQuote ?? (selectedQuote && !(selectedQuote instanceof ApiError) ? selectedQuote : null);
+  const finalOption = finalQuote ? pickPackage(finalQuote.packages, payPlan) : null;
   const canPay = consents.disclosure && consents.distanceSales;
   const newTab = <span className="sr-only"> ({tBk("newTab")})</span>;
   const errorBox = error ? <p className="alert error" role="alert">{error}</p> : null;
@@ -347,7 +370,7 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
                       setStep("details");
                     }}>
                     <span className="vehicle-media">
-                      {img ? <Image src={img} alt="" width={300} height={188} sizes="(max-width: 720px) 110px, 150px" /> : <Icon name={vehicleIcon(vt.code)} size={40} />}
+                      {img ? <Image src={img} alt="" width={300} height={188} quality={90} sizes="(max-width: 720px) 110px, 150px" /> : <Icon name={vehicleIcon(vt.code)} size={40} />}
                     </span>
                     <span className="vehicle-info">
                       <strong>{vehicleName(vt, locale)}</strong>
@@ -432,7 +455,11 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
         {step === "confirm" && finalQuote && (
           <div className="card stack wizard-step">
             {head(tb("steps.confirm"), "details")}
-            <p className="cancel-tiers"><Icon name="refund" size={18} /><span>{tb("cancelTiers")}</span></p>
+            {finalOption && <PackageChoice daily options={finalQuote.packages} selected={finalOption.code} onSelect={setPayPlan} />}
+            {finalQuote.packages.length < 2 && (
+              <p className="cancel-tiers"><Icon name="refund" size={18} /><span>{tb("cancelTiers")}</span></p>
+            )}
+            <CouponField id="daily-coupon" applied={coupon} onApply={async (code) => void (await refreshQuote(code))} />
             <p className="hint">{t("extras", { hour: fmt(finalQuote.extra_hour_price, finalQuote.currency), km: fmt(finalQuote.extra_km_price, finalQuote.currency) })}</p>
             <fieldset className="consents">
               <legend className="sr-only">{tb("consentsLegend")}</legend>
@@ -456,10 +483,7 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
                 <span>{tb("acceptMarketing")}</span>
               </label>
             </fieldset>
-            <div className="confirm-total">
-              <span>{tb("total")}</span>
-              <span className="price">{fmt(finalQuote.total, finalQuote.currency)}</span>
-            </div>
+            {finalOption && <div className="confirm-total"><PackageTotal option={finalOption} /></div>}
             {errorBox}
             {createUncertain && (
               <p className="alert error create-uncertain" role="alert">{tb("createUncertain")} <Link href="/bookings">{tBk("title")}</Link></p>
@@ -494,10 +518,17 @@ export default function DailyWizard(props: { regions: Region[]; vehicleTypes: Ve
           </dl>
           {shownQuote && (
             <div className="price-box">
-              <div className="row spread"><span>{t("perDay", { price: fmt(shownQuote.day_price, shownQuote.currency) })}</span><span className="amount">× {shownQuote.days}</span></div>
+              {/* Standart paket her zaman euro; lira günlük ücret euro toplamın yanında gösterilmez. */}
+              {(!finalOption || finalOption.currency === shownQuote.currency) && (
+                <div className="row spread"><span>{t("perDay", { price: fmt(shownQuote.day_price, shownQuote.currency) })}</span><span className="amount">× {shownQuote.days}</span></div>
+              )}
               <div className="row spread"><span>{t("limits", { hours: shownQuote.hours_per_day, km: shownQuote.km_per_day })}</span></div>
               <p className="hint">{t("kmIncluded", { km: shownQuote.km_per_day })}</p>
-              <div className="row spread total-row"><span>{tb("total")}</span><span className="price">{fmt(shownQuote.total, shownQuote.currency)}</span></div>
+              {finalOption ? (
+                <PackageTotal option={finalOption} />
+              ) : (
+                <div className="row spread total-row"><span>{tb("total")}</span><span className="price">{fmt(shownQuote.total, shownQuote.currency)}</span></div>
+              )}
             </div>
           )}
           <ul className="trust-list">

@@ -64,6 +64,7 @@ class LegPlan:
     duration_minutes: int
     price: Decimal  # müşteri para biriminde
     route_polyline: str | None = None
+    price_eur: Decimal | None = None  # Standart paket her zaman EUR (K-95)
 
 
 @dataclass(frozen=True)
@@ -213,6 +214,34 @@ def _convert(amount_eur: Decimal, currency: Currency, rate: ExchangeRate | None,
     return convert_eur_price(amount_eur, currency, rate.rate if rate else None, step)
 
 
+@dataclass(frozen=True)
+class LegQuote:
+    pickup_region: Region
+    dropoff_region: Region
+    distance_km: Decimal
+    duration_minutes: int
+    price: Decimal
+
+
+def quote_leg(db: Session, vt: VehicleType, pickup: Place, dropoff: Place, currency: Currency, *,
+              router: RoutingProvider, now: datetime) -> LegQuote:
+    """K-103: tek yolculuğun güncel tek yön fiyatı ve mesafesi (personel değişikliği; ön süre denetlenmez)."""
+    pickup_region, dropoff_region = _region(db, pickup.region_id), _region(db, dropoff.region_id)
+    origin, destination = _point(pickup, pickup_region), _point(dropoff, dropoff_region)
+    if haversine_km(origin, destination) < SAME_PLACE_KM:
+        raise DomainError("alış ve bırakış noktası aynı olamaz", code="same_place")
+    route = _price_route(router, origin, destination)
+    rule = active_pricing_rule(db, vt.id, now)
+    eur = pricing.quote_legs([route.distance_km], pricing.PricingRule(
+        base_price_per_km=rule.base_price_per_km, minimum_price=rule.minimum_price,
+        rounding_step=rule.rounding_step, vehicle_multiplier=vt.price_multiplier)).total
+    rate = latest_exchange_rate(db, now) if currency is Currency.TRY else None
+    if currency is Currency.TRY and rate is None:
+        raise ServiceUnavailable("TRY kuru tanımlı değil")
+    price = _convert(eur, currency, rate, Decimal(str(system_settings.get(db, "try_rounding_step"))))
+    return LegQuote(pickup_region, dropoff_region, route.distance_km, route.duration_minutes, price)
+
+
 def build_quote(
     db: Session, req: QuoteInput, *, router: RoutingProvider, now: datetime
 ) -> Quote:
@@ -290,8 +319,9 @@ def build_quote(
             duration_minutes=route.duration_minutes,
             price=leg_price,
             route_polyline=route.polyline,
+            price_eur=leg_eur,
         )
-        for (pp, dp, pr, dr, at), route, leg_price in zip(places, routes, leg_prices)
+        for (pp, dp, pr, dr, at), route, leg_price, leg_eur in zip(places, routes, leg_prices, legs_eur.leg_prices)
     )
     return Quote(
         vehicle_type=vt,

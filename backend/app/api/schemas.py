@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator, model_validator
 
+from app import packages
 from app.config import get_settings
 from app.models import Booking, BookingLeg
 from app.models.enums import (
@@ -22,8 +23,8 @@ from app.models.enums import (
     RegionType,
 )
 from app.security.crypto import normalize_phone
-from app.services import route_line
-from app.services.passengers import PassengerInput
+from app.services import cash, route_line
+from app.services.passengers import PassengerInput, missing_count
 
 MoneyStr = Annotated[Decimal, PlainSerializer(lambda v: f"{v:.2f}", return_type=str)]
 # K-77: on iki dil. Arapça sağdan sola yazılır; zh basitleştirilmiş Çincedir.
@@ -142,6 +143,7 @@ class QuoteIn(BaseModel):
     luggage_count: int = Field(default=0, ge=0, le=50)
     country_code: str | None = Field(default=None, min_length=2, max_length=2, pattern=r"^[A-Za-z]{2}$")
     with_guarantee: bool = False
+    coupon_code: str | None = Field(default=None, min_length=4, max_length=20)  # K-98
 
     @field_validator("pickup_at", "return_pickup_at")
     @classmethod
@@ -160,6 +162,7 @@ class DailyQuoteIn(BaseModel):
     passenger_count: int = Field(ge=1, le=50)
     luggage_count: int = Field(default=0, ge=0, le=50)
     country_code: str | None = Field(default=None, min_length=2, max_length=2, pattern=r"^[A-Za-z]{2}$")
+    coupon_code: str | None = Field(default=None, min_length=4, max_length=20)  # K-98
 
     @field_validator("start_at")
     @classmethod
@@ -186,6 +189,7 @@ class DailyQuoteOut(BaseModel):
     extra_hour_price: MoneyStr
     extra_km_price: MoneyStr
     schedule: list[DailyDayOut]
+    packages: list["PackageOut"] = []
 
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
@@ -229,6 +233,8 @@ class DailyBookingCreateIn(DailyQuoteIn):
     note: str | None = Field(default=None, max_length=500)
     locale: str = Field(default="tr", max_length=10)
     child_seat_count: int = Field(default=0, ge=0, le=4)
+    payment_plan: Literal["standard", "plus", "full"] | None = None  # K-104
+    accept_marketing: bool = False
     accept_disclosure: bool
     accept_distance_sales: bool
 
@@ -286,6 +292,24 @@ class QuoteLegOut(BaseModel):
     route_polyline: str | None = None  # Google encoded polyline (hassasiyet 5), harita önizlemesi
 
 
+class PackageOut(BaseModel):
+    """K-104 satın alınabilir paket. `full`: paketler kapalıyken tek fiyat."""
+
+    code: str
+    total: MoneyStr
+    card_amount: MoneyStr
+    cash_amount: MoneyStr
+    plan_fee: MoneyStr
+    discount: MoneyStr
+    currency: Currency
+
+    @classmethod
+    def of(cls, p) -> "PackageOut":
+        a = p.amounts
+        return cls(code=p.code, total=a.total, card_amount=a.card, cash_amount=a.cash, plan_fee=a.plan_fee,
+                   discount=a.discount, currency=p.quote.currency)
+
+
 class QuoteOut(BaseModel):
     vehicle_type_code: str
     is_round_trip: bool
@@ -295,14 +319,18 @@ class QuoteOut(BaseModel):
     total: MoneyStr
     currency: Currency
     guarantee_available: bool
+    packages: list[PackageOut] = []
 
 
 # --- Rezervasyon -------------------------------------------------------------
 
 
+FLIGHT_NO = r"^[A-Za-z0-9]{2,3}\s?\d{1,5}[A-Za-z]?$"
+
+
 class FlightIn(BaseModel):
     leg_order: int = Field(ge=1, le=2)
-    flight_no: str = Field(pattern=r"^[A-Za-z0-9]{2,3}\s?\d{1,5}[A-Za-z]?$")
+    flight_no: str = Field(pattern=FLIGHT_NO)
     scheduled_at: datetime | None = None
 
 
@@ -319,6 +347,8 @@ class BookingCreateIn(QuoteIn):
     # K-62 ekstralar
     child_seat_count: int = Field(default=0, ge=0, le=4)
     market_stop: bool = False
+    payment_plan: Literal["standard", "plus", "full"] | None = None  # K-104
+    accept_marketing: bool = False  # isteğe bağlı pazarlama izni (K-98 dönüş kuponu iletisi)
     # Ekran 5: KVKK aydınlatma ve mesafeli satış ön bilgilendirmesi onayı zorunlu.
     accept_disclosure: bool
     accept_distance_sales: bool
@@ -379,15 +409,22 @@ class BookingLegOut(BaseModel):
     # K-92 maskeli arama: düğme gösterilsin mi ve hangi andan itibaren açılır (sürücü atanmışsa).
     call_available: bool = False
     call_opens_at: datetime | None = None
+    # K-102: uçuş numarası eklenebilir/değiştirilebilir; uçuş iptal olduysa yeni alış saati seçilebilir.
+    can_set_flight: bool = False
+    can_reschedule: bool = False
+    # K-95: Standart pakette bu yolculukta şoföre ödenecek nakit.
+    cash_amount: MoneyStr | None = None
 
     @classmethod
     def build(cls, leg: BookingLeg, with_route: bool = False) -> "BookingLegOut":
-        from app.services import calls
+        from app.services import calls, leg_changes
 
         now = datetime.now(timezone.utc)
         return cls(
             call_available=calls.available(leg, now),
             call_opens_at=calls.opens_at_for_client(leg),
+            can_set_flight=leg_changes.can_set_flight(leg),
+            can_reschedule=leg_changes.can_reschedule(leg),
             id=leg.id,
             leg_order=leg.leg_order,
             status=leg.status,
@@ -402,7 +439,43 @@ class BookingLegOut(BaseModel):
             driver=DriverBrief.of(leg),
             route_polyline=route_line.route_polyline(leg) if with_route else None,
             passenger_status=leg.passenger_status,
+            cash_amount=leg.cash_amount,
         )
+
+
+class CouponOut(BaseModel):
+    """K-98: rezervasyonun verdiği kupon. `return` dönüş kuponu, `apology` özür kuponu."""
+
+    code: str
+    kind: str
+    percent: int
+    valid_until: datetime
+    used: bool
+
+    @classmethod
+    def of(cls, c) -> "CouponOut":
+        return cls(code=c.code, kind=c.kind, percent=c.percent, valid_until=c.valid_until,
+                   used=c.used_booking_id is not None)
+
+
+class BookingChargeOut(ORM):
+    """K-103: müşterinin gördüğü ek ödeme (paket aşımı ya da değişiklik farkı)."""
+
+    id: uuid.UUID
+    booking_leg_id: uuid.UUID
+    kind: str
+    status: str
+    amount: MoneyStr
+    currency: Currency
+    extra_hours: int | None
+    extra_km: int | None
+    payable: bool = False
+
+    @classmethod
+    def of(cls, c) -> "BookingChargeOut":
+        out = cls.model_validate(c)
+        out.payable = c.status == "odeme_bekliyor"
+        return out
 
 
 class BookingOut(BaseModel):
@@ -434,9 +507,35 @@ class BookingOut(BaseModel):
     daily: DailyInfoOut | None = None
     # Manuel rezervasyon: ödeme yolculukta sürücüye nakit (2026-11-29).
     cash_by_driver: bool = False
+    # K-103: kimlik bilgisi girilmemiş yolcu sayısı (yolculuk sürerken) ve ek ödemeler.
+    missing_passengers: int = 0
+    charges: list[BookingChargeOut] = []
+    # K-95, K-104: paket ve tutarları (kartla ödenen, şoföre nakit ödenecek, Plus farkı, kupon indirimi).
+    payment_plan: str = "full"
+    card_amount: MoneyStr = Decimal("0.00")
+    cash_amount: MoneyStr = Decimal("0.00")
+    plan_fee: MoneyStr = Decimal("0.00")
+    discount_amount: MoneyStr = Decimal("0.00")
+    coupons: list[CouponOut] = []
+    # K-96: rezervasyonu otel yaptıysa adı; fiyat ve iptal için misafir otele yönlendirilir.
+    partner_name: str | None = None
 
     @classmethod
-    def build(cls, b: Booking, with_route: bool = False, pending_minutes: int | None = None) -> "BookingOut":
+    def build(cls, b: Booking, with_route: bool = False, pending_minutes: int | None = None, *,
+              for_staff: bool = False) -> "BookingOut":
+        out = cls._build(b, with_route, pending_minutes)
+        if b.partner_id is None:
+            return out
+        out.partner_name = b.partner.name
+        if not for_staff:  # otelin alış fiyatı misafire hiçbir yanıtta gitmez
+            zero = Decimal("0.00")
+            out = out.model_copy(update=dict.fromkeys(
+                ("quoted_price", "guarantee_fee", "total_amount", "card_amount", "cash_amount", "plan_fee",
+                 "discount_amount"), zero) | {"charges": [], "coupons": [], "payment_plan": "full"})
+        return out
+
+    @classmethod
+    def _build(cls, b: Booking, with_route: bool, pending_minutes: int | None) -> "BookingOut":
         due = None
         if b.status is BookingStatus.PENDING_PAYMENT:
             if b.payment_due_at is not None:
@@ -446,6 +545,14 @@ class BookingOut(BaseModel):
         return cls(
             payment_due_at=due,
             cash_by_driver=b.cash_by_driver,
+            missing_passengers=missing_count(b),
+            charges=[BookingChargeOut.of(c) for c in b.charges if c.status in ("odeme_bekliyor", "odendi", "iade")],
+            payment_plan=b.payment_plan,
+            card_amount=Decimal("0") if b.cash_by_driver else packages.payable(b),
+            cash_amount=b.total_amount if b.cash_by_driver else cash.remaining(b),
+            plan_fee=b.plan_fee,
+            discount_amount=b.discount_amount,
+            coupons=[CouponOut.of(c) for c in b.coupons if c.voided_at is None],
             service_type=b.service_type,
             daily=DailyInfoOut.of(b),
             id=b.id,
@@ -476,6 +583,8 @@ class RefundQuoteOut(BaseModel):
     refund_percent: int
     refund_amount: MoneyStr
     guarantee_applied: bool
+    # K-103: yalnızca bir yönü iptal edilen gidiş-dönüşte iadeden düşülen indirim.
+    discount_removed: MoneyStr = Decimal("0.00")
     currency: Currency
 
 

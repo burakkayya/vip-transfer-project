@@ -12,8 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
-from app.api import (admin, auth, client_errors, contact, customer, driver, driver_portal, driver_tools, meeting,
-                     payments, public, trips)
+from app.api import (admin, auth, client_errors, contact, customer, customer_changes, driver, driver_portal, driver_tools, meeting,
+                     partner, payments, public, trips)
 from app import logging_setup, readiness, request_context
 from app.body_limit import UploadBodyLimit
 from app.config import DEV_ENVS, get_settings
@@ -172,11 +172,14 @@ def create_app() -> FastAPI:
     if dev_tools:
         # Sahte ödeme uçları (INF-01) yalnızca dev/test'te kayıtlıdır.
         app.include_router(payments.fake_router, prefix=api)
+    app.include_router(partner.login_router, prefix=api)
+    app.include_router(partner.router, prefix=api)
     app.include_router(trips.driver_router, prefix=api)
     app.include_router(driver_tools.router, prefix=api)
     app.include_router(driver_portal.router, prefix=api)
     app.include_router(trips.customer_router, prefix=api)
     app.include_router(customer.ws_router, prefix=api)
+    app.include_router(customer_changes.router, prefix=api)
     app.include_router(meeting.customer_router, prefix=api)
     app.include_router(meeting.public_router, prefix=api)
     app.include_router(contact.public_router, prefix=api)

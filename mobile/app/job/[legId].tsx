@@ -180,9 +180,9 @@ function JobDetail({ legId }: { legId: string }) {
           ) : null}
           <View style={{ flexDirection: "row", gap: 10 }}>
             <Button title="Reddet" variant="secondary" icon="close" onPress={decline} busy={busy === "decline"} disabled={busy !== null || gone} style={{ flex: 1 }} />
-            <Button title={allDays ? "Yalnızca bu gün" : "Kabul et"} variant={allDays ? "secondary" : undefined}
+            {job.all_days_only && allDays ? null : <Button title={allDays ? "Yalnızca bu gün" : "Kabul et"} variant={allDays ? "secondary" : undefined}
               icon="checkmark" onPress={accept} busy={busy === "accept"}
-              disabled={busy !== null || gone || left === 0} style={{ flex: 2 }} />
+              disabled={busy !== null || gone || left === 0} style={{ flex: 2 }} />}
           </View>
         </View>
       }
@@ -205,6 +205,9 @@ function JobDetail({ legId }: { legId: string }) {
         <T style={{ fontWeight: "700", fontSize: 16 }}>{dateTime(job.pickup_at)}</T>
         {allDays && job.open_days_amount ? (
           <T style={s.hint}>{`Bütün günler (${allDays} gün): toplam ${money(job.open_days_amount, job.currency)}`}</T>
+        ) : null}
+        {job.all_days_only ? (
+          <T style={s.hint}>Bütün günlerin ücretini ilk gün yolcudan nakit alırsınız; bu yüzden günler tek tek alınamaz.</T>
         ) : null}
       </Animated.View>
 
@@ -234,7 +237,7 @@ function JobDetail({ legId }: { legId: string }) {
       <Card flat delay={120}>
         <Info icon="person-outline" label="Yolcu">{job.passenger_initial} · ad ve kesin adres kabul sonrası görünür</Info>
         <Info icon="car-outline" label="Araç tipi">{job.vehicle_type}</Info>
-        <Info icon="receipt-outline" label="Rezervasyon">{job.booking_code} · sabit fiyat, önceden ödendi</Info>
+        <Info icon="receipt-outline" label="Rezervasyon">{job.booking_code} · {job.cash_to_collect ? "ödeme yolcudan nakit alınır" : job.payment_plan === "standard" ? "nakit ilk gün alınır" : "sabit fiyat, önceden ödendi"}</Info>
       </Card>
       <T style={[s.hint, { textAlign: "center" }]}>Haritada alış ve varış noktaları gizlilik için yaklaşık gösterilir.</T>
     </MapSheet>

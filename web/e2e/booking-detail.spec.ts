@@ -36,8 +36,8 @@ async function mockBooking(page: Page, code: string, patch: (body: Json, n: numb
   });
 }
 
-/** Ödenmiş (onaylandı) rezervasyon. */
-const paid = (page: Page, code: string) => mockBooking(page, code, () => ({ status: "onaylandi" }));
+/** Ödenmiş (onaylandı) rezervasyon; K-14 kademeleri paketsiz ve Standart rezervasyonda geçerlidir (Plus: 24 saat). */
+const paid = (page: Page, code: string) => mockBooking(page, code, () => ({ status: "onaylandi", payment_plan: null }));
 
 /** İade önizlemesi: oran ve tutar API'den (taklit) gelir. */
 async function mockRefund(page: Page, code: string, refund: { refund_percent: number; refund_amount: string }) {

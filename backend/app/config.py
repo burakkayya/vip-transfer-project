@@ -118,6 +118,8 @@ class Settings(BaseSettings):
     # WhatsApp iletisi bu süre içinde "teslim edildi" olmazsa aynı içerik SMS ile gider (yolcu veri dolaşımı kapalı
     # inmiş olabilir; SMS hücresel ağdan ulaşır). Teslim edilemedi bildirimi gelirse SMS hemen gider.
     whatsapp_sms_fallback_minutes: int = 5
+    # K-102: uygulama push'u bu sürede onaylamazsa aynı içerik WhatsApp (olmazsa SMS) ile gider.
+    push_ack_minutes: int = 5
 
     # K-92 maskeli arama: Netgsm Netsantral çağrı bağlama (linkup). İki taraf da santral numarasını görür.
     # "off": arama düğmeleri gizli. "console": geliştirme ve test. "netgsm": canlı.
@@ -245,6 +247,8 @@ class Settings(BaseSettings):
     paytr_merchant_salt: str = ""
     paytr_test_mode: bool = True
     public_web_url: str = "http://localhost:3000"
+    # K-96: otel/villa partner panelinin adresi (aynı Next uygulaması, ayrı alan adı).
+    public_partner_url: str = "http://partners.localhost:3000"
 
     storage_dir: str = "var/storage"
     # Belge depolama: "local" (disk, storage_dir) veya "s3" (Türkiye'de S3 uyumlu depo). İki durumda da dosyalar
@@ -282,6 +286,9 @@ class Settings(BaseSettings):
     # çıkış önerisinde pay.
     no_show_wait_airport_minutes: int = 60
     no_show_wait_minutes: int = 15
+    # K-104: Plus paketinde daha uzun ücretsiz bekleme.
+    plus_wait_airport_minutes: int = 90
+    plus_wait_minutes: int = 30
     no_show_radius_m: int = 300
     airport_exit_minutes: int = 30
     departure_buffer_minutes: int = 10
@@ -425,6 +432,8 @@ class Settings(BaseSettings):
             raise ValueError("üretimde CORS kaynakları yalnızca https:// ve localhost dışı olmalı (GETAWAY_CORS_ORIGINS)")
         if not _is_public_https(self.public_web_url):
             raise ValueError("üretimde public_web_url https:// ve localhost dışı olmalı (GETAWAY_PUBLIC_WEB_URL)")
+        if not _is_public_https(self.public_partner_url):
+            raise ValueError("üretimde public_partner_url https:// ve localhost dışı olmalı (GETAWAY_PUBLIC_PARTNER_URL)")
         # K-83: hata bildirimi üretimde gerçekten birine ulaşmalı.
         if self.email_provider != "smtp" or not (self.smtp_host and self.smtp_from):
             raise ValueError("üretimde e-posta sağlayıcısı smtp olmalı, sunucu ve gönderen tanımlı olmalı "

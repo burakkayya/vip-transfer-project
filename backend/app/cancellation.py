@@ -32,6 +32,8 @@ class RefundQuote:
     refund_percent: int
     refund_amount: Decimal
     guarantee_applied: bool
+    # K-103: yolculuklardan yalnızca biri iptal edildiğinde iadeden düşülen gidiş-dönüş indirimi.
+    discount_removed: Decimal = Decimal("0.00")
 
 
 def refund_percent(hours_left: Decimal, tiers: tuple[Tier, ...] | list[Tier]) -> int:

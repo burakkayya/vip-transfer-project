@@ -1,6 +1,6 @@
 """Komisyon ve sürücü payı (K-02, is_modeli.md).
 
-Örnek: 60 € fiyat, %20 komisyon -> 12 € komisyon, 48 € sürücü payı (K-75). Bahşiş de aynı oranla bölünür.
+Örnek: 60 € fiyat, %25 komisyon -> 15 € komisyon, 45 € sürücü payı (K-95). Bahşiş de aynı oranla bölünür.
 Kural önceliği: araç tipi > bölge > genel (en özel kural kazanır).
 """
 
@@ -77,4 +77,11 @@ def leg_split(leg) -> Split:
     """Bacağın sürücü hakedişi (komisyon sonrası). `leg.booking` yüklü olmalı."""
     b = leg.booking
     base = earning_base(leg.leg_price, b.total_amount, b.system_total_amount, b.guarantee_fee)
-    return split(base, b.commission_rate)
+    parts = split(base, b.commission_rate)
+    rate = getattr(leg, "empty_leg_rate", None)
+    if rate is not None:  # K-99 boş dönüş: şoför payının bir kısmı ödenir, kalan platformundur
+        net = (parts.net * rate).quantize(MONEY_QUANT, rounding=ROUND_HALF_UP)
+        parts = Split(parts.gross, parts.gross - net, net)
+    # K-101: yolda şoför değiştiyse önceki şoföre yazılan net pay düşülür (komisyon değişmez).
+    share = getattr(leg, "relay_share", None) or Decimal("0")
+    return Split(parts.gross - share, parts.commission, parts.net - share) if share else parts

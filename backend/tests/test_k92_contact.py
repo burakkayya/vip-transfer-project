@@ -119,7 +119,8 @@ def test_app_customer_gets_push_only(client, db, ops, whatsapp_on, sms_outbox):
     assert client.post(f"{API}/driver/jobs/{job['leg_id']}/accept", headers=driver).status_code == 200
     _wait()
     assert not [m for m in whatsapp_on.outbox if m["phone"] == phone]
-    assert _messages(db, job["leg_id"]) == []
+    # K-102: haber push ile gitti; uygulama onaylamazsa WhatsApp/SMS'e düşecek satır bekler.
+    assert {m.status for m in _messages(db, job["leg_id"])} == {"push_wait"}
 
 
 def test_rejected_whatsapp_falls_back_to_sms_at_once(client, db, ops, whatsapp_on, sms_outbox):

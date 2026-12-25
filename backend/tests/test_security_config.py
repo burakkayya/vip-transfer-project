@@ -38,6 +38,7 @@ def _prod_kwargs(fcm_file: str) -> dict:
         redis_url="rediss://:uzun-test-redis-parolasi@redis.internal:6380/0",
         cors_origins=["https://getawaytransfers.com", "https://admin.getawaytransfers.com"],
         public_web_url="https://getawaytransfers.com",
+        public_partner_url="https://partners.getawaytransfers.com",
         jwt_secret="j" * 48,
         field_encryption_keys=Fernet.generate_key().decode(),
         blind_index_key="b" * 48,
@@ -205,6 +206,7 @@ def test_prod_accepts_sslmode_require(fcm_file):
         {"public_web_url": "http://localhost:3000"},
         {"public_web_url": "http://getawaytransfers.com"},
         {"public_web_url": "https://localhost"},
+        {"public_partner_url": "http://partners.localhost:3000"},
     ],
 )
 def test_prod_rejects_localhost_cors_and_http_public_url(fcm_file, overrides):

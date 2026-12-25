@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
-import { BOOKING_CODE_RE, PENDING_KEY, TIP_KEY, session } from "@/lib/booking";
+import { BOOKING_CODE_RE, CHARGE_KEY, PENDING_KEY, TIP_KEY, session } from "@/lib/booking";
 import { LoadingState } from "./States";
 
 /** Yönlendirme bu süreden uzun sürerse müşteriye çıkış yolu gösterilir (ağ yavaş veya üst pencereye geçiş engelli). */
@@ -23,7 +23,7 @@ function pendingCode(key: string): string | null {
  * Sayfa iFrame'den çıkar ve kullanıcıyı ödeme ekranına geri götürür; kesin sonuç sunucu bildirimiyle gelir.
  * Yönlendirme sürerken (iFrame içinde de) "Ödeme sonucu alınıyor…" duyurulur; gecikirse rezervasyonlara bağlantı çıkar.
  */
-export default function PaymentResult(props: { status: "ok" | "fail"; kind?: "booking" | "tip" }) {
+export default function PaymentResult(props: { status: "ok" | "fail"; kind?: "booking" | "tip" | "charge" }) {
   const t = useTranslations("pay");
   const tn = useTranslations("nav");
   const router = useRouter();
@@ -38,12 +38,14 @@ export default function PaymentResult(props: { status: "ok" | "fail"; kind?: "bo
       }
       return () => clearTimeout(timer);
     }
-    // Bahşiş rezervasyon ekranındaki puan bölümüne döner; rezervasyon ödemesi ödeme ekranına.
-    const tip = props.kind === "tip";
-    const code = pendingCode(tip ? TIP_KEY : PENDING_KEY);
-    if (tip) session.remove(TIP_KEY);
-    router.replace(!code ? "/bookings" : tip ? `/bookings/${code}?tip=${props.status}#rate-title`
-      : `/bookings/${code}/pay?result=${props.status}`);
+    // Bahşiş rezervasyon ekranındaki puan bölümüne, ek ödeme (K-103) rezervasyon ekranına döner; rezervasyon ödemesi
+    // ödeme ekranına.
+    const kind = props.kind ?? "booking";
+    const key = { booking: PENDING_KEY, tip: TIP_KEY, charge: CHARGE_KEY }[kind];
+    const code = pendingCode(key);
+    if (kind !== "booking") session.remove(key);
+    const back = { booking: `/pay?result=${props.status}`, tip: `?tip=${props.status}#rate-title`, charge: `?charge=${props.status}` };
+    router.replace(code ? `/bookings/${code}${back[kind]}` : "/bookings");
     return () => clearTimeout(timer);
   }, [props.status, props.kind, router]);
   return (

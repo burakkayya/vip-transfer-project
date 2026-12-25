@@ -18,6 +18,7 @@ from app.models import (
     AuthSession,
     Booking,
     BookingActivity,
+    BookingCharge,
     BookingLeg,
     BookingPassenger,
     Customer,
@@ -27,6 +28,7 @@ from app.models import (
     Payment,
     Refund,
     TripEvent,
+    TripIssue,
     TripMessage,
     TripRating,
     TripUpdate,
@@ -110,9 +112,12 @@ def anonymize_customer(db: Session, c: Customer, now: datetime) -> None:
     db.execute(
         update(BookingLeg).where(BookingLeg.booking_id.in_(booking_ids))
         .values(pickup_address=None, dropoff_address=None, pickup_lat=None, pickup_lng=None,
-                dropoff_lat=None, dropoff_lng=None)
+                dropoff_lat=None, dropoff_lng=None, relay_lat=None, relay_lng=None)
         .execution_options(synchronize_session="fetch")
     )
+    # K-103: ek ödemenin iptal ya da iade gerekçesi personelin serbest metnidir.
+    db.execute(update(BookingCharge).where(BookingCharge.booking_id.in_(booking_ids), BookingCharge.note.is_not(None))
+               .values(note=ANONYMIZED_REASON).execution_options(synchronize_session=False))
     leg_ids = select(BookingLeg.id).where(BookingLeg.booking_id.in_(booking_ids))
     db.execute(delete(TripMessage).where(TripMessage.booking_leg_id.in_(leg_ids))
                .execution_options(synchronize_session=False))
@@ -124,6 +129,10 @@ def anonymize_customer(db: Session, c: Customer, now: datetime) -> None:
                .values(latitude=None, longitude=None).execution_options(synchronize_session=False))
     # Uygulama içi bildirim akışı: müşteriye ve sürücüye giden kayıtlar yolcu adı ve mesaj önizlemesi taşır.
     db.execute(delete(TripUpdate).where(TripUpdate.booking_leg_id.in_(leg_ids))
+               .execution_options(synchronize_session=False))
+    # K-101: şoförün sorun bildirimi yolcu adı içerebilir; bildirimin türü ve sonucu operasyon için kalır.
+    db.execute(update(TripIssue).where(TripIssue.booking_leg_id.in_(leg_ids))
+               .values(note=None, resolution_note=None, latitude=None, longitude=None)
                .execution_options(synchronize_session=False))
     # SEC-DATA-4: değerlendirme yorumu müşterinin serbest metnidir (ad, otel geçebilir); puan istatistik için kalır.
     db.execute(update(TripRating).where(TripRating.booking_leg_id.in_(leg_ids)).values(comment=None)

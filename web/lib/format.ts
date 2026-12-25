@@ -21,6 +21,11 @@ export function dateTime(iso: string, locale: string): string {
   );
 }
 
+/** Yalnızca tarih (Türkiye günü). */
+export function dateOnly(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(intlTag(locale), { dateStyle: "long", timeZone: TZ }).format(new Date(iso));
+}
+
 /** Yalnızca saat ve dakika, Türkiye saatiyle (uçuşun tahmini inişi). */
 export function shortTime(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(intlTag(locale), { timeStyle: "short", timeZone: TZ }).format(new Date(iso));
@@ -34,6 +39,11 @@ export function clockTime(iso: string, locale: string): string {
 /** `<input type="datetime-local">` değerini Türkiye saatiyle ISO-8601'e çevirir. */
 export function localInputToIso(value: string): string {
   return `${value.length === 16 ? value + ":00" : value}${TR_OFFSET}`;
+}
+
+/** ISO anını Türkiye saatiyle `<input type="datetime-local">` biçimine çevirir (`localInputToIso`'nun tersi). */
+export function isoToLocalInput(iso: string): string {
+  return new Date(new Date(iso).getTime() + 3 * 3600_000).toISOString().slice(0, 16);
 }
 
 /** Şu andan `hours` saat sonrasını, Türkiye saatiyle datetime-local biçiminde verir. */

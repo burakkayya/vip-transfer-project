@@ -19,7 +19,7 @@ interface Rule {
   is_active: boolean;
 }
 interface Discount { id: number; type: string; value: string; valid_from: string; valid_to: string | null; is_active: boolean }
-interface Policy { id: number; name: string; valid_from: string; is_active: boolean; tiers: { hours_before_pickup: number; refund_percent: number }[] }
+interface Policy { id: number; name: string; plan: string | null; valid_from: string; is_active: boolean; tiers: { hours_before_pickup: number; refund_percent: number }[] }
 interface VT { id: number; code: string; name: string }
 
 const active = (x: { is_active: boolean }) => <Badge value={x.is_active ? "aktif" : "pasif"} labels={{ aktif: "Geçerli", pasif: "Kapalı" }} />;
@@ -40,7 +40,7 @@ export default function PricingPage() {
 
   const [rule, setRule] = useState({ vehicle_type_id: "", base_price_per_km: "1.10", minimum_price: "30", rounding_step: "5", valid_from: "" });
   const [discount, setDiscount] = useState({ type: "yuzde", value: "", valid_from: "" });
-  const [policy, setPolicy] = useState({ name: "", tiers: [{ h: "48", p: "100" }, { h: "24", p: "50" }, { h: "0", p: "0" }], valid_from: "" });
+  const [policy, setPolicy] = useState({ name: "", plan: "", tiers: [{ h: "48", p: "100" }, { h: "24", p: "50" }, { h: "0", p: "0" }], valid_from: "" });
 
   async function deactivate(path: string, reload: () => Promise<void>) {
     if (!confirm("Bu kural kapatılsın mı? Geçmiş rezervasyonlar etkilenmez.")) return;
@@ -68,6 +68,7 @@ export default function PricingPage() {
     const ok = await action.run(() => api("admin/cancellation-policies", {
       body: {
         name: policy.name,
+        plan: policy.plan || null,
         valid_from: localToIso(policy.valid_from),
         tiers: policy.tiers.map((t) => ({ hours_before_pickup: Number(t.h), refund_percent: Number(t.p) })),
       },
@@ -146,6 +147,7 @@ export default function PricingPage() {
         rowKey={(r) => String(r.id)}
         columns={[
           { key: "name", title: "Ad", render: (r) => r.name },
+          { key: "plan", title: "Paket", render: (r) => (r.plan === "plus" ? "Plus" : "Standart ve tek fiyat") },
           { key: "tiers", title: "Kademeler", render: (r) => r.tiers.map((t) => `≥${t.hours_before_pickup} sa → %${t.refund_percent}`).join(" · ") },
           { key: "from", title: "Başlangıç", render: (r) => dt(r.valid_from) },
           { key: "active", title: "", render: active },
@@ -155,6 +157,7 @@ export default function PricingPage() {
         <form className="card stack" onSubmit={addPolicy}>
           <div className="row end">
             <Field label="Politika adı"><input required maxLength={100} value={policy.name} onChange={(e) => setPolicy({ ...policy, name: e.target.value })} /></Field>
+            <Field label="Paket"><Select value={policy.plan} onChange={(v) => setPolicy({ ...policy, plan: v })} empty="Standart ve tek fiyat" options={{ plus: "Plus" }} /></Field>
             <Field label="Geçerlilik başlangıcı" hint="Boş: hemen"><input type="datetime-local" value={policy.valid_from} onChange={(e) => setPolicy({ ...policy, valid_from: e.target.value })} /></Field>
           </div>
           {policy.tiers.map((t, i) => (

@@ -156,6 +156,14 @@ def sms_outbox():
     return sender.outbox
 
 
+@pytest.fixture(autouse=True)
+def packages_off(monkeypatch):
+    """K-104 paketleri (Standart/Plus) kendi testlerinde açılır; diğer testler tek fiyatlı akışı sınar."""
+    from app.services import system_settings
+
+    monkeypatch.setitem(system_settings.DEFAULTS, "payment_packages_enabled", False)
+
+
 @pytest.fixture
 def instant_enabled(monkeypatch):
     """K-91: anlık çağırma mevzuat gereği kapalıdır; eski anlık iş akışını (teklif, push) sınayan testler açar."""

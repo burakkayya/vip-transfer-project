@@ -267,7 +267,10 @@ export default function PaymentPanel(props: { code: string; result?: "ok" | "fai
       <section className="card pay-summary" aria-label={t("summary")}>
         <div className="pay-total">
           <span className="pay-total-label">{t("amount")}</span>
-          <p className="price pay-amount">{money(booking.total_amount, booking.currency, locale)}</p>
+          <p className="price pay-amount">{money(booking.card_amount ?? booking.total_amount, booking.currency, locale)}</p>
+          {Number(booking.cash_amount ?? 0) > 0 && (
+            <p className="hint">{tb(booking.daily ? "cashDueDaily" : "cashDue", { amount: money(booking.cash_amount!, booking.currency, locale) })}</p>
+          )}
         </div>
         <dl className="pay-facts">
           <div>

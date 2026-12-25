@@ -97,6 +97,10 @@ def _deliver(job: PushJob) -> None:
                 # Yalnız hâlâ aynı jeton kayıtlıysa silinir (bu arada yenisi kaydedildiyse dokunulmaz).
                 db.execute(update(model).where(model.id == job.recipient_id, model.push_token == job.token)
                            .values(push_token=None))
+            if not ok and job.recipient_type == "customer" and job.data.get("update_id"):
+                from app.services import customer_alerts
+
+                customer_alerts.push_failed(db, uuid.UUID(job.data["update_id"]), datetime.now(timezone.utc))
             db.commit()
     except Exception:  # noqa: BLE001
         log.exception("push sonucu kaydedilemedi")

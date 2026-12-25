@@ -37,7 +37,7 @@ PHOTO_CACHE = {"Cache-Control": "private, max-age=300"}
 
 
 class PassengerStatusIn(BaseModel):
-    status: Literal["indi", "bagajda", "cikiyor"]
+    status: Literal["indi", "bagajda", "cikiyor", "noktada"]
 
 
 class PassengerStatusOut(BaseModel):
@@ -62,10 +62,18 @@ class GuideStepOut(BaseModel):
     photo_path: str | None
 
 
+class MeetingPointOut(BaseModel):
+    lat: Decimal
+    lng: Decimal
+    label: str
+
+
 class GuideOut(BaseModel):
     id: int
     terminal: str
     steps: list[GuideStepOut]
+    # K-97: yalnızca personelin onayladığı nokta.
+    point: MeetingPointOut | None = None
 
 
 class MeetingGuideOut(BaseModel):
@@ -233,7 +241,7 @@ def _rating_out(booking, leg, rating, iframe_url: str | None = None) -> RatingOu
         currency=booking.currency.value,
         tip_max=limit,
         tip_suggestions=[x for x in steps if x <= limit],
-        total_amount=booking.total_amount + (
+        total_amount=(Decimal("0.00") if booking.partner_id else booking.total_amount) + (
             rating.tip_amount if rating and rating.tip_status == ratings.TIP_PAID and rating.tip_amount else 0),
         iframe_url=iframe_url,
     )

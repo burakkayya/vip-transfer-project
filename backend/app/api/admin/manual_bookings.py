@@ -38,7 +38,7 @@ from app.api.schemas import (
     _locale,
     validate_pickup_window,
 )
-from app.errors import DomainError, NotFound
+from app.errors import Conflict, DomainError, NotFound
 from app.localtime import LOCAL_TZ
 from app.models import Booking, Customer, Refund, Region, User, VehicleType
 from app.models.enums import BookingChannel, BookingStatus, BookingType, ManualPaymentMethod, ServiceType
@@ -337,14 +337,20 @@ def share_text(b: Booking) -> str:
             for leg in b.legs
         )
     url = notifications.booking_url(b)
-    if b.status is BookingStatus.PENDING_PAYMENT:
+    if b.partner_id is not None:
+        # K-96: ücreti otel öder; misafire tutar ve ödeme satırı yazılmaz.
+        pay = url
+    elif b.status is BookingStatus.PENDING_PAYMENT:
         due = b.payment_due_at.astimezone(LOCAL_TZ).strftime(fmt) if b.payment_due_at else "-"
         pay = _PAY[loc][0].format(url=url + "/pay", due=due)
     elif b.cash_by_driver:
         pay = _PAY_CASH[loc].format(url=url)
     else:
         pay = _PAY[loc][1].format(url=url)
-    return _SHARE[loc].format(
+    body = _SHARE[loc]
+    if b.partner_id is not None:
+        body = "\n".join(line for line in body.split("\n") if "{total}" not in line)
+    return body.format(
         name=b.passenger_name, code=b.booking_code, legs=legs, vehicle=b.vehicle_type.name,
         pax=b.passenger_count, lug=b.luggage_count, total=f"{b.total_amount:.2f}", currency=b.currency.value,
         pay=pay,
@@ -353,6 +359,9 @@ def share_text(b: Booking) -> str:
 
 def manual_info(b: Booking) -> dict:
     """Rezervasyon detayında admin girişi bilgisi ve paylaşım metni."""
+    partner = b.partner_id is not None
+    # K-96: ödenmemiş otel rezervasyonunu misafir göremez; gönderilecek metin de yoktur.
+    hidden = partner and b.status is BookingStatus.PENDING_PAYMENT
     return {
         "source": b.source.value,
         "channel": b.channel.value if b.channel else None,
@@ -362,8 +371,8 @@ def manual_info(b: Booking) -> dict:
         "price_override_reason": b.price_override_reason,
         "cash_by_driver": b.cash_by_driver,
         "booking_url": notifications.booking_url(b),
-        "pay_url": notifications.booking_url(b) + "/pay",
-        "share_text": share_text(b),
+        "pay_url": None if partner else notifications.booking_url(b) + "/pay",
+        "share_text": "" if hidden else share_text(b),
     }
 
 
@@ -428,7 +437,7 @@ def create_manual_booking(body: AdminBookingIn, staff: OpsStaff, db: DbSession, 
     elif body.send_sms:
         notifications.notify_customer(db, booking, "booking_created_admin")
     db.commit()
-    return {"booking": BookingOut.build(booking), "manual": manual_info(booking)}
+    return {"booking": BookingOut.build(booking, for_staff=True), "manual": manual_info(booking)}
 
 
 class AdminDailyBookingIn(DailyBookingCreateIn):
@@ -462,7 +471,7 @@ def _finish_admin_booking(db, booking: Booking, body, staff, ip, now) -> dict:
     elif body.send_sms:
         notifications.notify_customer(db, booking, "booking_created_admin")
     db.commit()
-    return {"booking": BookingOut.build(booking), "manual": manual_info(booking)}
+    return {"booking": BookingOut.build(booking, for_staff=True), "manual": manual_info(booking)}
 
 
 @router.post("/daily-bookings", status_code=201)
@@ -512,7 +521,7 @@ def manual_payment(booking_id: uuid.UUID, body: ManualPaymentIn, staff: OpsStaff
         reference=body.reference, note=body.note, now=now, ip=ip, staff_is_admin=is_admin(staff),
     )
     db.commit()
-    return {"payment_id": str(p.id), "booking": BookingOut.build(b)}
+    return {"payment_id": str(p.id), "booking": BookingOut.build(b, for_staff=True)}
 
 
 @router.post("/bookings/{booking_id}/resend-sms", status_code=204)
@@ -522,6 +531,9 @@ def resend_sms(booking_id: uuid.UUID, staff: OpsStaff, db: DbSession, ip: Client
         raise NotFound("rezervasyon bulunamadı")
     if b.status is not BookingStatus.PENDING_PAYMENT:
         raise DomainError("ödeme bekleyen rezervasyon değil", code="payment_not_expected")
+    if b.partner_id is not None:
+        # K-96: ücreti otel öder; misafire ödeme bağlantısı gitmez.
+        raise Conflict("ücreti otel öder; misafire ödeme SMS'i gönderilmez", code="partner_booking")
     notifications.notify_customer(db, b, "booking_created_admin")
     audit.record(db, actor_id=staff.id, action="booking.resend_payment_sms", entity_type="booking",
                  entity_id=b.id, ip=ip)

@@ -131,6 +131,38 @@ def correct_passengers(db: Session, booking: Booking, items: list[PassengerPatch
     return resubmitted
 
 
+def missing_count(booking: Booking) -> int:
+    """K-103: yolcu sayısı sonradan arttıysa kimliği girilmemiş yolcu sayısı (yolculuk bitince ve iptalde 0)."""
+    from app.models.enums import LegStatus
+
+    if booking.status not in _EDITABLE[1:] or all(
+            leg.status in (LegStatus.COMPLETED, LegStatus.CANCELLED) for leg in booking.legs):
+        return 0
+    return max(booking.passenger_count - len(booking.passengers), 0)
+
+
+def add_passengers(db: Session, booking: Booking, items: list[PassengerInput], *, actor_id, ip: str | None,
+                   now: datetime) -> None:
+    """K-103: müşteri, sonradan artan yolcuların kimliklerini ekler (kayıtlı yolcular değişmez). Çağıran commit eder."""
+    from app.models import BookingPassenger
+    from app.services import audit, bookings, uetds
+
+    bookings.lock_booking(db, booking)
+    db.expire(booking, ["passengers"])
+    missing = missing_count(booking)
+    if missing == 0:
+        raise Conflict("eklenecek yolcu yok", code="no_missing_passengers")
+    validate_passengers(items, missing)
+    purge_at, first = purge_at_for(booking, now), len(booking.passengers) + 1
+    for position, p in enumerate(items, start=first):
+        booking.passengers.append(BookingPassenger(position=position, purge_at=purge_at,
+                                                   **{f: getattr(p, f) for f in _FIELDS}))
+    db.flush()
+    uetds.queue_passenger_change(db, booking, now)
+    audit.record(db, actor_id=actor_id, action="booking.passengers_added", entity_type="booking",
+                 entity_id=booking.id, changes={"count": len(items)}, ip=ip)
+
+
 def purge_at_for(booking: Booking, now: datetime) -> datetime:
     """Yolcu kimliğinin silineceği an: iptal edildiyse iptalden, değilse iptal edilmemiş son bacağın alışından
     24 saat sonra (günlük kiralamada iptal edilen gün sayılmaz). Bütün bacaklar iptalse `now`'dan 24 saat sonra."""

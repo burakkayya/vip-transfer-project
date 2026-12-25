@@ -23,6 +23,7 @@ colors:
   champagne-soft: "#f5eee2"
   pine-green-on-dark: "#7fd3a4"
   signal-red-on-dark: "#ff6b5e"
+  champagne-brass-on-dark: "#cdab78"
 typography:
   display:
     fontFamily: "Inter, system-ui, sans-serif"
@@ -174,6 +175,7 @@ Siyah-beyaz bir yol; tek sıcak vurgu ve yalnızca anlam taşıyan durum renkler
 - **Şampanya Zemini** (champagne-soft): mobilde pirinç vurgulu yumuşak blok zemini (anlık transfer ipucu, sürücü kartı rozeti).
 
 ### Durum
+- **Koyu zemin pirinci** (champagne-brass-on-dark): yalnızca logodaki konum iğnesi, lake siyah üstünde (K-100).
 - **Koyu zemin durumları** (pine-green-on-dark, signal-red-on-dark): yalnızca lake siyah üstünde küçük durum işareti (ödendi, geri sayım sonu); beyaz zeminde kullanılmaz.
 - **Sinyal Kırmızısı** (signal-red, zemin signal-red-soft): hata, iptal, yıkıcı eylem.
 - **Çam Yeşili** (pine-green, zemin pine-green-soft): onaylandı, ödendi, başarı.

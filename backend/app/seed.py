@@ -26,6 +26,7 @@ from app.models import (
     VehicleType,
 )
 from app.models.enums import CommissionScope, DiscountType, NotificationChannel, RegionType
+from app.meeting_points import POINTS
 from app.services.auth import ensure_roles
 
 EPOCH = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -385,6 +386,21 @@ DAILY_RATES = {
 DAILY_FULL_DAY_KM = 200
 
 
+def _seed_meeting_points(db: Session, region: Region) -> None:
+    """K-97: başlangıç buluşma noktaları, onaysız. Terminale özel rehber gizli eklenir; panelden onaylanınca açılır."""
+    db.flush()
+    for terminal, lat, lng, label in POINTS.get(region.iata_code or "", []):
+        guide = db.scalar(select(MeetingGuide).where(MeetingGuide.region_id == region.id,
+                                                     MeetingGuide.terminal == terminal))
+        if guide is None:
+            guide = MeetingGuide(region_id=region.id, terminal=terminal, is_active=False,
+                                 steps=[{"texts": t, "photo_key": None} for t in GUIDE_STEPS])
+            db.add(guide)
+        elif guide.point_lat is not None:
+            continue
+        guide.point_lat, guide.point_lng, guide.point_label = lat, lng, label
+
+
 def run(db: Session) -> None:
     ensure_roles(db)
 
@@ -430,10 +446,16 @@ def run(db: Session) -> None:
             CancellationPolicyTier(hours_before_pickup=24, refund_percent=50),
             CancellationPolicyTier(hours_before_pickup=0, refund_percent=0),
         ]))
+    # K-104: Plus paketinin politikası
+    if db.scalar(select(CancellationPolicy.id).where(CancellationPolicy.plan == "plus").limit(1)) is None:
+        db.add(CancellationPolicy(name="Plus (24 saate kadar tam iade)", valid_from=EPOCH, plan="plus", tiers=[
+            CancellationPolicyTier(hours_before_pickup=24, refund_percent=100),
+            CancellationPolicyTier(hours_before_pickup=0, refund_percent=0),
+        ]))
 
-    # K-02, K-75: genel %20
+    # K-02, K-95: genel %25
     if db.scalar(select(CommissionRule.id).where(CommissionRule.scope == CommissionScope.GENERAL).limit(1)) is None:
-        db.add(CommissionRule(scope=CommissionScope.GENERAL, rate=D("0.20"), valid_from=EPOCH))
+        db.add(CommissionRule(scope=CommissionScope.GENERAL, rate=D("0.25"), valid_from=EPOCH))
 
     # K-30: gidiş-dönüş indirimi %5
     if db.scalar(select(RoundTripDiscount.id).limit(1)) is None:
@@ -445,6 +467,7 @@ def run(db: Session) -> None:
         if db.scalar(select(MeetingGuide.id).where(MeetingGuide.region_id == region.id).limit(1)) is None:
             db.add(MeetingGuide(region_id=region.id, terminal="", steps=[{"texts": t, "photo_key": None}
                                                                         for t in GUIDE_STEPS]))
+        _seed_meeting_points(db, region)
     # K-77: varsayılan metni değişmemiş adımlara yeni dillerin karşılığı eklenir; admin'in yazdığına dokunulmaz.
     for guide in db.scalars(select(MeetingGuide)):
         steps = [dict(st) for st in guide.steps or []]

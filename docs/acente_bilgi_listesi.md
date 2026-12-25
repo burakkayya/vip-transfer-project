@@ -129,7 +129,7 @@ Mağazada yayıncı adı acentenin unvanı olur; kuruluş (organization) hesabı
 ## 12. Marka ve görseller
 
 - [ ] **Marka tescili**: "Getaway Transfers" TÜRKPATENT başvurusu var mı, kimin adına; yoksa acentenin markayı kullanma izni (SMS başlığı ve Meta için gerekli olabilir).
-- [ ] Logo dosyaları (SVG ve 1024×1024 PNG), kurumsal renkler (varsa; yoksa `DESIGN.md` kullanılır).
+- [x] Logo dosyaları (SVG ve 1024×1024 PNG): `docs/logo/` (K-100); profil logosu 640×640 `docs/logo/profil-640.png`. Kurumsal renkler `DESIGN.md`.
 
 ## 13. Sözleşmeler ve iş modeli (hukukçu ile)
 

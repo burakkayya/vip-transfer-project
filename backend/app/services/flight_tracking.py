@@ -169,6 +169,8 @@ def _notify(db: Session, leg: BookingLeg, fi: FlightInfo, previous: str | None) 
     final_codes = {fl.LANDED: "flight_landed", fl.CANCELLED: "flight_cancelled", fl.DIVERTED: "flight_diverted"}
     if fi.status in final_codes:
         if fi.status != previous:
+            if fi.status in (fl.CANCELLED, fl.DIVERTED):  # K-102; personel alarmı commit'ten sonra (_alarm_staff)
+                trip_updates.to_customer(db, leg, f"{final_codes[fi.status]}_customer")
             trip_updates.to_driver(db, leg, final_codes[fi.status], **params)
             if fi.status == fl.LANDED:
                 # K-62: inişte müşteriye buluşma rehberi (bir kez).
@@ -183,6 +185,15 @@ def _notify(db: Session, leg: BookingLeg, fi: FlightInfo, previous: str | None) 
         # Sürücü henüz atanmadıysa bildirim gitmez; atanınca ilk sorguda gider.
         if trip_updates.to_driver(db, leg, "flight_delayed", **params) is not None:
             fi.notified_at = fi.estimated_at
+
+
+def _alarm_staff(leg: BookingLeg, status: str) -> None:
+    code, title, level = {
+        fl.CANCELLED: ("flight_cancelled", "Yolcunun uçuşu iptal edildi", "error"),
+        fl.DIVERTED: ("flight_diverted", "Yolcunun uçağı başka havalimanına yönlendirildi", "critical"),
+    }[status]
+    incidents.alarm(code, title, level=level, kind="operations", booking_id=leg.booking_id, location=str(leg.id),
+                    context={"leg_id": leg.id, "booking_code": leg.booking.booking_code, "pickup_at": leg.pickup_at})
 
 
 def _notify_customer_delay(db: Session, leg: BookingLeg, fi: FlightInfo) -> None:
@@ -262,12 +273,15 @@ def refresh_flights(db: Session, now: datetime, provider: fl.FlightProvider | No
         # PRIV-13: loglarda uçuş numarası maskeli. Günlük sorgu sınırı `_arrivals` içinde, yalnızca sağlayıcıya
         # gerçekten gidildiğinde sayılır (K-61 paylaşılan yanıt).
         flight_no = mask_flight_no(fi.flight_no)
+        previous = fi.status
         fi.checked_at = now
         fi.check_count += 1
         try:
             if _check(db, fi, leg, provider, now, allow_call):
                 updated += 1
             db.commit()
+            if fi.status != previous and fi.status in (fl.CANCELLED, fl.DIVERTED):
+                _alarm_staff(leg, fi.status)
         except _BudgetExhausted:
             db.rollback()
             allow_call = False

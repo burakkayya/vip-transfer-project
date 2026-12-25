@@ -5,25 +5,30 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 
+from app import commission
 from app.api.admin import manual_bookings
 from app.api.admin import common
+from app.api.admin.changes import charge_out
 from app.api.admin.common import Page, page
 from app.api.deps import ClientIp, DbSession, Now, OpsOrFinance, OpsOrSupport, OpsStaff
 from app.api.schemas import BookingOut, MoneyStr, PassengerIn
 from app.errors import Conflict, NotFound
 from app.localtime import LOCAL_TZ
-from app.models import Booking, BookingLeg, DispatchOffer, Driver, DriverLedger, Payment, TripEvent, UetdsSubmission
+from app.models import (
+    Booking, BookingLeg, Coupon, DispatchOffer, Driver, DriverLedger, DriverReceivable, Payment, TripEvent, TripIssue,
+    UetdsSubmission,
+)
 from app.models.enums import BookingSource, BookingStatus, LegStatus, PaymentStatus, RoleCode, ServiceType, TripEventType
 from app.providers.routing import Point, haversine_km
 from app.providers.payments import get_payment_provider
 from app.security.crypto import mask_phone
-from app.services import audit, bookings, daily_rental, dispatch, eta, live_location, passengers, ratings, uetds
+from app.services import audit, bookings, daily_rental, dispatch, eta, live_location, passengers, ratings, trip_issues, uetds
 
 router = APIRouter(tags=["admin:operations"])
 
@@ -85,6 +90,7 @@ class AdminBookingRow(BaseModel):
     channel: str | None = None
     service_type: str = "transfer"  # K-29
     days: int = 1
+    partner_name: str | None = None  # K-96
 
 
 @router.get("/bookings", response_model=list[AdminBookingRow])
@@ -127,6 +133,7 @@ def list_bookings(
             customer_phone=mask_phone(b.customer.user.phone or ""), created_at=b.created_at,
             source=b.source.value, channel=b.channel.value if b.channel else None,
             service_type=b.service_type.value, days=len(b.legs) if b.is_daily else 1,
+            partner_name=b.partner.name if b.partner else None,
         )
         for b in rows
     ]
@@ -192,6 +199,22 @@ def _passengers_out(b: Booking) -> list[dict]:
             for p in sorted(b.passengers, key=lambda x: x.position)]
 
 
+def _coupon_code(db, b: Booking) -> str | None:
+    coupon = db.get(Coupon, b.coupon_id) if b.coupon_id else None
+    return coupon.code if coupon else None
+
+
+def _cash_to_return(db, leg_ids: list[uuid.UUID]) -> list[dict]:
+    """K-95: iptal edilen günün, şoföre önceden verilmiş nakdi. Müşteriye elden ya da havaleyle geri verilir."""
+    rows = db.execute(
+        select(DriverReceivable, Driver.full_name).join(Driver, Driver.id == DriverReceivable.driver_id)
+        .join(BookingLeg, BookingLeg.id == DriverReceivable.booking_leg_id)
+        .where(DriverReceivable.booking_leg_id.in_(leg_ids), BookingLeg.status == LegStatus.CANCELLED)
+        .order_by(BookingLeg.leg_order))
+    return [{"leg_id": str(r.booking_leg_id), "driver_name": name, "amount": f"{r.collected_amount:.2f}",
+             "currency": r.currency.value, "status": r.status.value} for r, name in rows]
+
+
 @router.get("/bookings/{booking_id}")
 def booking_detail(booking_id: uuid.UUID, staff: OpsOrSupport, db: DbSession):
     b = _booking(db, booking_id)
@@ -204,11 +227,19 @@ def booking_detail(booking_id: uuid.UUID, staff: OpsOrSupport, db: DbSession):
     earnings = db.scalars(select(DriverLedger).where(DriverLedger.booking_leg_id.in_(leg_ids))
                           .order_by(DriverLedger.created_at))
     return {
-        "booking": BookingOut.build(b),
+        "booking": BookingOut.build(b, for_staff=True),
         "customer_phone": mask_phone(b.customer.user.phone or ""),
+        # K-96: otelin adı, iletişimi ve misafire söylediği fiyat (iptal ve değişiklikte otel aranır).
+        "partner": {"id": str(b.partner.id), "name": b.partner.name, "contact_phone": b.partner.contact_phone,
+                    "contact_email": b.partner.contact_email, "sale_amount": f"{b.partner_sale_amount:.2f}",
+                    "booked_by": b.partner_user.full_name if b.partner_user else None} if b.partner else None,
         "commission_rate": str(b.commission_rate),
+        # K-99: boş dönüş işi (bacak → şoförün aldığı hakediş oranı).
+        "empty_legs": {str(leg.id): f"{leg.empty_leg_rate:.2f}" for leg in b.legs if leg.empty_leg_source_leg_id},
         "price_eur": f"{b.price_eur:.2f}",
         "cancel_reason": b.cancel_reason,
+        "cancel_source": b.cancel_source,
+        "coupon_used": _coupon_code(db, b),
         "uetds": _uetds_out(db, b),
         # K-94: U-ETDS yolcu listesi (24 saat sonra silinir); kimlik no yalnızca son 3 hane.
         "passengers": _passengers_out(b),
@@ -233,6 +264,10 @@ def booking_detail(booking_id: uuid.UUID, staff: OpsOrSupport, db: DbSession):
             for x in pays
         ],
         # K-57: elle iade bu ödemeden yapılır (en yeni ödenmiş ödeme); arayüz yalnız bunu gösterir.
+        # K-103: ek ödemeler (onay bekleyen aşım, ödeme bekleyen ya da ödenmiş fark).
+        "charges": [charge_out(c) for c in b.charges],
+        "cash_to_return": _cash_to_return(db, leg_ids),
+        "missing_passengers": passengers.missing_count(b),
         "refund_target": (
             {"payment_id": str(rp.id), "refundable": f"{bookings.refundable_amount(db, rp):.2f}",
              "currency": rp.currency.value}
@@ -288,6 +323,8 @@ class AdminCancelIn(BaseModel):
     refund_percent: int | None = Field(default=None, ge=0, le=100)
     # K-57: bacakların bekleyen sürücü hakedişleri de iptal edilsin mi.
     cancel_driver_earnings: bool = False
+    # Senaryo 55: müşteri mi istedi, bizden mi kaynaklandı. Boşsa müşteriye bildirim gitmez.
+    source: Literal["customer", "company"] | None = None
 
 
 @router.post("/bookings/{booking_id}/cancel", response_model=BookingOut)
@@ -296,35 +333,39 @@ def cancel_booking(booking_id: uuid.UUID, body: AdminCancelIn, staff: OpsStaff, 
     b = _booking(db, booking_id)
     bookings.cancel_booking(db, b, provider=get_payment_provider(), actor_id=staff.id, reason=body.reason,
                             now=now, ip=ip, override_refund_percent=body.refund_percent, by_staff=True,
-                            cancel_driver_earnings=body.cancel_driver_earnings)
+                            cancel_driver_earnings=body.cancel_driver_earnings, source=body.source)
     db.commit()
-    return BookingOut.build(b)
+    return BookingOut.build(b, for_staff=True)
 
 
 class AdminDayCancelIn(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
     refund_percent: int | None = Field(default=None, ge=0, le=100)
+    source: Literal["customer", "company"] | None = None
 
 
+@router.get("/bookings/{booking_id}/legs/{leg_id}/cancellation")
 @router.get("/bookings/{booking_id}/days/{leg_id}/cancellation")
 def day_cancellation_preview(booking_id: uuid.UUID, leg_id: uuid.UUID, staff: OpsOrSupport, db: DbSession, now: Now):
     """K-79: günlük kiralamada tek günün politika iadesi."""
     b = _booking(db, booking_id)
     q = bookings.day_refund_quote(db, b, bookings.daily_leg(b, leg_id), now)
     return {**q.__dict__, "refund_amount": f"{q.refund_amount:.2f}", "hours_left": f"{q.hours_left:.2f}",
-            "currency": b.currency.value}
+            "discount_removed": f"{q.discount_removed:.2f}", "currency": b.currency.value}
 
 
+@router.post("/bookings/{booking_id}/legs/{leg_id}/cancel", response_model=BookingOut)
 @router.post("/bookings/{booking_id}/days/{leg_id}/cancel", response_model=BookingOut)
 def cancel_day(booking_id: uuid.UUID, leg_id: uuid.UUID, body: AdminDayCancelIn, staff: OpsStaff, db: DbSession,
                ip: ClientIp, now: Now):
     """K-79: tek günü iptal eder; iade oranı boşsa politika uygulanır."""
     b = _booking(db, booking_id)
     bookings.cancel_day(db, b, leg_id, provider=get_payment_provider(), actor_id=staff.id, reason=body.reason,
-                        now=now, ip=ip, by_staff=True, override_refund_percent=body.refund_percent)
+                        now=now, ip=ip, by_staff=True, override_refund_percent=body.refund_percent,
+                        source=body.source)
     db.commit()
     db.refresh(b)
-    return BookingOut.build(b)
+    return BookingOut.build(b, for_staff=True)
 
 
 class AdminRefundIn(BaseModel):
@@ -446,6 +487,66 @@ def send_offers(leg_id: uuid.UUID, staff: OpsStaff, db: DbSession, now: Now):
     sent = dispatch.offer_leg(db, leg, now=now)
     db.commit()
     return {"sent": sent}
+
+
+@router.get("/dispatch/legs/{leg_id}/replacement")
+def replacement_info(leg_id: uuid.UUID, staff: OpsStaff, db: DbSession, now: Now):
+    """K-101: yoldaki işin şoförünü değiştirme formu için şoför kazancı, konum durumu ve uygun şoförler."""
+    leg = _leg(db, leg_id)
+    if leg.driver_id is None or leg.status not in dispatch.REPLACEABLE:
+        raise Conflict("yalnızca yoldaki işin şoförü bu yolla değiştirilir", code="leg_not_replaceable")
+    return {"booking_code": leg.booking.booking_code, "status": leg.status.value, "driver_name": leg.driver.full_name,
+            "net": str(commission.leg_split(leg).net), "currency": leg.booking.currency.value,
+            "location_known": dispatch.relay_point(db, leg) is not None,
+            "candidates": [c for c in candidates(leg_id, staff, db, now) if c["driver_id"] != str(leg.driver_id)]}
+
+
+class ReplaceDriverIn(AssignIn):
+    reason: str = Field(min_length=3, max_length=500)
+    # Yolcu araçtaysa zorunlu: önceki şoföre ödenecek net pay (rezervasyon para biriminde, 0 olabilir).
+    previous_driver_share: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    lat: Decimal | None = Field(default=None, ge=-90, le=90)
+    lng: Decimal | None = Field(default=None, ge=-180, le=180)
+
+
+@router.post("/dispatch/legs/{leg_id}/replace-driver")
+def replace_driver(leg_id: uuid.UUID, body: ReplaceDriverIn, staff: OpsStaff, db: DbSession, ip: ClientIp, now: Now):
+    """K-101: yoldaki işi (yolcu araçta olsa da) başka şoföre verir."""
+    leg = _leg(db, leg_id)
+    at = Point(body.lat, body.lng) if body.lat is not None and body.lng is not None else None
+    dispatch.replace_driver(db, leg, body.driver_id, body.vehicle_id, actor_id=staff.id, reason=body.reason, now=now,
+                            ip=ip, previous_share=body.previous_driver_share, at=at)
+    db.commit()
+    return {"leg_id": str(leg.id), "status": leg.status.value}
+
+
+def _issue_out(i: TripIssue) -> dict:
+    leg = i.leg
+    return {"id": str(i.id), "kind": i.kind, "reason": i.reason, "note": i.note, "created_at": i.created_at,
+            "passenger_count": i.passenger_count, "lat": str(i.latitude) if i.latitude is not None else None,
+            "lng": str(i.longitude) if i.longitude is not None else None, "driver_id": str(i.driver_id),
+            "driver_name": i.driver.full_name, "leg_id": str(leg.id), "leg_status": leg.status.value,
+            "booking_id": str(leg.booking_id), "booking_code": leg.booking.booking_code, "pickup_at": leg.pickup_at,
+            "pickup": leg.pickup_region.name, "dropoff": leg.dropoff_region.name}
+
+
+@router.get("/trip-issues")
+def list_trip_issues(staff: OpsStaff, db: DbSession):
+    """K-101: şoförlerin açık bildirimleri (sorun, işi bırakma isteği, fazla yolcu)."""
+    return [_issue_out(i) for i in trip_issues.open_issues(db, common.MAX_LIST)]
+
+
+class IssueResolveIn(BaseModel):
+    action: Literal["done", "reject", "release_to_pool"]
+    note: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/trip-issues/{issue_id}/resolve")
+def resolve_trip_issue(issue_id: uuid.UUID, body: IssueResolveIn, staff: OpsStaff, db: DbSession, ip: ClientIp,
+                       now: Now):
+    issue = trip_issues.resolve(db, issue_id, action=body.action, note=body.note, actor_id=staff.id, now=now, ip=ip)
+    db.commit()
+    return {"id": str(issue.id), "status": issue.status, "resolution": issue.resolution}
 
 
 class ForceAdvanceIn(BaseModel):

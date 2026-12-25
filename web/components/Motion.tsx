@@ -123,7 +123,7 @@ export function ParallaxBg(props: { src: string; className?: string }) {
   const y = useTransform(scrollYProgress, [0, 1], reduce ? ["0%", "0%"] : ["-8%", "8%"]);
   return (
     <motion.div ref={ref} className={props.className} style={{ y }}>
-      <Image src={props.src} alt="" fill sizes="(max-width: 1440px) 100vw, 1440px" />
+      <Image src={props.src} alt="" fill quality={90} sizes="(max-width: 720px) 220vw, (max-width: 1440px) 100vw, 1440px" />
     </motion.div>
   );
 }

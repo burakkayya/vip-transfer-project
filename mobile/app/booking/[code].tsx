@@ -23,6 +23,11 @@ import { customerLiveProps, endLiveTrip, showLiveTrip } from "@/lib/liveTrip";
 import { apiPath, consumeAutoPay, parseBookingCode } from "@/lib/routeParams";
 import type { Booking, DriverLocation, Eta, RefundQuote } from "@/lib/types";
 import { VEHICLE_IMAGE, vehicleName } from "@/lib/vehicles";
+import ChargeCards from "@/components/ChargeCard";
+import { BookingPayLines, CouponCards } from "@/components/Packages";
+import ExtraPassengers from "@/components/ExtraPassengers";
+import FlightCard from "@/components/FlightCard";
+import { isOffline, loadOfflineItem, saveOfflineItem } from "@/lib/offlineTrips";
 import SupportCard from "@/components/SupportCard";
 
 const TRACKABLE = ["yolda", "vardi", "basladi"];
@@ -55,9 +60,10 @@ function flightText(f: { flight_no: string; status: string | null; estimated_at:
   return `${f.flight_no} · ${f.status === "indi" ? t("bookings.flightLanded", { time }) : t("bookings.flightEta", { time })}`;
 }
 
-/** K-79: ödenmiş günlük kiralamada başlamamış gün, başka açık gün varsa iptal edilebilir. */
+/** K-79, K-103: günlük kiralamada bir gün, gidiş-dönüşte bir yön; başlamamış ve başka açık yolculuk varsa. */
 function canCancelDay(b: Booking, l: Booking["legs"][number]): boolean {
-  if (!b.daily || !["onaylandi", "atandi", "yolculukta"].includes(b.status)) return false;
+  if (b.partner_name) return false; // K-96: iptal otelden yapılır
+  if (!(b.daily || b.is_round_trip) || !["onaylandi", "atandi", "yolculukta"].includes(b.status)) return false;
   if (!["beklemede", "atandi"].includes(l.status)) return false;
   return b.legs.some((x) => x.id !== l.id && x.status !== "iptal");
 }
@@ -114,16 +120,35 @@ function BookingDetail({ code }: { code: string }) {
     }
   }
 
+  const [offlineAt, setOfflineAt] = useState<string | null>(null);
+
+  const received = useCallback((b: Booking) => {
+    setBooking(b);
+    setOfflineAt(null);
+    void saveOfflineItem(code, b);
+  }, [code]);
+
+  // K-102: internet yoksa cihazdaki şifreli kopya gösterilir; ekrandaki veri varsa o kalır, üstüne saati yazılır.
+  const failed = useCallback(async (e: unknown) => {
+    const saved = isOffline(e) ? await loadOfflineItem<Booking>(code) : null;
+    if (!saved) {
+      setError(errorText(e));
+      return;
+    }
+    setBooking((b) => b ?? saved.item);
+    setOfflineAt(saved.at);
+  }, [code]);
+
   const load = useCallback(async () => {
     try {
       const b = await api<Booking>(apiPath`me/bookings/${code}`);
-      setBooking(b);
+      received(b);
       return b;
     } catch (e) {
-      setError(errorText(e));
+      await failed(e);
       return null;
     }
-  }, [code]);
+  }, [code, received, failed]);
 
   const startPayment = useCallback(async () => {
     setError(null);
@@ -144,18 +169,20 @@ function BookingDetail({ code }: { code: string }) {
     api<Booking>(apiPath`me/bookings/${code}`).then(
       (b) => {
         if (!live) return;
-        setBooking(b);
+        received(b);
         if (autoPay.current && b.status === "odeme_bekliyor") {
           autoPay.current = false;
           void startPayment();
         }
       },
-      (e) => live && setError(errorText(e)),
+      (e) => {
+        if (live) void failed(e);
+      },
     );
     return () => {
       live = false;
     };
-  }, [code, startPayment]);
+  }, [code, startPayment, received, failed]);
 
   // Ödeme bildirimi gelene kadar durum yoklanır.
   useEffect(() => {
@@ -243,18 +270,24 @@ function BookingDetail({ code }: { code: string }) {
   }, []);
   useLiveLocation(code, tracking, setLocation, onAuthLost);
 
-  // K-79: günlük kiralamada tek gün iptali (önce o günün iade önizlemesi, sonra onay).
+  // K-79, K-103: tek gün ya da tek yön iptali (önce kendi iade önizlemesi, sonra onay).
   async function cancelDay(legId: string, n: number) {
     if (busy) return;
+    const daily = Boolean(booking?.daily);
     setBusy(true);
     try {
-      const q = await api<RefundQuote>(apiPath`me/bookings/${code}/days/${legId}/cancellation`);
+      const q = await api<RefundQuote>(apiPath`me/bookings/${code}/legs/${legId}/cancellation`);
       NativeAlert.alert(
-        t("daily.cancelDayTitle", { n }),
-        t("daily.cancelDayText", { percent: q.refund_percent, amount: money(q.refund_amount, q.currency, LOCALE) }),
+        t(daily ? "daily.cancelDayTitle" : "bookings.cancelTripTitle", { n }),
+        [
+          t(daily ? "daily.cancelDayText" : "bookings.cancelTripText",
+            { percent: q.refund_percent, amount: money(q.refund_amount, q.currency, LOCALE) }),
+          Number(q.discount_removed ?? 0) > 0
+            ? t("bookings.cancelTripDiscount", { amount: money(q.discount_removed ?? "0", q.currency, LOCALE) }) : null,
+        ].filter(Boolean).join(" "),
         [
           { text: t("bookings.keep"), style: "cancel" },
-          { text: t("daily.cancelDayConfirm"), style: "destructive", onPress: () => void confirmCancelDay(legId, n) },
+          { text: t(daily ? "daily.cancelDayConfirm" : "bookings.cancelTripConfirm"), style: "destructive", onPress: () => void confirmCancelDay(legId, n) },
         ],
       );
     } catch (e) {
@@ -267,8 +300,8 @@ function BookingDetail({ code }: { code: string }) {
   async function confirmCancelDay(legId: string, n: number) {
     setBusy(true);
     try {
-      setBooking(await api<Booking>(apiPath`me/bookings/${code}/days/${legId}/cancel`, { body: {} }));
-      setNotice(t("daily.dayCancelled", { n }));
+      setBooking(await api<Booking>(apiPath`me/bookings/${code}/legs/${legId}/cancel`, { body: {} }));
+      setNotice(t(booking?.daily ? "daily.dayCancelled" : "bookings.tripCancelled", { n }));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -334,7 +367,7 @@ function BookingDetail({ code }: { code: string }) {
         </>
       }
       bottom={booking.status === "odeme_bekliyor" ? (
-        <Button title={`${t("bookings.payNow")} · ${fmt(booking.total_amount)}`} icon="card" onPress={startPayment} />
+        <Button title={`${t("bookings.payNow")} · ${fmt(booking.card_amount ?? booking.total_amount)}`} icon="card" onPress={startPayment} />
       ) : leg.status === "basladi" ? (
         <Button title={t("finish.button")} icon="flag" variant="secondary" busy={busy} onPress={confirmFinish} />
       ) : undefined}
@@ -352,9 +385,17 @@ function BookingDetail({ code }: { code: string }) {
         ) : null}
       </Animated.View>
 
+      {offlineAt ? <Alert tone="warn" text={t("offline.banner", { time: dateTime(offlineAt, LOCALE) })} /> : null}
       <Alert text={error} />
       <Alert text={notice} tone="ok" />
       {waitingPayment && booking.status === "odeme_bekliyor" ? <Alert tone="warn" text={t("bookings.paymentWaiting")} /> : null}
+
+      {(booking.missing_passengers ?? 0) > 0 ? (
+        <ExtraPassengers key={booking.missing_passengers} booking={booking}
+          onDone={(b, text) => { received(b); setError(null); setNotice(text); }} />
+      ) : null}
+      <CouponCards booking={booking} />
+      <ChargeCards booking={booking} onRefresh={load} />
 
       {booking.status !== "iptal" && booking.status !== "odeme_bekliyor" && (
         leg.driver ? (
@@ -442,7 +483,8 @@ function BookingDetail({ code }: { code: string }) {
       )}
 
       {leg.pickup_region.type === "havalimani" && !["bitti", "iptal"].includes(leg.status) && booking.status !== "odeme_bekliyor" ? (
-        <MeetingGuideCard code={booking.booking_code} />
+        <MeetingGuideCard code={booking.booking_code} leg={leg} driver={driverPos}
+          onStatus={(st) => setBooking((b) => b && { ...b, legs: b.legs.map((x) => (x.id === leg.id ? { ...x, passenger_status: st } : x)) })} />
       ) : null}
       {["onaylandi", "atandi", "yolculukta"].includes(booking.status) ? <ShareTrip code={booking.booking_code} /> : null}
       {booking.status === "tamamlandi" ? (
@@ -472,16 +514,19 @@ function BookingDetail({ code }: { code: string }) {
                 {t("daily.dayN", { n: l.leg_order })} · {dateTime(l.pickup_at, LOCALE)}
                 {l.status === "iptal" || l.status === "bitti" ? ` · ${statusLabel("leg", l.status)}` : ""}
               </T>
-            ) : booking.legs.length > 1 ? <T style={[s.hint, { fontWeight: "700" }]}>{i === 0 ? "1 · " : "2 · "}{dateTime(l.pickup_at, LOCALE)}</T> : null}
+            ) : booking.legs.length > 1 ? <T style={[s.hint, { fontWeight: "700" }]}>{i === 0 ? "1 · " : "2 · "}{dateTime(l.pickup_at, LOCALE)}
+                {l.status === "iptal" ? ` · ${statusLabel("leg", l.status)}` : ""}</T> : null}
             {booking.daily && i > 0 ? null : <RouteStops from={regionName(l.pickup_region, LOCALE)} to={regionName(l.dropoff_region, LOCALE)} fromHint={l.pickup_address ?? undefined} toHint={l.dropoff_address ?? undefined} />}
             {l.flight ? <Info icon="airplane-outline" label={t("bookings.flight")}>{flightText(l.flight)}</Info> : null}
+            <FlightCard key={`${l.pickup_at}-${l.can_reschedule ?? false}`} code={booking.booking_code} leg={l}
+              onDone={(b, text) => { received(b); setError(null); setNotice(text); }} />
             {canCancelDay(booking, l) ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={t("daily.cancelDayTitle", { n: l.leg_order })}
+              <Pressable accessibilityRole="button" accessibilityLabel={t(booking.daily ? "daily.cancelDayTitle" : "bookings.cancelTripTitle", { n: l.leg_order })}
                 accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => void cancelDay(l.id, l.leg_order)}
                 hitSlop={{ top: 4, bottom: 4 }}
                 style={{ alignSelf: "flex-start", minHeight: 44, paddingVertical: 10, paddingRight: 12, flexDirection: "row", gap: 6, alignItems: "center" }}>
                 <Ionicons name="close-circle-outline" size={16} color={colors.danger} />
-                <T style={{ color: colors.danger, fontWeight: "600", fontSize: 14 }}>{t("daily.cancelDay")}</T>
+                <T style={{ color: colors.danger, fontWeight: "600", fontSize: 14 }}>{t(booking.daily ? "daily.cancelDay" : "bookings.cancelTrip")}</T>
               </Pressable>
             ) : null}
           </View>
@@ -500,10 +545,18 @@ function BookingDetail({ code }: { code: string }) {
           ) : null}
         </Row>
         <View style={{ backgroundColor: colors.canvas, borderRadius: 14, padding: 14 }}>
-          <Row spread>
-            <P muted>{t("book.total")}</P>
-            <T style={{ fontWeight: "800", fontSize: 20, letterSpacing: -0.4 }}>{fmt(booking.total_amount)}</T>
-          </Row>
+          {booking.partner_name ? (
+            <>
+              <T style={{ fontWeight: "700" }}>{t("bookings.partnerBooked", { partner: booking.partner_name })}</T>
+              <P muted small>{t("bookings.partnerHelp", { partner: booking.partner_name })}</P>
+            </>
+          ) : (
+            <Row spread>
+              <P muted>{t("book.total")}</P>
+              <T style={{ fontWeight: "800", fontSize: 20, letterSpacing: -0.4 }}>{fmt(booking.total_amount)}</T>
+            </Row>
+          )}
+          <BookingPayLines booking={booking} />
           {booking.cash_by_driver ? <View style={{ marginTop: 6 }}><P muted small>{t("bookings.cashToDriver")}</P></View> : null}
         </View>
       </Card>
@@ -516,7 +569,7 @@ function BookingDetail({ code }: { code: string }) {
 
       {booking.status !== "odeme_bekliyor" ? <SupportCard delay={240} /> : null}
 
-      {CANCELLABLE.includes(booking.status) && !refund && (
+      {CANCELLABLE.includes(booking.status) && !booking.partner_name && !refund && (
         <Pressable onPress={previewCancel} style={{ alignSelf: "center", padding: 10, flexDirection: "row", gap: 6, alignItems: "center" }}>
           <Ionicons name="close-circle-outline" size={18} color={colors.danger} />
           <T style={{ color: colors.danger, fontWeight: "600" }}>{t("bookings.cancel")}</T>
@@ -534,7 +587,7 @@ function BookingDetail({ code }: { code: string }) {
           <Button title={t("bookings.keep")} variant="secondary" onPress={() => setRefund(null)} />
         </Card>
       )}
-      {booking.status !== "iptal" && booking.status !== "tamamlandi" && <P muted small center>{t("bookings.change")}</P>}
+      {booking.status !== "iptal" && booking.status !== "tamamlandi" && !booking.partner_name && <P muted small center>{t("bookings.change")}</P>}
     </MapSheet>
   );
 }

@@ -251,7 +251,10 @@ def test_fake_checkout_frameable_only_by_web(client):
     url = client.post(f"/api/v1/me/bookings/{code}/payments", headers=headers).json()["iframe_url"]
     path = url.split("localhost:8000", 1)[1]
     page = client.get(path)
-    assert page.headers["content-security-policy"] == "frame-ancestors http://localhost:3000"
+    # Ana site ve otel paneli (K-96); başka site çerçeveleyemez.
+    assert page.headers["content-security-policy"] == (
+        "frame-ancestors http://localhost:3000 http://partners.localhost:3000"
+    )
     assert "x-frame-options" not in page.headers
     done = client.post(f"{path}/complete", data={"status": "failed"})
     assert "/booking/payment-result?status=fail" in done.text

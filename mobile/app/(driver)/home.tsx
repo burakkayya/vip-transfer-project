@@ -12,6 +12,7 @@ import { ApiError, api } from "@/lib/api";
 import { DOC_LABEL, DRIVER_STATUS, LEG_STATUS, dailyLine, DAILY_DROPOFF } from "@/lib/driverLabels";
 import { dateTime, money } from "@/lib/format";
 import { errorTextTr } from "@/lib/i18n";
+import { isOffline, loadOfflineList, saveOfflineList } from "@/lib/offlineTrips";
 import { notifyIfServerLogoutFailed, useSession } from "@/lib/session";
 import type { DriverMe, Earnings, Job, Trip } from "@/lib/types";
 
@@ -118,6 +119,25 @@ function JobCard(props: { job: Job; index: number }) {
   );
 }
 
+function TripRow({ trip: tr, index: i }: { trip: Trip; index: number }) {
+  return (
+    <Animated.View entering={FadeInDown.duration(350).delay(i * 60)}>
+      <Pressable onPress={() => { tap(); router.push(`/trip/${tr.leg_id}`); }}
+        style={({ pressed }) => [{ borderWidth: 1, borderColor: colors.line, borderRadius: 20, padding: 16, gap: 12, backgroundColor: "#fff" }, pressed && { backgroundColor: colors.canvas }]}>
+        <Row spread style={{ flexWrap: "nowrap" }}>
+          <T style={{ fontWeight: "700" }}>{dateTime(tr.pickup_at)}</T>
+          <Badge text={LEG_STATUS[tr.status] ?? tr.status} tone={statusTone(tr.status)} />
+        </Row>
+        <RouteStops from={tr.pickup_region} to={tr.dropoff_region} fromHint={tr.pickup_address ?? undefined} compact />
+        <Row spread>
+          <T style={s.hint}>{tr.booking_code} · {tr.passenger_name}</T>
+          <T style={{ fontWeight: "800" }}>{money(tr.driver_amount, tr.currency)}</T>
+        </Row>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 /**
  * Sürücü ekranları 2-4: onay bekleme, çevrimiçi/çevrimdışı geçişi, iş havuzu (K-47), yaklaşan işler.
  * Havuz: aracına ve belgelerine uyan, sürücüsü olmayan anlık (çevrimiçiyken) ve planlı işler.
@@ -128,6 +148,7 @@ export default function DriverHome() {
   const [me, setMe] = useState<DriverMe | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [offlineAt, setOfflineAt] = useState<string | null>(null);
   const [earnings, setEarnings] = useState<Earnings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -137,7 +158,9 @@ export default function DriverHome() {
     try {
       const m = await api<DriverMe>("driver/me");
       setMe(m);
-      setTrips(await api<Trip[]>("driver/trips"));
+      const mine = await api<Trip[]>("driver/trips");
+      setTrips(mine);
+      void saveOfflineList(mine, (x) => x.leg_id);
       if (m.status === "onayli") {
         // Alışa uzaklık için son bilinen konum (izin yoksa uzaklık gösterilmez).
         const perm = await Location.getForegroundPermissionsAsync().catch(() => null);
@@ -147,8 +170,16 @@ export default function DriverHome() {
       } else setJobs([]);
       api<Earnings>("driver/earnings").then(setEarnings).catch(() => undefined);
       setError(null);
+      setOfflineAt(null);
     } catch (e) {
-      if (e instanceof ApiError && e.code === "driver_profile_missing") router.replace("/driver-register");
+      // K-102: internet yoksa atanmış işler cihazdaki şifreli kopyadan gösterilir.
+      const saved = isOffline(e) ? await loadOfflineList<Trip>() : null;
+      if (saved) {
+        setTrips(saved.items);
+        setJobs([]);
+        setOfflineAt(saved.at);
+        setError(null);
+      } else if (e instanceof ApiError && e.code === "driver_profile_missing") router.replace("/driver-register");
       else setError(errorTextTr(e));
     }
   }, []);
@@ -191,7 +222,15 @@ export default function DriverHome() {
     return (
       <Screen>
         <View style={{ height: 40 }} />
-        {error ? <Alert text={error} /> : <Loading />}
+        {offlineAt ? (
+          // K-102: uygulama internet yokken açıldı; atanmış işler cihazdaki kopyadan gösterilir.
+          <>
+            <Alert tone="warn" text={`Çevrimdışı, son güncelleme ${dateTime(offlineAt)}`} />
+            <H2>Yaklaşan işler</H2>
+            {trips.map((tr, i) => <TripRow key={tr.leg_id} trip={tr} index={i} />)}
+            <Button title="Tekrar dene" variant="secondary" icon="refresh" onPress={() => void load()} />
+          </>
+        ) : error ? <Alert text={error} /> : <Loading />}
       </Screen>
     );
   }
@@ -237,6 +276,7 @@ export default function DriverHome() {
       </Row>
 
       <Alert text={error} />
+      {offlineAt ? <Alert tone="warn" text={`Çevrimdışı, son güncelleme ${dateTime(offlineAt)}`} /> : null}
       {me.missing_documents.length > 0 && (
         <Alert tone="warn" onPress={() => router.push("/documents")}
           text={`Eksik belgeler: ${me.missing_documents.map((d) => DOC_LABEL[d] ?? d).join(", ")}`} />
@@ -357,22 +397,7 @@ export default function DriverHome() {
           </Row>
         </Card>
       )}
-      {trips.map((tr, i) => (
-        <Animated.View key={tr.leg_id} entering={FadeInDown.duration(350).delay(i * 60)}>
-          <Pressable onPress={() => { tap(); router.push(`/trip/${tr.leg_id}`); }}
-            style={({ pressed }) => [{ borderWidth: 1, borderColor: colors.line, borderRadius: 20, padding: 16, gap: 12, backgroundColor: "#fff" }, pressed && { backgroundColor: colors.canvas }]}>
-            <Row spread style={{ flexWrap: "nowrap" }}>
-              <T style={{ fontWeight: "700" }}>{dateTime(tr.pickup_at)}</T>
-              <Badge text={LEG_STATUS[tr.status] ?? tr.status} tone={statusTone(tr.status)} />
-            </Row>
-            <RouteStops from={tr.pickup_region} to={tr.dropoff_region} fromHint={tr.pickup_address ?? undefined} compact />
-            <Row spread>
-              <T style={s.hint}>{tr.booking_code} · {tr.passenger_name}</T>
-              <T style={{ fontWeight: "800" }}>{money(tr.driver_amount, tr.currency)}</T>
-            </Row>
-          </Pressable>
-        </Animated.View>
-      ))}
+      {trips.map((tr, i) => <TripRow key={tr.leg_id} trip={tr} index={i} />)}
 
       <Pressable style={{ alignSelf: "center", padding: 12, flexDirection: "row", gap: 6, alignItems: "center" }}
         accessibilityRole="button" accessibilityLabel="Çıkış yap" onPress={async () => {

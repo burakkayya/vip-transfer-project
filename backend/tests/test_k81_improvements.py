@@ -488,7 +488,11 @@ def test_payment_return_url_carries_booking_locale(client):
     assert result_path("booking", "de") == "/de/booking/payment-result"
     assert result_path("tip", "xx") == "/booking/tip-result"  # bilinmeyen dil önek almaz
     ok = "https://getawaytransfers.com/booking/payment-result?status=ok"
-    assert PaytrProvider._return_url(ok, "booking", "ar") == "https://getawaytransfers.com/ar/booking/payment-result?status=ok"
+    p = PaytrProvider(
+        merchant_id="1", merchant_key="k", merchant_salt="s", test_mode=True, ok_url=ok, fail_url=ok,
+        partner_url="https://partners.getawaytransfers.com",
+    )
+    assert p._return_url(ok, "booking", "ar") == "https://getawaytransfers.com/ar/booking/payment-result?status=ok"
 
     customer = otp_login(client, random_phone())
     body = booking_body(client)

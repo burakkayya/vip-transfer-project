@@ -327,7 +327,7 @@ Hazırlık: müşterinin web'den açtığı ve ödediği bir rezervasyon; sürü
 4. "Buluşma noktasına yol tarifi" açılır: adımlar müşterinin dilindedir. Uçuş inince ya da "İndim" ya da sürücü "Vardım" deyince müşteriye rehber bildirimi bir kez gelir.
 5. "Karşılayan yakınınızla paylaşın" bağlantısı oluşturulur; bağlantı gizli pencerede giriş olmadan açılır, adres, telefon ve yolcu adı görünmez. "Paylaşımı kapat" sonrası bağlantı "artık geçerli değil" der.
 6. Çeviri açıkken (`GETAWAY_TRANSLATION_PROVIDER=google` ve anahtar) Almanca rezervasyonda müşterinin mesajı sürücüye Türkçe, sürücününki müşteriye Almanca gelir; altında aslı görünür. Sürücü Almanca konuşuyorsa çeviri yapılmaz.
-7. Yolculuk bitince rezervasyon detayında yıldız ve bahşiş kartı çıkar. Bahşiş seçilirse ödeme sayfası açılır; ödenince sürücü "Bahşiş" bildirimi alır, Kazanç'ta komisyonu (%20) düşülmüş ayrı satır görünür (K-75).
+7. Yolculuk bitince rezervasyon detayında yıldız ve bahşiş kartı çıkar. Bahşiş seçilirse ödeme sayfası açılır; ödenince sürücü "Bahşiş" bildirimi alır, Kazanç'ta komisyonu (%25) düşülmüş ayrı satır görünür (K-75).
 
 ### 20. Sürücü araçları (K-63; sürücü uygulaması)
 
@@ -369,22 +369,22 @@ Geliştirmede sağlayıcılar kapalıdır; denemek için backend'i `GETAWAY_WHAT
 - **Güvenlik testleri (2026-11-14):** backend tam süit 422 test (`tests/test_*phase1*.py`, `test_phase2_*.py`, `test_review_*.py`, `test_payments_hardening.py` dahil). Mobil 108 test (`routeParams`, `signout`, `tracking-task`, `urlPolicy`, `app-config`, `liveSocket`, `booking-deeplink`). Web `npx playwright test bff-hardening csp-fallback`, admin `npx playwright test e2e/security.spec.ts --project=desktop --no-deps` (giriş ve backend gerekmez). CI güvenlik taraması: `.github/workflows/security.yml` (gitleaks, bandit, pip-audit, npm audit, CodeQL). Kontrol listesi: `docs/security/checklist.md`.
 - **GitHub CI** (`.github/workflows/ci.yml`): her PR'da backend pytest, mobil tsc + jest + lint, web ve admin tsc + lint, kök betik testleri ve token uyumu otomatik koşar. Playwright testleri CI'da yoktur, yerelde çalıştırılır.
 - **Lint taban çizgisi**: `node scripts/lint-baseline.mjs <web|admin|mobile>`. İhlal sayısı `scripts/lint-baseline.json` değerini aşarsa başarısız olur; ihlal giderildiyse aynı dosyadaki sayı düşürülür.
-- **Getaway: Backend testleri**: iş kuralları, API, adres ve ilçe çözümleme, ödeme, eşleştirme ve WebSocket. Tam süit 790 test (2026-12-22; K-94 U-ETDS ve yolcu kimlikleri `tests/test_k94_uetds.py`, `tests/test_k94_uetds_corrections.py`), yaklaşık 12 dk: `cd backend && GETAWAY_TEST_DATABASE_URL=postgresql+psycopg://getaway:getaway@127.0.0.1:5432/getaway_test .venv/Scripts/python -m pytest -q`.
+- **Getaway: Backend testleri**: iş kuralları, API, adres ve ilçe çözümleme, ödeme, eşleştirme ve WebSocket. Tam süit 918 test (2026-12-25; K-94 U-ETDS ve yolcu kimlikleri `tests/test_k94_uetds.py`, `tests/test_k94_uetds_corrections.py`), yaklaşık 12 dk: `cd backend && GETAWAY_TEST_DATABASE_URL=postgresql+psycopg://getaway:getaway@127.0.0.1:5432/getaway_test .venv/Scripts/python -m pytest -q`.
 - **Web ön süre ve yolcu kimlikleri (K-94)**: `cd web && npx playwright test lead-time book --workers=1` (2 saatlik kural notu ve engel, sihirbazda yakın saat uyarısı; yolcu satırları, eksik alan adları ve ilk alana odak, geçersiz T.C./pasaport, sunucu reddinde yolcunun işaretlenmesi, yolcu başına bir kimlik gönderimi).
 - **Getaway: Tip denetimi (web, admin, mobil)**.
 - **Web ve admin Playwright + axe** (`web`: `npm run test:e2e` 3000'de; `admin`: `npm run test:e2e` 3001'de çalışan sunucuya karşı). Admin testleri için yerelde ayrı bir e2e admin hesabı kullanılır; e-posta, parola ve TOTP sırrı yalnızca git'e girmeyen `admin/.env.e2e.local` dosyasındadır (`ADMIN_E2E_EMAIL`, `ADMIN_E2E_PASSWORD`, `ADMIN_E2E_TOTP_SECRET`; sır ilk girişte otomatik yazılır). Değerler yoksa oturum isteyen testler atlanır. Admin manuel rezervasyon akışı: `cd admin && npx playwright test manual-booking --workers=1`; şikâyet incelemesi: `npx playwright test trip-review --workers=1`; web yolculuk araçları: `cd web && npx playwright test trip-tools --workers=1` (müşteri ekleme, fiyat, oluşturma, elle tahsilat, axe).
 - **Lint**: `npm run lint` (`web`, `admin`, `mobile`). Taban çizgisindeki bilinen ihlaller nedeniyle sıfırdan farklı çıkış beklenir (web 0/0, admin 0 hata/2 uyarı, mobil 5/1; `docs/ui-review/lint-taban.md`); sayılar artmamalıdır.
 - **Web ortak dosyalar** (`cd web && npx playwright test shared`, iki proje): üst bilgide axe ihlali yok, eşleşmeyen adres (`/tr/yok`) yerel 404 çizer (`html[lang=tr]`, `h1` "404", durum 404, üst bilgi ve "Ana sayfaya dön"), Tab ile odaklanan düğmede 2 px lake siyah halka, yer tutucunun gerçek zemine karşı WCAG kontrastı dinlenme ve üzerine gelme halinde ≥ 4,5 (ana sayfa adres alanı, rezervasyon kodu alanı), 390 px'te açık mobil menü Esc ile kapanır ve odak menü düğmesine döner, hareket azaltmada adım çizgisi dolu. Geliştirme sunucusunda kararlı sonuç için `--workers=1`.
-- **Mobil birim testleri**: `cd mobile && npm test` (jest-expo + React Native Testing Library; 159 test, yolcu kimlik formu ve web dosya yükleme biçimi dahil).
+- **Mobil birim testleri**: `cd mobile && npm test` (jest-expo + React Native Testing Library; 177 test, yolcu kimlik formu ve web dosya yükleme biçimi dahil).
 - **Kök betik testleri**: `node --test "scripts/*.test.mjs"` (renk tokenı üreticisi, 5 test). Token kaynağı ile üretilmiş dosyaların uyumu: `node scripts/sync-tokens.mjs --check`.
 - **Ekran görüntüsü ve axe betikleri**: `scripts/ui-shots` (`npm ci`, sonra `node web.js --out after` vb.; ayrıntı `scripts/ui-shots/README.md`). Geliştirme veritabanında rezervasyon ve sahte ödeme oluşturur.
 
-## Yeni iller, %20 komisyon ve bahşiş (K-75)
+## Yeni iller, komisyon ve bahşiş (K-75, K-95)
 
 1. Web ana sayfasında "Hizmet verdiğimiz havalimanları" listesinde 10 havalimanı (IST, SAW, ESB, ADB, NAV, ASR dahil) görünür; alt bilgide yeni havalimanları ve rotalar (ör. İstanbul Havalimanı → Sultanahmet) vardır. Mobil ana ekranda üstteki hap "7 ilde hizmet" der, havalimanı satırlarında il adı doğrudur.
 2. Rezervasyonda "Sabiha" → "Taksim" seçilir: fiyat gelir (km başına 1,10 €, minivan çarpanı, 5'in katı). "Göreme" Nevşehir Merkez, "Erciyes" Develi, "Alaçatı" Çeşme ilçesine bağlanır. "Trabzon" "hizmet alanımızın dışında" hatası verir.
-3. Ödeme ve tamamlama sonrası admin Finans > Hakedişler'de komisyon tutarın %20'sidir (60 € işte 12 € komisyon, 48 € sürücü). Eski rezervasyonlar kendi oranıyla (%25) kalır.
-4. Yolculuk bitince puan kartında bahşiş seçilir (ör. 10 €), sahte ödeme sayfasında **Ödemeyi onayla**: sayfa "Sürücünüze bahşiş" başlıklı dönüş ekranından rezervasyon detayının puan bölümüne döner, "10 € bahşiş toplamınıza eklendi … Yeni toplam: …" yazar. Sürücüye "Bahşiş: 8,00 EUR … Komisyon düşülerek Kazanç'a eklendi" bildirimi gider; hakedişte bahşiş satırı 10 € brüt, 2 € komisyon, 8 € net.
+3. Ödeme ve tamamlama sonrası admin Finans > Hakedişler'de komisyon normal fiyatın %25'idir (60 € işte 15 € komisyon, 45 € sürücü; Plus'ta sürücü payı değişmez). Eski rezervasyonlar kendi oranıyla kalır.
+4. Yolculuk bitince puan kartında bahşiş seçilir (ör. 10 €), sahte ödeme sayfasında **Ödemeyi onayla**: sayfa "Sürücünüze bahşiş" başlıklı dönüş ekranından rezervasyon detayının puan bölümüne döner, "10 € bahşiş toplamınıza eklendi … Yeni toplam: …" yazar. Sürücüye "Bahşiş: 7,50 EUR … Komisyon düşülerek Kazanç'a eklendi" bildirimi gider; hakedişte bahşiş satırı 10 € brüt, 2,50 € komisyon, 7,50 € net.
 5. Bahşiş sayfasında **Reddet** seçilirse puan bölümünde "Bahşiş ödemesi tamamlanmadı…" uyarısı ve yeniden **Bahşişi öde** düğmesi çıkar.
 6. Admin (operasyon) **Katalog → Buluşma rehberi**: listede her havalimanı (yeni altı dahil) için rehber, adım sayısı, fotoğraf sayısı ve eksik diller görünür. **Düzenle** ile adım metni değiştirilir (Türkçe ve İngilizce açık, diğer on dil "Diğer diller" altında, K-77), adım taşınır/silinir, **Kaydet**. Kayıtlı adımda **Fotoğraf ekle** ile JPEG/PNG/WebP yüklenir, önizleme çıkar; **Fotoğrafı kaldır** + Kaydet fotoğrafı siler. **Gizle** rehberi müşteriden gizler (önizleme admin'de görünmeye devam eder).
 
@@ -493,3 +493,55 @@ Admin ve operasyon rolüyle (destek ve muhasebe bu ekranları görmez).
 5. **Çıkış** → giriş sayfası. Aynı tarayıcıda müşteri oturumu varsa etkilenmez (ayrı alan adı ve çerez).
 5a. **Hesap ve araçlar > Giriş yapılan cihazlar:** bu cihaz "Bu cihaz" etiketiyle görünür. Aynı numarayla başka bir tarayıcıdan (ya da mobil sürücü uygulamasından) girin: numaraya "hesabiniza yeni bir cihazdan giris yapildi" SMS'i gider (geliştirmede backend konsolunda); ilk girişte ve tanınan cihazda SMS gitmez. İlk tarayıcıda listede iki cihaz görünür; **Oturumu kapat** ikinci cihazı düşürür, **Tüm cihazlardan çıkış yap** bu oturumu da kapatıp giriş sayfasına döner. Web oturumu 14 gün, mobil 30 gün sürer.
 6. Panelde iş teklifi, yolculuk ve konum yoktur; bunlar Getaway Sürücü uygulamasındadır.
+
+### 25. Standart ve Plus paketi (K-104)
+
+1. Web'de ya da uygulamada bir güzergâh seçin. Araç adımından sonra iki paket görünür, **Standart** seçili gelir. Standart'ta "şimdi kartla" (%25) ve "araçta nakit" tutarı euro yazar, Plus'ta %10 yüksek tek tutar yazar.
+2. Standart ile ödeyin: karttan yalnızca kapora çekilir. Şoför uygulamasında iş kartında alınacak nakit görünür; yolculuk bitince Kazanç'ta ödenecek hakediş oluşmaz (şoför payını nakit almıştır).
+3. Plus ile ödeyin, alışa 25 saat varken iptal önizlemesini açın: %100. Standart'ta aynı saatte %50.
+4. Günlük kiralama, Standart: nakdin tamamı ilk gün alınır, bütün günler tek şoföre atanır. İlk gün "Yolcu alındı" dendikten sonra müşteri iptal etmek isterse "bize ulaşın" uyarısı çıkar. Admin bir günü iptal edince rezervasyon sayfasında o günün nakdinin hangi şoförde olduğu ve müşteriye geri verilmesi gerektiği yazar.
+5. Admin **Ayarlar**'dan paketleri kapatın: site tek fiyata döner.
+
+### 26. Dönüş kuponu ve özür kuponu (K-98, K-102)
+
+1. Tek yön transferi ödeyin. Onaydan 3 saat sonra (iş kuyruğu çalışırken) onay sayfasında ve rezervasyon detayında %5 kupon kodu ve ters güzergâh bağlantısı görünür.
+2. Bağlantıyla yeni rezervasyon yapın: indirim uygulanır, şoförün kazancı değişmez. Kod ikinci kez kabul edilmez.
+3. Admin rezervasyonu **bizim kaynaklı** diye iptal etsin: iade %100, müşteriye haber ve %5 özür kuponu gider. **Müşteri istedi** seçilirse normal kademe uygulanır, kupon verilmez.
+
+### 27. Değişiklik, tek yolculuk iptali, ek yolcu, aşım (K-103)
+
+1. Admin rezervasyon detayında tarih, saat, adres ya da aracı değiştirin: kaydetmeden önce fiyat farkı görünür. Fark istenirse müşteride **Ek ödeme** kartı çıkar, ödenir.
+2. Gidiş-dönüş rezervasyonda yalnızca dönüşü iptal edin: iade dönüşün saatine göre hesaplanır, indirim kesintisi ayrı satırda yazar. Ödenmiş fark varsa yalnızca o yolculuğun payı iade edilir.
+3. Şoför uygulamasında kişi sayısını artırın: araca sığıyorsa müşteriye kimlik formu düşer. Sığmıyorsa admin'e bildirim gelir.
+4. Günlük kiralamada gün sonu kilometresini dahil olandan fazla girin: admin **Ek ödemeler**'de onaylar, müşteri öder, şoförün payı Kazanç'a eklenir.
+
+### 28. Şoför ve operasyon uyarıları (K-101)
+
+1. İşi alan şoför alışa 90 dakika kala yola çıkmazsa hatırlatma alır; 45 dakika kala admin **Olaylar**'da alarm görünür; alış saati geçince müşteriye "sürücünüz gecikiyor" gider.
+2. Yola çıkmış işte şoför **Sorun yaşıyorum** der. Admin rezervasyonda bildirimi görür, başka şoför atar; yolcu araçtaysa kalan yol ve kazanç paylaşımı girilir. Müşteri "ek ücret ödemezsiniz" haberi alır.
+3. Alışa 24 saatten fazla varken **İşi bırak** işi havuza döndürür; daha azsa personele istek gider.
+
+### 29. Havalimanı buluşma noktası (K-97)
+
+1. Admin **Buluşma rehberi**nde havalimanı noktaları "Kontrol edilmedi" başlar ve müşteride görünmez. Konumu kontrol edip onaylayın.
+2. Müşteri rezervasyon detayında haritada iğneyi ve yol tarifini görür, **Buluşma noktasındayım** der; şoföre bildirim gider. Şoför tam ekran isim tabelasını açar.
+
+### 30. Boş dönüş (K-99)
+
+1. İl dışına ya da havalimanına giden, Plus ile ödenmiş işte şoför ayrıntı ekranında boş dönüş onayını açar ve yaşadığı ilçeyi seçer.
+2. Bırakış noktasına 15 km içinde, varıştan 30-120 dakika sonra başlayan ve o yöne giden Plus iş ödenince havuza düşmeden bu şoföre atanır, hakediş yarımdır.
+3. Onayı geri çekin: ilçe silinir, atanmış iş kalır.
+
+### 31. Otel paneli (K-96)
+
+1. Admin **Partner oteller** → otel ve yönetici hesabı açın; geçici parola bir kez görünür.
+2. `http://partners.localhost:3000` → geçici parolayla girin, yeni parola belirleyin. **Yeni rezervasyon**da "bize ödeyeceğiniz" ve "misafir fiyatı" ayrı görünür; **Müşteri görünümü** açıkken yalnızca misafir fiyatı kalır.
+3. Sahte kartla ödeyin. Misafire onay SMS'i gider; misafir kendi numarasıyla girince rezervasyonu ve otelin adını görür, tutar, ödeme ve iptal görmez.
+4. Yönetici resepsiyon hesabı ekler; resepsiyon yalnızca kendi rezervasyonlarını görür. Aylık döküm toplamları gösterir.
+5. Admin oteli kapatınca açık oturumlar hemen düşer.
+
+### 32. İnternetsiz kullanım ve bildirim yedeği (K-102)
+
+1. Uygulamada yaklaşan rezervasyon varken uçak modunu açıp uygulamayı yeniden başlatın: plaka, adres ve buluşma tarifi "Çevrimdışı, son güncelleme" notuyla görünür. Çıkış yapınca kayıt silinir.
+2. Şoför internetsizken **Vardım** der: basış saklanır, bağlantı gelince gönderilir ve bekleme o andan sayılır.
+3. Uygulaması olan müşterinin telefonu kapalıyken "sürücünüz geldi" olayı oluşturun: 5 dakika sonra aynı metin WhatsApp/SMS konsoluna düşer.

@@ -105,10 +105,13 @@ export async function bookingWithPhone(page: Page, locale = "tr"): Promise<{ cod
         with_guarantee: false,
       };
       const quote = await call("quotes", req);
+      const plus = quote.packages.find((p: { code: string }) => p.code === "plus");
       const booking = await call("me/bookings", {
         ...req,
         booking_type: "planli",
-        expected_total: quote.total,
+        // K-104: paket zorunlu. Plus: tamamı kartla ve TRY (Standart her zaman EUR kapora).
+        payment_plan: plus.code,
+        expected_total: plus.total,
         passenger_name: "Test Yolcu",
         // K-94: yolcu sayısı kadar kimlik zorunlu
         passengers: [

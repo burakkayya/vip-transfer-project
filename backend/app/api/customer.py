@@ -49,7 +49,7 @@ from app.models.enums import BookingType, ConsentType, DataRequestStatus, DataRe
 from app.providers.payments import get_payment_provider
 from app.providers.routing import get_routing
 from app.security import tokens
-from app.services import audit, bookings, daily_rental, incidents, live_location, payments, quotes, system_settings
+from app.services import audit, bookings, coupons, daily_rental, incidents, live_location, package_quotes, partners, payments, quotes, system_settings
 
 router = APIRouter(prefix="/me", tags=["customer"])
 
@@ -59,10 +59,19 @@ DATA_REQUEST_DAYS = 30
 
 def _own_booking(db: DbSession, customer, code: str) -> Booking:
     booking = db.scalar(
-        select(Booking).where(Booking.booking_code == code.upper(), Booking.customer_id == customer.id)
+        select(Booking).where(Booking.booking_code == code.upper(), Booking.customer_id == customer.id,
+                              partners.guest_visible())
     )
     if booking is None:
         raise NotFound("rezervasyon bulunamadı")
+    return booking
+
+
+def _own_priced(db: DbSession, customer, code: str) -> Booking:
+    """Ödeme ve iptal uçları: otelin yaptığı rezervasyonda (K-96) misafir tutar görmez, işlem otelden yapılır."""
+    booking = _own_booking(db, customer, code)
+    if booking.partner_id is not None:
+        raise Conflict("bu rezervasyonu oteliniz yaptı; iptal ve ödeme için otelle görüşün", code="partner_booking")
     return booking
 
 
@@ -95,9 +104,17 @@ def create_booking(body: BookingCreateIn, customer: CurrentCustomer, db: DbSessi
         now=now,
         child_seat_count=body.child_seat_count,
         market_stop=body.market_stop,
+        package=_package(db, q, body, now),
+        coupon_code=body.coupon_code,
+        accept_marketing=body.accept_marketing,
     )
     db.commit()
     return BookingOut.build(booking, pending_minutes=_pending_minutes(db))
+
+
+def _package(db, quote: quotes.Quote, body, now) -> package_quotes.Package:
+    """K-104: müşterinin seçtiği paket; kupon yüzdesi burada, sahipliği rezervasyon açılırken denetlenir."""
+    return package_quotes.select(db, quote, body.payment_plan, now, coupons.percent(db, body.coupon_code, now))
 
 
 def _pending_minutes(db) -> int:
@@ -133,6 +150,9 @@ def create_daily_booking(body: DailyBookingCreateIn, customer: CurrentCustomer, 
         ip=ip,
         now=now,
         child_seat_count=body.child_seat_count,
+        package=_package(db, q, body, now),
+        coupon_code=body.coupon_code,
+        accept_marketing=body.accept_marketing,
     )
     db.commit()
     return BookingOut.build(booking, pending_minutes=_pending_minutes(db))
@@ -143,7 +163,7 @@ def list_bookings(customer: CurrentCustomer, db: DbSession,
                   limit: int = Query(default=100, ge=1, le=100), offset: int = Query(default=0, ge=0, le=10_000)):
     """En yeni önce. K-81: web listesi sayfa sayfa ister (`limit`, `offset`); varsayılan son 100 kayıt."""
     rows = db.scalars(
-        select(Booking).where(Booking.customer_id == customer.id)
+        select(Booking).where(Booking.customer_id == customer.id, partners.guest_visible())
         .order_by(Booking.created_at.desc(), Booking.id).limit(limit).offset(offset)
         # K-29: günlük kiralama koşulları için fiyat sürümü ve kur tek sorguda (N+1 olmasın).
         .options(selectinload(Booking.daily_rate), selectinload(Booking.exchange_rate))
@@ -160,14 +180,14 @@ def get_booking(code: str, customer: CurrentCustomer, db: DbSession):
 
 @router.get("/bookings/{code}/cancellation", response_model=RefundQuoteOut)
 def cancellation_preview(code: str, customer: CurrentCustomer, db: DbSession, now: Now):
-    booking = _own_booking(db, customer, code)
+    booking = _own_priced(db, customer, code)
     q = bookings.refund_quote(db, booking, now)
     return RefundQuoteOut(**q.__dict__, currency=booking.currency)
 
 
 @router.post("/bookings/{code}/cancel", response_model=BookingOut)
 def cancel(code: str, body: CancelIn, customer: CurrentCustomer, db: DbSession, ip: ClientIp, now: Now):
-    booking = _own_booking(db, customer, code)
+    booking = _own_priced(db, customer, code)
     bookings.cancel_booking(
         db,
         booking,
@@ -181,19 +201,21 @@ def cancel(code: str, body: CancelIn, customer: CurrentCustomer, db: DbSession, 
     return BookingOut.build(booking)
 
 
+@router.get("/bookings/{code}/legs/{leg_id}/cancellation", response_model=RefundQuoteOut)
 @router.get("/bookings/{code}/days/{leg_id}/cancellation", response_model=RefundQuoteOut)
 def day_cancellation_preview(code: str, leg_id: uuid.UUID, customer: CurrentCustomer, db: DbSession, now: Now):
-    """K-79: günlük kiralamada tek günün iade önizlemesi."""
-    booking = _own_booking(db, customer, code)
+    """K-79 ve K-103: günlük kiralamada tek günün, gidiş-dönüşte tek yönün iade önizlemesi."""
+    booking = _own_priced(db, customer, code)
     leg = bookings.daily_leg(booking, leg_id)
     q = bookings.day_refund_quote(db, booking, leg, now)
     return RefundQuoteOut(**q.__dict__, currency=booking.currency)
 
 
+@router.post("/bookings/{code}/legs/{leg_id}/cancel", response_model=BookingOut)
 @router.post("/bookings/{code}/days/{leg_id}/cancel", response_model=BookingOut)
 def cancel_day(code: str, leg_id: uuid.UUID, body: CancelIn, customer: CurrentCustomer, db: DbSession,
                ip: ClientIp, now: Now):
-    booking = _own_booking(db, customer, code)
+    booking = _own_priced(db, customer, code)
     bookings.cancel_day(db, booking, leg_id, provider=get_payment_provider(), actor_id=customer.user_id,
                         reason=body.reason, now=now, ip=ip)
     db.commit()
@@ -203,7 +225,7 @@ def cancel_day(code: str, leg_id: uuid.UUID, body: CancelIn, customer: CurrentCu
 
 @router.post("/bookings/{code}/payments", response_model=CheckoutOut)
 def start_payment(code: str, customer: CurrentCustomer, db: DbSession, ip: ClientIp):
-    booking = _own_booking(db, customer, code)
+    booking = _own_priced(db, customer, code)
     payment, checkout = payments.start_payment(db, booking, customer, get_payment_provider(), user_ip=ip)
     db.commit()
     return CheckoutOut(

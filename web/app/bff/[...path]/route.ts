@@ -23,9 +23,10 @@ const ALLOWED: RegExp[] = [
   /^meeting-guides\/\d+\/photos\/\d+$/,
 ];
 
-const handle = createBffHandler({ cookieBase: "ga", cookiePath: "/bff", allowed: ALLOWED, clientApp: "web", driverHost: false });
+const handle = createBffHandler({ cookieBase: "ga", cookiePath: "/bff", allowed: ALLOWED, clientApp: "web", site: "main" });
 
 export const GET = handle;
 export const POST = handle;
+export const PUT = handle; // K-102: uçuş numarası
 export const PATCH = handle;
 export const DELETE = handle;

@@ -249,3 +249,21 @@ def test_anonymize_deletes_customer_otp_challenges(client, db):
     db.expire_all()
     assert db.scalar(select(func.count()).select_from(OtpChallenge)
                      .where(OtpChallenge.phone_hash == phone_hash)) == 0
+
+
+def test_extra_charge_note_is_anonymized(client, db):
+    from app.models import BookingCharge
+    from app.models.enums import Currency
+    from app.services import privacy
+
+    _headers, customer_id, booking_id = _customer_with_history(client, db)
+    b = db.get(Booking, booking_id)
+    charge = BookingCharge(booking_id=b.id, booking_leg_id=b.legs[0].id, kind="change_difference", status="iptal",
+                           amount=10, currency=Currency.EUR, note="Anna Schmidt vazgeçti")
+    db.add(charge)
+    db.flush()
+    privacy.anonymize_customer(db, db.get(Customer, customer_id), datetime.now(timezone.utc))
+    db.flush()
+    db.refresh(charge)
+    assert "Anna" not in charge.note
+    db.rollback()

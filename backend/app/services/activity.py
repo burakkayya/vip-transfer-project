@@ -34,12 +34,13 @@ from app.models import (
 from app.models.enums import UserKind
 from app.services import audit
 
-ACTOR_TYPES = frozenset({"customer", "driver", "staff", "system"})
+ACTOR_TYPES = frozenset({"customer", "driver", "staff", "partner", "system"})
 # Önemli anlar: konum yalnızca bunlarda yazılır (K-83, kullanıcı kararı "adımlar + önemli anda konum").
 # K-63 ile aynı: yola çıkış konumu sürücünün evi olabileceği için tutulmaz.
 LOCATION_EVENTS = frozenset({"leg.arrived", "leg.finished", "leg.no_show"})
 TIMELINE_LIMIT = 2000
-_USER_KIND_ACTOR = {UserKind.CUSTOMER: "customer", UserKind.DRIVER: "driver", UserKind.STAFF: "staff"}
+_USER_KIND_ACTOR = {UserKind.CUSTOMER: "customer", UserKind.DRIVER: "driver", UserKind.STAFF: "staff",
+                    UserKind.PARTNER: "partner"}
 # Hem denetim kaydında hem geçmişte yazılan adımlar: geçmiş kaydı (platform ve sürüm bilgili) varsa denetimdeki
 # karşılığı listede tekrar edilmez.
 _AUDIT_EQUIVALENT = {

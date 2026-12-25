@@ -24,6 +24,7 @@ from app.models import (
     BookingLeg,
     BookingPassenger,
     Consent,
+    Coupon,
     Customer,
     DataRequest,
     Invoice,
@@ -35,6 +36,7 @@ from app.models import (
     TripMessage,
     TripRating,
 )
+from app.services import partners
 from app.services.passengers import mask_id_number
 
 FORMAT_VERSION = 1
@@ -45,6 +47,7 @@ PURPOSES = [
     "Transfer rezervasyonunun alınması, planlanması ve yürütülmesi",
     "Ödeme, iade ve faturalandırma",
     "Yolculuk sırasında sürücüyle iletişim ve bildirimler",
+    "Yolcu bilgilerinin yasal bildirimi (U-ETDS)",
     "Yasal yükümlülükler (vergi, tüketici mevzuatı) ve hukuki taleplere karşı kayıt",
 ]
 RECIPIENTS = [
@@ -58,6 +61,10 @@ RECIPIENTS = [
      "birbirinin numarasını görmez)"),
     "Google (adres arama ve harita): yazılan adres metni ve rota koordinatları",
     "AeroDataBox (uçuş durumu): uçuş numarası ve tarih",
+    ("Ulaştırma ve Altyapı Bakanlığı (U-ETDS, yasal bildirim): yolcu adı, soyadı, uyruğu, cinsiyeti, kimlik ya da "
+     "pasaport numarası ve sefer bilgisi"),
+    ("Rezervasyonu yapan otel ya da villa (yalnızca otelin yaptığı rezervasyonda): rezervasyonun durumu, sürücünün "
+     "adı ve aracı"),
 ]
 
 
@@ -82,14 +89,20 @@ def _own_reason(reason: str | None) -> str | None:
 
 def build_customer_export(db: Session, c: Customer, now: datetime) -> dict:
     u = c.user
-    bookings = list(db.scalars(select(Booking).where(Booking.customer_id == c.id).order_by(Booking.created_at)))
+    # Otelin ödemediği kayıt misafire açılmamıştır (listede de görünmez).
+    bookings = list(db.scalars(select(Booking).where(Booking.customer_id == c.id, partners.guest_visible())
+                               .order_by(Booking.created_at)))
     booking_ids = [b.id for b in bookings]
     legs_by_booking: dict = {}
     leg_ids = []
     for leg in db.scalars(select(BookingLeg).where(BookingLeg.booking_id.in_(booking_ids)).order_by(BookingLeg.leg_order)):
         legs_by_booking.setdefault(leg.booking_id, []).append(leg)
         leg_ids.append(leg.id)
-    payments = list(db.scalars(select(Payment).where(Payment.booking_id.in_(booking_ids)).order_by(Payment.created_at)))
+    # K-96: otelin kartıyla yapılan ödeme misafirin verisi değildir; misafirin verdiği bahşiş kalır.
+    hotel_ids = {b.id for b in bookings if b.partner_id is not None}
+    payments = [p for p in db.scalars(select(Payment).where(Payment.booking_id.in_(booking_ids))
+                                      .order_by(Payment.created_at))
+                if p.booking_id not in hotel_ids or p.purpose == "tip"]
     passengers_by_booking: dict = {}
     for p in db.scalars(select(BookingPassenger).where(BookingPassenger.booking_id.in_(booking_ids))
                         .order_by(BookingPassenger.position)):
@@ -123,8 +136,13 @@ def build_customer_export(db: Session, c: Customer, now: datetime) -> dict:
     def booking_out(b: Booking) -> dict:
         out = _row(b, ["booking_code", "status", "booking_type", "service_type", "passenger_name", "passenger_count",
                        "luggage_count", "child_seat_count", "is_round_trip", "note", "locale", "total_amount",
-                       "currency", "created_at", "cancelled_at", "cancel_reason", "cash_by_driver"])
+                       "currency", "created_at", "cancelled_at", "cancel_reason", "cash_by_driver",
+                       "payment_plan", "card_amount", "cash_amount", "discount_amount"])
         out["vehicle_type"] = b.vehicle_type.name if b.vehicle_type else None
+        if b.partner_id is not None:  # K-96: tutarlar otelle platform arasındadır, misafirin verisi değildir
+            for key in ("total_amount", "currency", "payment_plan", "card_amount", "cash_amount", "discount_amount"):
+                out.pop(key, None)
+            out["booked_by"] = b.partner.name
         out["legs"] = [leg_out(leg) for leg in legs_by_booking.get(b.id, [])]
         # K-94: yolcu adları, uyruk ve cinsiyet; kimlik no maskeli (son 3 hane).
         out["passengers"] = [{"first_name": p.first_name, "last_name": p.last_name, "nationality": p.nationality,
@@ -154,6 +172,11 @@ def build_customer_export(db: Session, c: Customer, now: datetime) -> dict:
         "consents": [_row(x, ["consent_type", "version", "accepted", "accepted_at", "ip"]) for x in db.scalars(
             select(Consent).where(Consent.customer_id == c.id).order_by(Consent.accepted_at))],
         "bookings": [booking_out(b) for b in bookings],
+        "extra_charges": [{"booking_code": b.booking_code, **_row(c, ["kind", "status", "amount", "currency",
+                                                                      "extra_hours", "extra_km", "paid_at"])}
+                          for b in bookings for c in b.charges],
+        "coupons": [_row(x, ["code", "kind", "percent", "valid_until", "used_at"]) for x in db.scalars(
+            select(Coupon).where(Coupon.customer_id == c.id).order_by(Coupon.created_at))],
         "payments": [{"booking_code": pay_code[p.id], **_row(p, ["purpose", "provider", "manual_method", "amount",
                                                                  "currency", "status", "paid_at", "created_at"])}
                      for p in payments],

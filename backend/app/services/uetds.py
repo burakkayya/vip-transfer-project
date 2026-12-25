@@ -114,7 +114,8 @@ def _cancel_queue(db: Session, now: datetime) -> list[uuid.UUID]:
         select(UetdsSubmission.booking_leg_id)
         .join(BookingLeg, BookingLeg.id == UetdsSubmission.booking_leg_id)
         .where(UetdsSubmission.trip_ref.is_not(None), UetdsSubmission.status != CANCELLED,
-               or_(BookingLeg.status == LegStatus.CANCELLED, BookingLeg.driver_id.is_(None)),
+               or_(BookingLeg.status == LegStatus.CANCELLED, BookingLeg.driver_id.is_(None),
+                   and_(UetdsSubmission.stale, BookingLeg.pickup_at > now + _before(db))),
                or_(and_(UetdsSubmission.status == SENT,
                         or_(UetdsSubmission.next_attempt_at.is_(None), UetdsSubmission.next_attempt_at <= now)),
                    and_(UetdsSubmission.status == ERROR, UetdsSubmission.next_attempt_at <= now)))
@@ -162,6 +163,9 @@ def _plan(leg: BookingLeg, sub: UetdsSubmission | None, now: datetime, before: t
         if sub.status == ERROR and sub.next_attempt_at is not None and sub.next_attempt_at <= now:
             return "cancel"
         return None
+    if sub is not None and sub.stale and sub.trip_ref and sub.status != CANCELLED and leg.pickup_at > now + before:
+        # K-102: yolculuk ileri alındı; bildirilmiş eski sefer kapatılır, yenisi vakti gelince açılır.
+        return "cancel" if sub.next_attempt_at is not None and sub.next_attempt_at <= now else None
     if (leg.booking.status not in ACTIVE_BOOKING or leg.driver_id is None or leg.vehicle_id is None
             or not now - SUBMIT_UNTIL_AFTER_PICKUP < leg.pickup_at <= now + before):
         return None
@@ -283,7 +287,8 @@ def _claim(db: Session, leg_id: uuid.UUID, now: datetime, before: timedelta,
     if _is_cancelled(leg):
         cancel_reason = CANCEL_REASON
     else:
-        cancel_reason = RENEWED_REASON if action == "recreate" and sub.driver_id is None else DRIVER_CHANGED_REASON
+        renewed = sub.stale or (action == "recreate" and sub.driver_id is None)
+        cancel_reason = RENEWED_REASON if renewed else DRIVER_CHANGED_REASON
     sub.next_attempt_at = (lease_from or now) + _lease(action, len(trip.passengers) if trip else 0)
     db.flush()
     claim = _Claim(sub_id=sub.id, booking_id=leg.booking_id, leg_id=leg.id, action=action, trip_ref=sub.trip_ref,
@@ -307,8 +312,10 @@ def _identities(passengers) -> list[tuple]:
 
 
 def _passengers_changed(db: Session, claim: _Claim) -> bool:
-    """Çağrı sürerken yolcu kimliği düzeltildi mi (gönderilen liste güncel mi)? Süresi dolup silinmiş liste
-    değişiklik sayılmaz."""
+    """Çağrı sürerken yolcu kimliği düzeltildi ya da alış saati değişti mi (gönderilen bilgi güncel mi)? Süresi dolup
+    silinmiş liste değişiklik sayılmaz."""
+    if db.scalar(select(BookingLeg.pickup_at).where(BookingLeg.id == claim.leg_id)) != claim.trip.departure_at:
+        return True
     rows = db.scalars(select(BookingPassenger).where(BookingPassenger.booking_id == claim.booking_id)
                       .order_by(BookingPassenger.position).execution_options(populate_existing=True)).all()
     return bool(rows) and _identities(rows) != _identities(claim.trip.passengers)
@@ -351,8 +358,9 @@ def _process(db: Session, provider: UetdsProvider, leg_id: uuid.UUID, now: datet
                 sub.submitted_at = now
         sub.attempts, sub.last_error, sub.next_attempt_at = 0, None, None
         sub.error_driver_id = sub.error_vehicle_id = None
+        sub.stale = False
         if claim.action != "cancel" and claim.trip.departure_at > now and _passengers_changed(db, claim):
-            sub.driver_id, sub.next_attempt_at = None, now  # eski listeyle bildirildi: yeniden açılır
+            sub.driver_id, sub.next_attempt_at, sub.stale = None, now, True  # eski bilgiyle bildirildi: yeniden açılır
         db.commit()
         log.info("uetds %s: tamam leg=%s", claim.action, claim.leg_id)
         return True
@@ -476,7 +484,17 @@ def queue_passenger_change(db: Session, booking: Booking, now: datetime) -> bool
     açılmak, hatalı bildirim yeniden denenmek üzere kuyruğa alınır. Süren çağrının kirasına (ileri tarihli
     `next_attempt_at`) dokunulmaz; görev bitince listenin değiştiğini kendisi görür (`_passengers_changed`).
     Döner: önceki bildirim yeni listeyle yeniden gönderilecek mi."""
-    legs = {leg.id: leg for leg in booking.legs if leg.status not in (LegStatus.CANCELLED, LegStatus.COMPLETED)}
+    return _requeue(db, booking.legs, now)
+
+
+def queue_trip_change(db: Session, leg: BookingLeg, now: datetime) -> bool:
+    """K-102: alış saati ya da adres değişti (çağıran bacağı kilitler, commit eder): bildirilmiş sefer kapatılır;
+    yeni saat bildirim penceresindeyse hemen, değilse vakti gelince yeniden açılır."""
+    return _requeue(db, [leg], now, stale=True)
+
+
+def _requeue(db: Session, booking_legs, now: datetime, *, stale: bool = False) -> bool:
+    legs = {leg.id: leg for leg in booking_legs if leg.status not in (LegStatus.CANCELLED, LegStatus.COMPLETED)}
     if not legs:
         return False
     queued = False
@@ -488,6 +506,8 @@ def queue_passenger_change(db: Session, booking: Booking, now: datetime) -> bool
         if sub.status == SENT and legs[sub.booking_leg_id].pickup_at <= now:
             continue  # yolculuk başladı: geçerli bildirim kapatılırsa yenisi kabul edilmeyebilir
         queued = True
+        if stale and sub.trip_ref:
+            sub.stale = True
         if sub.last_error == IN_FLIGHT or (sub.status == SENT and sub.next_attempt_at is not None
                                            and sub.next_attempt_at > now):
             continue

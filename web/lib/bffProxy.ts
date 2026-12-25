@@ -1,5 +1,5 @@
 /**
- * Backend vekili (BFF) çekirdeği. Müşteri (`/bff/*`) ve sürücü paneli (`/bff/driver/*`, K-89) aynı katmanları
+ * Backend vekili (BFF) çekirdeği. Müşteri (`/bff/*`), sürücü (`/bff/driver/*`, K-89) ve otel paneli (`/bff/partner/*`, K-96) aynı katmanları
  * kullanır, yalnızca yapılandırmaları ayrıdır:
  * - Erişim ve yenileme jetonları httpOnly çerezde tutulur, JavaScript'e açılmaz. Her vekilin kendi çerez adı ve
  *   yolu vardır (`ga_*` Path=/bff, `gad_*` Path=/bff/driver); sürücü jetonu müşteri isteklerine gitmez.
@@ -13,7 +13,7 @@ import { bffCookieNames, cookieSecure } from "@/lib/bffCookies";
 import { fetchSiteAllowed, isAllowedOrigin, originConfig, type OriginConfig } from "@/lib/bffGuard";
 import { clientIpConfig, upstreamIpHeaders } from "@/lib/clientIp";
 import { requestIdFor } from "@/lib/requestId";
-import { onDriverHost, originOnDriverHost } from "@/lib/hosts";
+import { siteOf, siteOfOrigin, type Site } from "@/lib/hosts";
 
 export type BffConfig = {
   /** Çerez öneki: müşteri `ga`, sürücü `gad`. */
@@ -29,8 +29,10 @@ export type BffConfig = {
   rewriteLogin?: (body: Record<string, unknown>) => Record<string, unknown> | null;
   /** Giriş sonrası oturum sahibi bu türde değilse jetonlar yazılmaz (403). */
   sessionKind?: string;
-  /** Bu vekil hangi alan adında çalışır: sürücü paneli (`driver.…`) ya da ana site. Diğerinde 404 döner (K-90). */
-  driverHost: boolean;
+  /** Bu vekil hangi sitede çalışır (ana site, sürücü paneli, otel paneli). Diğerlerinde 404 döner (K-90, K-96). */
+  site: Site;
+  /** Jeton dönen giriş yolu. Varsayılan `auth/otp/verify`; otel panelinde e-posta ve parola girişi. */
+  loginPath?: string;
 };
 
 const API_URL = (process.env.GETAWAY_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -211,8 +213,8 @@ export function createBffHandler(cfg: BffConfig) {
   }
 
   return async function handle(req: NextRequest, { params }: Params) {
-    // K-90: sürücü vekili yalnızca sürücü alan adında, müşteri vekili yalnızca ana sitede yanıt verir.
-    if (onDriverHost(req.headers) !== cfg.driverHost) return errorResponse(404, "not_found", "not found");
+    // K-90: her vekil yalnızca kendi alan adında yanıt verir.
+    if (siteOf(req.headers) !== cfg.site) return errorResponse(404, "not_found", "not found");
     // Yol çözülmüş parçalarla denetlenir ve yeniden kodlanır (WEB-01); reddedilen istek backend'e gitmez.
     const resolved = resolveBffPath((await params).path, cfg.allowed, API_URL, req.nextUrl.search);
     if (!resolved.ok) {
@@ -226,10 +228,9 @@ export function createBffHandler(cfg: BffConfig) {
     if (!fetchSiteAllowed(req.headers.get("sec-fetch-site"))) {
       return errorResponse(403, "forbidden", "cross-site request");
     }
-    // K-90: köken listede olsa bile vekilin kendi alan adına ait olmalı (sürücü vekili yalnızca driver. kökeni,
-    // müşteri vekili driver. kökenini kabul etmez).
+    // K-90: köken listede olsa bile vekilin kendi alan adına ait olmalı (paneller ve ana site birbirine istek atamaz).
     const origin = req.headers.get("origin");
-    if (req.method !== "GET" && (!isAllowedOrigin(origin, origins()) || originOnDriverHost(origin) !== cfg.driverHost)) {
+    if (req.method !== "GET" && (!isAllowedOrigin(origin, origins()) || siteOfOrigin(origin) !== cfg.site)) {
       return errorResponse(403, "forbidden", "origin not allowed");
     }
 
@@ -244,7 +245,7 @@ export function createBffHandler(cfg: BffConfig) {
     const raw = req.method === "GET" ? undefined : await readLimited(req, max);
     if (raw === null) return errorResponse(413, "payload_too_large", "body too large");
 
-    if (path === "auth/otp/verify") return login(req, target, raw ?? new Uint8Array(0));
+    if (path === (cfg.loginPath ?? "auth/otp/verify")) return login(req, target, raw ?? new Uint8Array(0));
     if (path === "auth/otp/request" && cfg.rewriteLogin) {
       let parsed: unknown;
       try {

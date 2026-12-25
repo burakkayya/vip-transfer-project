@@ -1,24 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Fragment, useState } from "react";
 import { useCan } from "@/components/Shell";
-import { Badge, ErrorBox, Field, Msg, PageHead, Table, useAction, useData } from "@/components/ui";
+import { Badge, ErrorBox, Field, Msg, PageHead, Select, Table, useAction, useData } from "@/components/ui";
 import { api } from "@/lib/api";
 import { dt, money, pct } from "@/lib/format";
+import BookingChange, { CHANGEABLE } from "@/components/BookingChange";
 import BookingTimeline from "@/components/BookingTimeline";
+import { ChargeList, type Charge } from "@/components/Charges";
 import ChatReview from "@/components/ChatReview";
+import LegCancel from "@/components/LegCancel";
 import ManualBookingPanel, { type ManualInfo } from "@/components/ManualBookingPanel";
 import PassengerIdentities, { type StoredPassenger } from "@/components/PassengerIdentities";
+import { EN_ROUTE, ReplaceDriver } from "@/components/TripIssues";
 import UetdsCheck from "@/components/UetdsCheck";
 import DailyOps, { type DayUsage } from "@/components/DailyOps";
 import {
   BOOKING_STATUS,
   BOOKING_TYPE,
+  CANCEL_SOURCE,
+  COUPON_KIND,
   DAILY_PACKAGE,
   LEDGER_STATUS,
   LEG_STATUS,
   PAYMENT_METHOD_LABEL,
+  PAYMENT_PLAN,
   OFFER_STATUS,
   PAYMENT_PROVIDER,
   PAYMENT_STATUS,
@@ -62,7 +70,8 @@ interface Detail {
     service_type?: string;
     daily?: { package: string; days: number; hours_per_day: number; km_per_day: number; extra_hour_price: string; extra_km_price: string } | null;
     status: string;
-    vehicle_type: { name: string };
+    is_round_trip?: boolean;
+    vehicle_type: { code: string; name: string };
     passenger_name: string;
     passenger_count: number;
     luggage_count: number;
@@ -73,6 +82,13 @@ interface Detail {
     currency: string;
     created_at: string;
     cancelled_at: string | null;
+    /** K-95, K-104: paket, kartla ödenen ve şoföre nakit ödenecek tutar, kupon indirimi. */
+    payment_plan?: string;
+    card_amount?: string;
+    cash_amount?: string;
+    plan_fee?: string;
+    discount_amount?: string;
+    coupons?: { code: string; kind: string; percent: number; valid_until: string; used: boolean }[];
     legs: Leg[];
   };
   customer_phone: string;
@@ -81,6 +97,12 @@ interface Detail {
   commission_rate: string;
   price_eur: string;
   cancel_reason: string | null;
+  cancel_source?: string | null;
+  coupon_used?: string | null;
+  /** K-99: boş dönüş işi; bacak kimliği → şoförün hakediş oranı (0.50). */
+  empty_legs?: Record<string, string>;
+  /** K-96: rezervasyonu yapan otel; iptal ve değişiklikte otel aranır. */
+  partner?: { name: string; contact_phone: string; contact_email: string; sale_amount: string; booked_by: string | null } | null;
   /** K-94: bacak başına U-ETDS durumu ve (hata ise) hata kodu. */
   uetds?: { leg_id: string; status: string; error: string | null; trip_ref: string | null; resolvable: boolean }[];
   /** K-94: U-ETDS yolcu listesi; kimlik no yalnızca son 3 hane görünür. */
@@ -100,7 +122,7 @@ interface Detail {
     note: string | null;
     refunds: { id: string; amount: string; percent: number; status: string; reason: string }[];
     refundable: string;
-    /** K-62: "booking" rezervasyon tahsilatı, "tip" bahşiş. */
+    /** "booking" rezervasyon tahsilatı, "tip" bahşiş (K-62), "charge" ek ödeme (K-103). */
     purpose?: string;
   }[];
   earnings: {
@@ -115,10 +137,20 @@ interface Detail {
   }[];
   refund_target: { payment_id: string; refundable: string; currency: string } | null;
   day_usage?: DayUsage[] | null;
+  /** K-103: ek ödemeler ve kimliği girilmemiş yolcu sayısı. */
+  charges?: Charge[];
+  /** K-95: iptal edilen günün, şoföre önceden verilmiş nakdi; müşteriye geri verilir. */
+  cash_to_return?: { leg_id: string; driver_name: string; amount: string; currency: string; status: string }[];
+  missing_passengers?: number;
 }
 
 // K-57: personel başlamış yolculuğu da iptal edebilir; tamamlanmış yolculukta iade ve hakediş iptali ayrıdır.
 const CANCELLABLE = ["odeme_bekliyor", "onaylandi", "atandi", "yolculukta"];
+const CANCEL_NOTE: Record<string, string> = {
+  none: "Müşteriye iptal iletisi gider; gerekçe müşteriye gösterilmez.",
+  customer: "Müşteriye iptal ve iade tutarı bildirilir; gerekçe gösterilmez.",
+  company: "Müşteriye özür iletisi, iade tutarı ve sonraki yolculuğu için indirim kuponu gider; gerekçe gösterilmez.",
+};
 const num = (v: string) => Number(v.replace(",", "."));
 
 /**
@@ -131,9 +163,15 @@ export default function BookingDetail({ id }: { id: string }) {
   const action = useAction();
   const [reason, setReason] = useState("");
   const [override, setOverride] = useState("");
+  const [source, setSource] = useState("");
   const [cancelEarnings, setCancelEarnings] = useState(false);
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReason, setRefundReason] = useState("");
+  const [replacing, setReplacing] = useState<string | null>(null);
+  // Eşleştirme ekranındaki "fazla yolcu" bildirimi değişiklik formunu açık getirir.
+  const search = useSearchParams();
+  const [changing, setChanging] = useState<string | null>(search.get("change"));
+  const people = Number(search.get("people")) || null;
 
   if (!data) return <ErrorBox error={error} />;
   const b = data.booking;
@@ -143,6 +181,9 @@ export default function BookingDetail({ id }: { id: string }) {
       "U-ETDS bildirimi yeniden denenecek (en geç bir dakika içinde).");
     if (ok) void reload();
   }
+  const openLegs = b.legs.filter((l) => ["beklemede", "atandi"].includes(l.status));
+  const live = ["onaylandi", "atandi", "yolculukta"].includes(b.status);
+  const changeLeg = b.legs.find((l) => l.id === changing && CHANGEABLE.includes(l.status));
   const legNo = (legId: string) => b.legs.find((l) => l.id === legId)?.leg_order ?? "?";
 
   // Elle iade backend'in seçtiği ödemeden yapılır (en yeni ödenmiş ödeme).
@@ -160,6 +201,7 @@ export default function BookingDetail({ id }: { id: string }) {
             reason,
             refund_percent: override === "" ? null : Number(override),
             cancel_driver_earnings: cancelEarnings,
+            source,
           },
         }),
       "Rezervasyon iptal edildi.",
@@ -223,16 +265,24 @@ export default function BookingDetail({ id }: { id: string }) {
             </dd>
             {b.daily && (
               <>
-                <dt>Aşım (bilgi)</dt>
+                <dt>Aşım ücreti</dt>
                 <dd>{money(b.daily.extra_hour_price, b.currency)}/sa · {money(b.daily.extra_km_price, b.currency)}/km</dd>
               </>
             )}
             <dt>Araç tipi</dt><dd>{b.vehicle_type.name}</dd>
             <dt>Yolcu</dt><dd>{b.passenger_name} ({b.passenger_count} kişi, {b.luggage_count} bagaj)</dd>
             <dt>Müşteri</dt><dd>{data.customer_name ?? "—"} <span className="mono">{data.customer_phone}</span></dd>
+            {data.partner && (
+              <>
+                <dt>Partner</dt>
+                <dd>{data.partner.name}{data.partner.booked_by ? `, ${data.partner.booked_by}` : ""}</dd>
+                <dt>Partner iletişim</dt>
+                <dd><a className="mono" href={`tel:${data.partner.contact_phone}`}>{data.partner.contact_phone}</a> · {data.partner.contact_email}</dd>
+              </>
+            )}
             <dt>Not</dt><dd>{b.note ?? "—"}</dd>
             <dt>Oluşturma</dt><dd>{dt(b.created_at)}</dd>
-            {b.cancelled_at && (<><dt>İptal</dt><dd>{dt(b.cancelled_at)}: {data.cancel_reason}</dd></>)}
+            {b.cancelled_at && (<><dt>İptal</dt><dd>{dt(b.cancelled_at)}: {data.cancel_reason}{data.cancel_source ? ` (${CANCEL_SOURCE[data.cancel_source] ?? data.cancel_source})` : ""}</dd></>)}
           </dl>
         </div>
         <div className="card">
@@ -240,9 +290,27 @@ export default function BookingDetail({ id }: { id: string }) {
           <dl className="kv">
             <dt>{b.daily ? "Kiralama" : "Transfer"}</dt><dd>{money(b.quoted_price, b.currency)}</dd>
             <dt>Garanti</dt><dd>{money(b.guarantee_fee, b.currency)}</dd>
+            {Number(b.plan_fee ?? 0) > 0 && (<><dt>Plus farkı</dt><dd>{money(b.plan_fee!, b.currency)}</dd></>)}
+            {Number(b.discount_amount ?? 0) > 0 && (
+              <><dt>Kupon indirimi</dt><dd>-{money(b.discount_amount!, b.currency)}{data.coupon_used ? <span className="mono"> {data.coupon_used}</span> : null}</dd></>
+            )}
             <dt>Toplam</dt><dd><strong>{money(b.total_amount, b.currency)}</strong></dd>
+            {data.partner && (<><dt>Misafir fiyatı (otelin)</dt><dd>{money(data.partner.sale_amount, b.currency)}</dd></>)}
+            {b.payment_plan && b.payment_plan !== "full" && (<><dt>Paket</dt><dd>{PAYMENT_PLAN[b.payment_plan] ?? b.payment_plan}</dd></>)}
+            {b.payment_plan === "standard" && (
+              <>
+                <dt>Kartla kapora</dt><dd>{money(b.card_amount!, b.currency)}</dd>
+                <dt>Şoföre nakit</dt><dd>{money(b.cash_amount!, b.currency)}</dd>
+              </>
+            )}
             <dt>EUR karşılığı</dt><dd>{money(data.price_eur, "EUR")}</dd>
             <dt>Komisyon (dondurulmuş)</dt><dd>{pct(data.commission_rate)}</dd>
+            {(b.coupons ?? []).map((c) => (
+              <Fragment key={c.code}>
+                <dt>{COUPON_KIND[c.kind] ?? c.kind}</dt>
+                <dd><span className="mono">{c.code}</span> · %{c.percent} · {c.used ? "kullanıldı" : `${dt(c.valid_until)} tarihine kadar`}</dd>
+              </Fragment>
+            ))}
           </dl>
         </div>
       </div>
@@ -263,6 +331,7 @@ export default function BookingDetail({ id }: { id: string }) {
             render: (l) => (
               <>
                 {b.daily ? `${l.pickup_region.name} (gün boyu)` : `${l.pickup_region.name} → ${l.dropoff_region.name}`}
+                {data.empty_legs?.[l.id] && <div className="hint">Boş dönüş: şoför hakedişin %{Math.round(Number(data.empty_legs[l.id]) * 100)}&apos;ini alır</div>}
                 <div className="hint">
                   {b.daily ? l.pickup_address : [l.pickup_address, l.dropoff_address].filter(Boolean).join(" → ")}
                 </div>
@@ -292,12 +361,31 @@ export default function BookingDetail({ id }: { id: string }) {
             key: "driver",
             title: "Sürücü",
             render: (l) =>
-              l.driver ? `${l.driver.first_name} · ${l.driver.plate}` : (
+              l.driver ? (
+                <>
+                  {l.driver.first_name} · {l.driver.plate}
+                  {can("operasyon") && EN_ROUTE.includes(l.status) && (
+                    <div><button className="btn link" onClick={() => setReplacing(l.id)}>Başka şoföre ver</button></div>
+                  )}
+                </>
+              ) : (
                 can("operasyon") && l.status === "beklemede" && b.status !== "odeme_bekliyor"
                   ? <Link href={`/dispatch?leg=${l.id}`}>Ata</Link> : "—"
               ),
           },
-          { key: "status", title: "Durum", render: (l) => <Badge value={l.status} labels={LEG_STATUS} /> },
+          { key: "status", title: "Durum", render: (l) => (
+              <>
+                <Badge value={l.status} labels={LEG_STATUS} />
+                {can("operasyon") && live && CHANGEABLE.includes(l.status) && (
+                  <div>
+                    <button className="btn link" type="button" onClick={() => setChanging(l.id)}
+                      aria-label={`${l.leg_order}. yolculuğu değiştir`}>
+                      Değiştir
+                    </button>
+                  </div>
+                )}
+              </>
+            ) },
           {
             key: "uetds",
             title: "U-ETDS",
@@ -325,11 +413,48 @@ export default function BookingDetail({ id }: { id: string }) {
         ]}
       />
 
+      {changeLeg && live && can("operasyon") && (
+        <BookingChange key={changeLeg.id} bookingId={id} leg={changeLeg} daily={Boolean(b.daily)}
+          vehicleCode={b.vehicle_type.code} passengerCount={b.passenger_count}
+          requestedCount={people && people > b.passenger_count ? people : null}
+          onClose={() => setChanging(null)}
+          onDone={(text) => {
+            setChanging(null);
+            action.setMessage({ ok: true, text });
+            if (EN_ROUTE.includes(changeLeg.status)) setReplacing(changeLeg.id);
+            void reload();
+          }} />
+      )}
+
+      {replacing && (
+        <ReplaceDriver legId={replacing} onClose={() => setReplacing(null)}
+          onDone={() => { setReplacing(null); action.setMessage({ ok: true, text: "Şoför değiştirildi." }); void reload(); }} />
+      )}
+
+      {(data.missing_passengers ?? 0) > 0 && (
+        <p className="alert info">{data.missing_passengers} yolcunun kimlik bilgisi eksik; müşteriye form gönderildi.</p>
+      )}
       <PassengerIdentities bookingId={id} count={b.passenger_count} passengers={data.passengers ?? []}
         editable={can("operasyon") && CANCELLABLE.includes(b.status)} onSaved={() => void reload()} />
 
       {b.daily && data.day_usage && (
         <DailyOps bookingId={id} status={b.status} usage={data.day_usage} onChanged={() => void reload()} />
+      )}
+
+      {(data.cash_to_return ?? []).filter((x) => x.status === "acik").map((x) => (
+        <p className="alert info" key={x.leg_id}>
+          {legNo(x.leg_id)}. günün nakdi ({money(x.amount, x.currency)}) {x.driver_name} adlı şoförde. Kart iadesine dahil değil;
+          müşteriye ayrıca geri verin. Şoför parayı müşteriye elden verdiyse finans, Hakedişler sayfasındaki alacağı iptal eder.
+        </p>
+      ))}
+
+      <ChargeList charges={data.charges ?? []} legNo={legNo} onChanged={() => void reload()} />
+
+      {!b.daily && live && openLegs.length > 1 && can("operasyon") && (
+        <div className="card">
+          <LegCancel daily={false} bookingId={id} legs={openLegs.map((l) => ({ id: l.id, no: l.leg_order }))}
+            onChanged={() => void reload()} />
+        </div>
       )}
 
       <div className="grid cols-2">
@@ -370,7 +495,8 @@ export default function BookingDetail({ id }: { id: string }) {
             title: "Sağlayıcı",
             render: (p) => (
               <>
-                {p.purpose === "tip" && <Badge value="tip" labels={{ tip: "Bahşiş" }} />}{" "}
+                {p.purpose === "tip" && <Badge value="tip" labels={{ tip: "Bahşiş" }} />}
+                {p.purpose === "charge" && <Badge value="charge" labels={{ charge: "Ek ödeme" }} />}{" "}
                 {PAYMENT_PROVIDER[p.provider] ?? p.provider}
                 {p.manual_method && ` · ${PAYMENT_METHOD_LABEL[p.manual_method] ?? p.manual_method}`}
                 {(p.provider_ref || p.note) && (
@@ -478,13 +604,18 @@ export default function BookingDetail({ id }: { id: string }) {
                 <input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
               </Field>
             </div>
-            <Field label="İade oranı (%)" hint="Boş: iptal politikası uygulanır">
+            <Field label="İptal kimden kaynaklandı">
+              <Select value={source} onChange={setSource} empty="Seçin" options={CANCEL_SOURCE} />
+            </Field>
+            <Field label="İade oranı (%)" hint={source === "company" ? "Boş: tamamı iade edilir" : "Boş: iptal politikası uygulanır"}>
               <input type="number" min={0} max={100} value={override} onChange={(e) => setOverride(e.target.value)} />
             </Field>
-            <button className="btn danger" disabled={action.busy || reason.trim().length < 3} onClick={cancel}>
+            <button className="btn danger" disabled={action.busy || !source || reason.trim().length < 3} onClick={cancel}>
               {b.status === "yolculukta" ? "Yolculuğu iptal et" : "İptal et"}
             </button>
           </div>
+          <p className="hint">{CANCEL_NOTE[source] ?? CANCEL_NOTE.none}</p>
+          {data.partner && <p className="hint">Rezervasyonu {data.partner.name} yaptı: iade otelin kartına gider, misafire otelle görüşmesi yazılır. Oteli {data.partner.contact_phone} numarasından arayın.</p>}
           {data.earnings.some((e) => e.status === "beklemede" && !e.in_payout) && (
             <label className="row">
               <input type="checkbox" checked={cancelEarnings} onChange={(e) => setCancelEarnings(e.target.checked)} />

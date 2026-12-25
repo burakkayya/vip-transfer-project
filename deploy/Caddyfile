@@ -56,6 +56,18 @@ driver.getawaytransfers.com {
 	}
 }
 
+# K-96: otel/villa partner paneli. Aynı web uygulaması, Host başlığına göre yalnızca otel sayfaları (PARTNER_HOST).
+partners.getawaytransfers.com {
+	import common
+	request_body {
+		max_size 1MB
+	}
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy web:3000 {
+		import upstream
+	}
+}
+
 admin.getawaytransfers.com {
 	import common
 	request_body {
