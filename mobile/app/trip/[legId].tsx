@@ -345,8 +345,10 @@ function TripDetail({ legId }: { legId: string }) {
   async function simulateLocation() {
     if (!trip) return;
     const toDropoff = status === "basladi";
-    const lat = Number(toDropoff ? trip.dropoff_lat : trip.pickup_lat) + (Math.random() - 0.5) * 0.004;
-    const lng = Number(toDropoff ? trip.dropoff_lng : trip.pickup_lng) + (Math.random() - 0.5) * 0.004;
+    // Her basışta hedefin çevresinde (yaklaşık 200 m) başka bir nokta.
+    const angle = simulated * 2.4;
+    const lat = Number(toDropoff ? trip.dropoff_lat : trip.pickup_lat) + Math.cos(angle) * 0.002;
+    const lng = Number(toDropoff ? trip.dropoff_lng : trip.pickup_lng) + Math.sin(angle) * 0.002;
     const p = { latitude: lat, longitude: lng };
     positionRef.current = p;
     setPosition(p);

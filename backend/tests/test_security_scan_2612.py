@@ -9,8 +9,10 @@ import pytest
 from sqlalchemy import func, select
 
 from app import retention
+from app.errors import NotFound
 from app.models import AuditLog, AuthSession, Booking, TripMessage, User
 from app.models.enums import LegStatus
+from app.providers import places
 from app.security import tokens
 from app.security.crypto import blind_index
 from app.services import auth
@@ -209,3 +211,13 @@ def test_opening_booking_detail_is_audited(client, db):
     assert client.get(f"{API}/admin/bookings/{b.id}", headers=support).status_code == 200
     db.expire_all()
     assert views() == 1
+
+
+# --- Adres kimliği Google isteğinin yolunu değiştiremez ------------------------------
+
+
+@pytest.mark.parametrize("bad", ["../places:searchText", "abc?fields=x", "abc#x", "a/b", "a%2Fb", ""])
+def test_malformed_place_id_never_reaches_google(monkeypatch, bad):
+    monkeypatch.setattr(places.httpx, "get", lambda *a, **k: pytest.fail("istek gitti"))
+    with pytest.raises(NotFound):
+        places.GooglePlaces(api_key="test").details(bad, "s", "tr")
