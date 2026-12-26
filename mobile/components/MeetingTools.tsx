@@ -5,7 +5,7 @@
 import Ionicons from "@/components/Icon";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
-import { Image, Pressable, Share, TextInput, View } from "react-native";
+import { Image, Linking, Pressable, Share, TextInput, View } from "react-native";
 import { Alert, Avatar, Button, Card, H2, Row, T, colors, s } from "@/components/ui";
 import { API_URL, paymentPageUrl } from "@/lib/config";
 import { accessToken, api } from "@/lib/api";
@@ -13,7 +13,9 @@ import { money } from "@/lib/format";
 import { regionName } from "@/lib/airports";
 import { languageName } from "@/lib/languageNames";
 import { LOCALE, errorText, t, type Key } from "@/lib/i18n";
-import type { BookingLeg, DriverBrief, MeetingGuide, Rating } from "@/lib/types";
+import MapCanvas from "@/components/MapCanvas";
+import type { LatLng } from "@/components/mapTypes";
+import type { BookingLeg, DriverBrief, MeetingGuide, MeetingGuideEntry, Rating } from "@/lib/types";
 
 const STEPS = ["indi", "bagajda", "cikiyor"] as const;
 const STEP_ICON = { indi: "airplane", bagajda: "briefcase", cikiyor: "walk" } as const;
@@ -55,7 +57,8 @@ export const showPassengerStatus = (leg: BookingLeg) =>
 export function PassengerStatus(props: { code: string; leg: BookingLeg; onChange: (st: string) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const idx = props.leg.passenger_status ? STEPS.indexOf(props.leg.passenger_status as (typeof STEPS)[number]) : -1;
+  // K-97: "noktada" üç adımın da ötesidir.
+  const idx = props.leg.passenger_status === "noktada" ? STEPS.length - 1 : props.leg.passenger_status ? STEPS.indexOf(props.leg.passenger_status as (typeof STEPS)[number]) : -1;
 
   async function send(status: string) {
     if (busy) return;
@@ -96,9 +99,62 @@ export function PassengerStatus(props: { code: string; leg: BookingLeg; onChange
   );
 }
 
-/** Havalimanı buluşma rehberi: dokununca açılır, terminal sekmeleri ve fotoğraflı adımlar. */
-export function MeetingGuideCard(props: { code: string }) {
-  const [open, setOpen] = useState(false);
+/** K-97 buluşma noktası: harita, yürüyüş tarifi ve "Buluşma noktasındayım". Yolcunun kendi konumu istenmez. */
+function MeetingPoint(props: {
+  code: string;
+  point: NonNullable<MeetingGuideEntry["point"]>;
+  leg: BookingLeg;
+  driver: LatLng | null;
+  onStatus: (st: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { point } = props;
+  const at = { latitude: Number(point.lat), longitude: Number(point.lng) };
+  const here = props.leg.passenger_status === "noktada";
+
+  async function arrived() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ passenger_status: string }>(`me/bookings/${props.code}/passenger-status`, { body: { status: "noktada" } });
+      props.onStatus(r.passenger_status);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={{ gap: 2 }}>
+        <T style={s.hint}>{t("meet.pointTitle")}</T>
+        <T style={{ fontWeight: "700" }}>{point.label}</T>
+      </View>
+      <View style={{ height: 210, borderRadius: 14, overflow: "hidden", backgroundColor: colors.canvas }}>
+        <MapCanvas endpoints={[at]} stops={{ pickup: at }} driver={props.driver} hiddenBottom={0}
+          accessibilitySummary={t("meet.pointMap", { place: point.label })} />
+      </View>
+      {props.leg.driver && showPassengerStatus(props.leg) && !here ? (
+        <Button title={t("meet.pointHere")} icon="location" busy={busy} onPress={() => void arrived()} />
+      ) : null}
+      {here ? <T style={s.hint}>{t("meet.pointSent")}</T> : null}
+      <Button title={t("meet.pointWalk")} icon="walk" variant="secondary"
+        onPress={() => void Linking.openURL(
+          `https://www.google.com/maps/dir/?api=1&destination=${point.lat},${point.lng}&travelmode=walking`).catch(() => undefined)} />
+      <Alert text={error} />
+    </View>
+  );
+}
+
+/** Havalimanı buluşma rehberi: terminal sekmeleri, buluşma noktası (K-97) ve fotoğraflı adımlar. */
+export function MeetingGuideCard(props: { code: string; leg: BookingLeg; driver: LatLng | null; onStatus: (st: string) => void }) {
+  // Uçak inince ya da yolcu durum bildirince rehber kendiliğinden açılır; kullanıcı kapatırsa kapalı kalır.
+  const landed = Boolean(props.leg.passenger_status) || props.leg.flight?.status === "indi";
+  const [choice, setOpen] = useState<boolean | null>(null);
+  const open = choice ?? landed;
   const [data, setData] = useState<MeetingGuide | null>(null);
   const [tab, setTab] = useState(0);
 
@@ -110,7 +166,7 @@ export function MeetingGuideCard(props: { code: string }) {
   const guide = data?.guides[tab];
   return (
     <Card flat>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
         <Row spread style={{ flexWrap: "nowrap" }}>
           <Row gap={10} style={{ flexWrap: "nowrap", flex: 1 }}>
             <Ionicons name="map-outline" size={20} color={colors.ink} />
@@ -130,6 +186,9 @@ export function MeetingGuideCard(props: { code: string }) {
             </Pressable>
           ))}
         </Row>
+      ) : null}
+      {open && guide?.point ? (
+        <MeetingPoint key={guide.id} code={props.code} point={guide.point} leg={props.leg} driver={props.driver} onStatus={props.onStatus} />
       ) : null}
       {open && guide ? (
         <View style={{ gap: 14 }}>

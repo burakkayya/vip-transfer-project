@@ -5,13 +5,14 @@ export const company = {
   address: "[Adres], Antalya, Türkiye",
   email: "info@getawaytransfers.com",
   kvkkEmail: "kvkk@getawaytransfers.com",
+  phone: "[Telefon]",
   tursabNo: "[TÜRSAB belge no]",
   mersis: "[MERSİS no]",
 };
 
 export const MARKETING_CONSENT_VERSION = "1.0";
 
-// Telefon ülke kodu ve para birimi aynı seçimden gelir (K-13: TR → TRY, diğerleri EUR).
+// Telefon ülke kodları. Para birimini sunucu, girişteki telefonun ülke kodundan belirler (K-105: +90 → TRY, diğer EUR).
 export const countries: { code: string; dial: string; name: string }[] = [
   { code: "TR", dial: "+90", name: "Türkiye" },
   { code: "DE", dial: "+49", name: "Deutschland" },

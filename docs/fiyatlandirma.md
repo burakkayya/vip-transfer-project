@@ -58,11 +58,14 @@ Tam gün fiyatları kesindir (K-82, 2026-11-21); günde 200 km'ye kadar yol fiya
 
 ## Para birimi
 
-| Müşteri ülkesi | Gösterilen ve tahsil edilen para birimi |
+Tek ölçüt müşterinin giriş yaptığı telefonun ülke kodudur (K-105). Site dili, ülke seçimi ve profildeki ülke etkilemez.
+
+| Müşteri | Gösterilen ve tahsil edilen para birimi |
 |---|---|
-| Türkiye | TRY |
-| Avrupa ülkeleri | EUR |
-| Diğer ülkeler | EUR |
+| Telefonu +90 ile başlayan | TRY (Standart'ta kapora ve şoföre nakit, Plus'ta tamamı) |
+| Telefonu başka ülke koduyla başlayan | EUR |
+| Henüz giriş yapmamış ziyaretçi | EUR; +90 ile giriş yapınca fiyatlar TRY olur |
+| Otel paneli (K-96) | EUR |
 
 Ödeme sağlayıcısı müşteriye gösterilen para biriminde tahsilat yapar. Şirket hesabına geçiş ayrıntısı için bkz. odeme.md.
 
@@ -88,4 +91,4 @@ Tam gün fiyatları kesindir (K-82, 2026-11-21); günde 200 km'ye kadar yol fiya
 
 ## Kur (K-88)
 
-Türkiye'deki müşterinin TL fiyatı euro fiyatın TCMB efektif satış kuruyla çevrilmesiyle bulunur ve rezervasyonda dondurulur. EUR işlerde sürücü hakedişi işin bittiği andaki TCMB döviz alış kuruyla TL'ye çevrilir. Kurlar her gün TCMB'den otomatik alınır.
++90 telefonlu müşterinin (K-105) TL fiyatı euro fiyatın TCMB efektif satış kuruyla çevrilmesiyle bulunur ve rezervasyonda dondurulur. EUR işlerde sürücü hakedişi işin bittiği andaki TCMB döviz alış kuruyla TL'ye çevrilir. Kurlar her gün TCMB'den otomatik alınır.

@@ -333,7 +333,7 @@ Doğrulama durumu etiketleri:
 - Önerilen düzeltme: COMPLETED ve CANCELLED bacaklarda ad baş harfe indirilmeli, adres ve koordinatlar `None` olmalı.
 - Birleşen ID'ler: yok. İlişkili: AUTH-06, DB-04.
 - Doğrulama: doğrulandı (B).
-- DURUM: AÇIK (ürün kararı gerekir)
+- DURUM: DÜZELTİLDİ (K-106)
 
 ### PRIV-07: Admin rezervasyon detayında yolcu adı, not ve adresler tam dönüyor; okuma denetime yazılmıyor
 
@@ -343,7 +343,7 @@ Doğrulama durumu etiketleri:
 - Önerilen düzeltme: PII içeren detay uçlarına okuma denetimi eklenmeli. Destek rolü için yolcu adı maskelenmeli ya da tam gösterim bilinçli bir karar olarak dokümante edilmeli.
 - Birleşen ID'ler: yok. Okuma denetimi kısmı MON-08 ile ortak.
 - Doğrulama: doğrulandı (B).
-- DURUM: AÇIK (ürün kararı gerekir)
+- DURUM: KISMEN DÜZELTİLDİ (K-106: detayı açan personel denetim kaydına yazılır; destek rolü yolcu adını görmeye devam eder)
 
 ### WEB-01: BFF yol izin listesi kodlanmış `..` ve `%2F` ile atlatılıyor (web ve admin)
 
@@ -513,11 +513,11 @@ Doğrulama durumu etiketleri:
 - Önerilen düzeltme: Serbest adres girildiyse sürücüye "konum doğrulanmadı" uyarısı gösterilmeli ya da serbest adres yalnızca jetonlu seçimde kabul edilmeli.
 - Birleşen ID'ler: yok. Doğrulama: doğrulandı (B). DURUM: AÇIK (iş kuralı kararı)
 
-### BIZ-06: Para birimini istemci seçiyor (`country_code`); kur arbitrajı mümkün
+### BIZ-06: (DÜZELTİLDİ, K-105) Para birimini istemci seçiyor (`country_code`); kur arbitrajı mümkün
 - Kategori: A04:2021; CWE-840. Önem: Düşük (Bilgi'ye yakın).
 - Etkilenen yer: `backend/app/api/schemas.py:109,113`, `currency.py:19-23`, `services/quotes.py:200-205`, `api/customer.py:64-66`, `services/bookings.py:163-171`.
 - Önerilen düzeltme: Para birimi profil ülkesine bağlanmalı. `pickup_at` için azami ileri tarih konmalı (API-09 ile ortak).
-- Birleşen ID'ler: yok. Doğrulama: doğrulandı (B). DURUM: AÇIK (iş kuralı kararı)
+- Birleşen ID'ler: yok. Doğrulama: doğrulandı (B). DURUM: DÜZELTİLDİ (K-105: para birimini telefonun ülke kodu belirler)
 
 ### BIZ-07: Ödeme bildiriminde para birimi doğrulanmıyor; `total_amount` eksikse tutar kontrolü atlanıyor
 - Kategori: A08:2021; CWE-345. Önem: Düşük. Alanlar PayTR imzası kapsamında.
@@ -786,7 +786,7 @@ Beş alanda bağımsız tarama (kimlik/API, veri/KVKK, web/admin, mobil, altyap�
 | SEC-AUTH-6 | Telefon normalleştirmesi ASCII dışı rakam kabul ediyordu | Düşük | DÜZELTİLDİ |
 | SEC-AUTH-7 | Onaysız hesap sınırsız araç ekleyip plaka işgal edebiliyordu | Düşük | DÜZELTİLDİ (en çok 2 araç) |
 | SEC-AUTH-8 | Personel parola değişikliğinde deneme sayacı yoktu | Düşük | DÜZELTİLDİ (sayaç ve kilit; 2FA şartı AÇIK) |
-| SEC-AUTH-9 | Refresh yeniden kullanım tespiti yalnızca bir nesil | Düşük | AÇIK |
+| SEC-AUTH-9 | Refresh yeniden kullanım tespiti yalnızca bir nesil | Düşük | DÜZELTİLDİ (K-106: imzalı jeton, her eski nesil tanınır) |
 | SEC-AUTH-10 | Üretim ayarında geniş güvenilir proxy, boş Netgsm kimliği kabul ediliyordu | Düşük | DÜZELTİLDİ |
 | SEC-DATA-2 | httpx istek logu uçuş no, place_id, depo anahtarı yazıyordu | Düşük | DÜZELTİLDİ |
 | SEC-DATA-3 | Yedeklerde saklama süresi ve silme hakkı | Orta | KISMEN (otomatik günlük yedek, sağlama değeri, izleme; sunucu dışı yaşam döngüsü ve geri yükleme sonrası komut AÇIK) |
@@ -796,11 +796,11 @@ Beş alanda bağımsız tarama (kimlik/API, veri/KVKK, web/admin, mobil, altyap�
 | SEC-DATA-7 | Denetim kaydı listesi tüm personele açıktı | Düşük | DÜZELTİLDİ (admin ve operasyon) |
 | SEC-DATA-8 | Fernet rotasyonunda yeniden şifreleme aracı yok | Bilgi | AÇIK (MON-10 ile) |
 | SEC-DATA-9 | Saklama fonksiyonu alt sınırı politikadan kısaydı | Bilgi | DÜZELTİLDİ (730/180 gün) |
-| SEC-WEB-1 | Personelin ilk parolası değiştirilmeye zorlanmıyor (AUTH-02 kısmen) | Düşük | KISMEN (ilk girişte değişiklik zorunlu, migration 0026; geçici parolanın süresi AÇIK) |
+| SEC-WEB-1 | Personelin ilk parolası değiştirilmeye zorlanmıyor (AUTH-02 kısmen) | Düşük | DÜZELTİLDİ (ilk girişte değişiklik; K-106: 7 gün süre, yönetici yeni geçici parola verebilir, migration 0038) |
 | SEC-WEB-2 | Web BFF'de gövde sınırı yoktu | Düşük | DÜZELTİLDİ (64 KB; Caddy request_body) |
 | SEC-WEB-3 | Web BFF JSON yanıtlarında Cache-Control yoktu | Düşük | DÜZELTİLDİ (no-store) |
 | SEC-WEB-4 | Üretim CSP'sinde backend iç adresi | Bilgi | DÜZELTİLDİ |
-| SEC-WEB-5 | Admin middleware noktalı yolları dışarıda bırakıyor | Bilgi | AÇIK |
+| SEC-WEB-5 | Admin middleware noktalı yolları dışarıda bırakıyor | Bilgi | DÜZELTİLDİ (K-106) |
 | SEC-WEB-6 | next içindeki postcss advisory'leri (high, derleme anı) | Bilgi | AÇIK (Next 16 geçişi; INF-04) |
 | SEC-MOB-1 | Geçici yenileme hatasında oturum siliniyordu | Düşük-Orta | DÜZELTİLDİ |
 | SEC-MOB-2 | Çıkış sonrası süren yenileme jetonları geri yazabiliyordu | Düşük | DÜZELTİLDİ (oturum sürümü) |
@@ -816,7 +816,7 @@ Beş alanda bağımsız tarama (kimlik/API, veri/KVKK, web/admin, mobil, altyap�
 | SEC-INF-5 | Tek Docker ağı, Postgres TLS zorlamıyordu | Düşük | DÜZELTİLDİ (ağ ayrımı, hostssl; imajla denendi) |
 | SEC-INF-6 | Temel imajlar digest'siz, Dependabot kapsamı yoktu | Düşük | DÜZELTİLDİ |
 | SEC-INF-7 | pip-audit lock dosyasını taramıyordu | Düşük | DÜZELTİLDİ |
-| SEC-INF-8 | pytest üretim imajında | Düşük | AÇIK (INF-09) |
+| SEC-INF-8 | pytest üretim imajında | Düşük | DÜZELTİLDİ (K-106: `requirements-dev`) |
 | SEC-INF-9 | docs/security açık depoda | Orta | AÇIK (depo sahibi kararı) |
 | SEC-INF-10 | Redis parolası kalıcı birimde, bellek sınırı yok | Düşük | DÜZELTİLDİ (tmpfs, 512 MB noeviction) |
 | SEC-INF-11 | İç CA anahtarı sunucuda kalıcı | Düşük | KISMEN (rehber ve uyarı) |
@@ -824,3 +824,14 @@ Beş alanda bağımsız tarama (kimlik/API, veri/KVKK, web/admin, mobil, altyap�
 | SEC-INF-13 | CI yapıtlarında log | Düşük | AÇIK |
 | SEC-INF-14 | CODEOWNERS kritik dosyaları kapsamıyordu | Bilgi | DÜZELTİLDİ |
 | SEC-INF-15 | umask sırası, test-results ignore | Bilgi | DÜZELTİLDİ |
+
+## Tarama (2026-12-26, K-106)
+
+Kapsam: 2026-11-30'dan sonra eklenen kodun tamamı (otel paneli, paketler, ek ödeme, kupon, yolcu kimliği, değişiklik akışları, WhatsApp, maskeli arama, U-ETDS), bütün API uçlarının rol denetimi, web ve admin vekilleri, mobil depolama, üretim kurulumu, bağımlılıklar. Kritik ya da yüksek yeni bulgu yok. Girişsiz 21 uç var, hepsi bilinçli olarak açık.
+
+| ID | Bulgu | Önem | Durum |
+|---|---|---|---|
+| SEC-2612-1 | Üretim konteynerlerinde yetki kısıtı yoktu | Düşük | DÜZELTİLDİ (yeni yetki alma kapalı, çekirdek yetkileri kaldırıldı, kod salt okunur; imajlarla denendi) |
+| SEC-2612-2 | `semver`, `cross-spawn`, `ws` bilinen açıkları (yalnızca derleme araçları) | Bilgi | DÜZELTİLDİ (kilit dosyaları) |
+| SEC-2612-3 | Otel ve sürücü panelinin yenileme çerezi 30 gün yaşıyordu (sunucu oturumu 12 saat / 14 gün) | Bilgi | DÜZELTİLDİ (ömür eşitlendi; yenilemede baştan başlar, süresi dolan oturumu sunucu reddeder) |
+| SEC-2612-4 | WhatsApp bildirim ucunun anahtarı adresin içinde (sağlayıcı yalnızca adres destekliyor) | Düşük | KABUL EDİLEN RİSK (en az 24 bayt, sabit zamanlı karşılaştırma, loglanmaz) |

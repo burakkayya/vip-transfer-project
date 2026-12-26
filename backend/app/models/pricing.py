@@ -98,11 +98,14 @@ class CancellationPolicy(Base):
     """
 
     __tablename__ = "cancellation_policies"
+    __table_args__ = (CheckConstraint("plan IS NULL OR plan = 'plus'", name="plan_values"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
     valid_from: Mapped[datetime]
     is_active: Mapped[bool] = mapped_column(default=True)
+    # K-104: "plus" ise yalnızca Plus paketi bu politikayı kullanır; boşsa diğer bütün rezervasyonlar.
+    plan: Mapped[str | None] = mapped_column(String(10))
     created_at: Mapped[datetime] = created_at()
 
     tiers: Mapped[list[CancellationPolicyTier]] = relationship(

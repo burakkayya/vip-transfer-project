@@ -8,6 +8,7 @@ import { PROVINCE, RouteBox, regionEndpoint } from "@/components/AddressField";
 import DateTimeField from "@/components/DateTimeField";
 import MapCanvas from "@/components/MapCanvas";
 import MapSheet from "@/components/MapSheet";
+import { CouponField, PackageChoice, PackageTotal, isCouponError, isPackageError, pickPackage } from "@/components/Packages";
 import PassengerIdentityFields, { usePassengerIdentities } from "@/components/PassengerIdentityFields";
 import {
   Alert, Badge, Button, Card, CheckCard, Eyebrow, H2, IconBubble, IconButton, IconName, Input, P, RouteStops, Row,
@@ -16,17 +17,15 @@ import {
 import { ApiError, api } from "@/lib/api";
 import { WEB_URL } from "@/lib/config";
 import { defaultCountry } from "@/lib/countries";
-import { money, wallClockIso, wallClockLabel } from "@/lib/format";
+import { FLIGHT_RE, money, wallClockIso, wallClockLabel } from "@/lib/format";
 import { regionName } from "@/lib/airports";
 import { LOCALE, errorText, t } from "@/lib/i18n";
 import { requestAutoPay } from "@/lib/routeParams";
-import type { Booking, Endpoint, Profile, Quote, Region, VehicleType } from "@/lib/types";
+import type { Booking, Endpoint, PlanCode, Profile, Quote, Region, VehicleType } from "@/lib/types";
 import { VEHICLE_ICON, VEHICLE_IMAGE, vehicleName } from "@/lib/vehicles";
 
 type Step = "home" | "trip" | "vehicle" | "details";
 const FLOW: Step[] = ["trip", "vehicle", "details"];
-const FLIGHT_RE = /^[A-Za-z0-9]{2,3}\s?\d{1,5}[A-Za-z]?$/;
-const MARKETING_CONSENT_VERSION = "1.0";
 
 const inHours = (h: number) => {
   const d = new Date(Date.now() + h * 3600_000);
@@ -88,6 +87,10 @@ export default function Book() {
   const [vehicle, setVehicle] = useState<string | null>(null);
   const [d, setD] = useState({ name: "", pickupNote: "", dropoffNote: "", flight: "", note: "", guarantee: false });
   const [childSeats, setChildSeats] = useState(0);
+  // K-104 paket ve K-98 kupon. `fresh`: kupon ya da garanti değişince araç adımındaki teklifin yerine geçer.
+  const [plan, setPlan] = useState<PlanCode | null>(null);
+  const [coupon, setCoupon] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<Quote | null>(null);
   const [marketStop, setMarketStop] = useState(false);
   const [consent, setConsent] = useState({ disclosure: false, distance: false, marketing: false });
   const [busy, setBusy] = useState(false);
@@ -155,7 +158,6 @@ export default function Book() {
     return_pickup_at: roundTrip ? wallClockIso(returnAt) : null,
     passenger_count: pax,
     luggage_count: lug,
-    country_code: profile?.country_code ?? null,
     with_guarantee: withDetails && d.guarantee,
   });
 
@@ -180,6 +182,43 @@ export default function Book() {
     setBusy(false);
   }
 
+  /** Son adımın teklifi. Kupon artık geçmiyorsa kaldırılır ve hata çağırana iletilir. */
+  async function requote(code: string | null, guarantee = d.guarantee): Promise<Quote> {
+    try {
+      const q = await api<Quote>("quotes", { body: { ...request(vehicle!, true), with_guarantee: guarantee, coupon_code: code } });
+      setFresh(q);
+      setCoupon(code);
+      return q;
+    } catch (e) {
+      if (code !== null && code === coupon && isCouponError(e)) await requote(null, guarantee);
+      throw e;
+    }
+  }
+
+  async function openDetails() {
+    setBusy(true);
+    setError(null);
+    try {
+      await requote(coupon);
+    } catch (e) {
+      setError(errorText(e));
+      if (!isCouponError(e)) return;
+    } finally {
+      setBusy(false);
+    }
+    setStep("details");
+  }
+
+  async function toggleGuarantee(v: boolean) {
+    setError(null);
+    try {
+      await requote(coupon, v);
+      setD((x) => ({ ...x, guarantee: v }));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
   async function create() {
     const idsOk = ids.validate();
     if (!idsOk || (d.flight && !FLIGHT_RE.test(d.flight.trim()))) {
@@ -189,14 +228,17 @@ export default function Book() {
     setBusy(true);
     setError(null);
     try {
-      const req = request(vehicle!, true);
-      const q = await api<Quote>("quotes", { body: req });
+      // Müşterinin ekranda gördüğü tutar gönderilir; fiyat değiştiyse sunucu price_changed döner.
+      const chosen = option!;
       try {
         const booking = await api<Booking>("me/bookings", {
           body: {
-            ...req,
+            ...request(vehicle!, true),
+            coupon_code: coupon,
             booking_type: "planli", // K-91: anlık çağırma yoktur
-            expected_total: q.total,
+            payment_plan: chosen.code,
+            expected_total: chosen.total,
+            accept_marketing: consent.marketing,
             passenger_name: d.name.trim(),
             note: d.note.trim() || null,
             child_seat_count: Math.min(childSeats, pax),
@@ -208,11 +250,10 @@ export default function Book() {
             passengers: ids.body(),
           },
         });
-        if (consent.marketing) {
-          await api("me/consents", { body: { consent_type: "pazarlama", accepted: true, version: MARKETING_CONSENT_VERSION } }).catch(() => undefined);
-        }
         setStep("home");
         setVehicle(null);
+        setFresh(null);
+        setCoupon(null);
         // MOB-02: otomatik ödeme sorgu parametresiyle değil uygulama içi niyetle istenir (derin bağlantı tetikleyemez).
         requestAutoPay(booking.booking_code);
         router.push({ pathname: "/booking/[code]", params: { code: booking.booking_code } });
@@ -224,9 +265,12 @@ export default function Book() {
           return;
         }
         if (e instanceof ApiError && e.code === "price_changed") {
-          setError(t("book.priceChanged", { total: money(q.total, q.currency, LOCALE) }));
+          const next = pickPackage((await requote(coupon)).packages, chosen.code)!;
+          setError(t("book.priceChanged", { total: money(next.total, next.currency, LOCALE) }));
           return;
         }
+        if (isCouponError(e)) await requote(null);
+        if (isPackageError(e)) await requote(coupon);
         ids.applyApiError(e); // K-94: yolcu kimliği hatası ilgili yolcunun alanında da gösterilir
         throw e;
       }
@@ -242,7 +286,8 @@ export default function Book() {
   const mapRoute = selectedQuote?.legs[0]?.route_polyline ?? previewRoute;
   const selectedType = types.find((x) => x.code === vehicle);
   const legal = (slug: string) => WebBrowser.openBrowserAsync(`${WEB_URL}/${LOCALE}/legal/${slug}`);
-  const total = selectedQuote ? String(Number(selectedQuote.price) + (d.guarantee ? Number(selectedQuote.guarantee_fee) : 0)) : "0";
+  const finalQuote = fresh ?? selectedQuote;
+  const option = pickPackage(finalQuote?.packages, plan);
   const back = () => setStep(step === "details" ? "vehicle" : step === "vehicle" ? "trip" : "home");
 
   const overlay = step === "home" ? (
@@ -362,7 +407,7 @@ export default function Book() {
         bottom={
           <Button
             title={selectedType && selectedQuote ? `${t("book.select", { name: vehicleName(selectedType, LOCALE) })} · ${money(selectedQuote.price, selectedQuote.currency, LOCALE)}` : t("book.chooseVehicle")}
-            onPress={() => setStep("details")}
+            onPress={() => void openDetails()}
             disabled={!selectedQuote}
             busy={busy}
           />
@@ -434,10 +479,7 @@ export default function Book() {
     <MapSheet map={<MapCanvas seed={seed} mode="route" focusTop={0.7} endpoints={endpoints} route={mapRoute} />} mapRatio={0.2} overlay={overlay}
       bottom={
         <>
-          <Row spread>
-            <T style={s.hint}>{t("book.total")}</T>
-            <T style={{ fontWeight: "800", fontSize: 20, letterSpacing: -0.4 }}>{selectedQuote ? money(total, selectedQuote.currency, LOCALE) : "—"}</T>
-          </Row>
+          <PackageTotal option={option} />
           <Button title={t("book.create")} icon="lock-closed" onPress={create} busy={busy}
             disabled={d.name.trim().length < 2 || !consent.disclosure || !consent.distance} />
         </>
@@ -462,6 +504,7 @@ export default function Book() {
       <H2>{t("book.detailsTitle")}</H2>
       <Input label={t("book.passengerName")} icon="person-outline" value={d.name} onChangeText={(v) => setD({ ...d, name: v })} autoComplete="name" maxLength={120} />
       <Input label={t("book.flightNo")} icon="airplane-outline" value={d.flight} onChangeText={(v) => setD({ ...d, flight: v.toUpperCase() })} autoCapitalize="characters" maxLength={10} placeholder="TK1234" />
+      {from?.region?.type === "havalimani" && !d.flight.trim() ? <Alert tone="warn" text={t("bookings.flightWarn")} /> : null}
       <Input label={t("book.pickupNote")} icon="location-outline" value={d.pickupNote} onChangeText={(v) => setD({ ...d, pickupNote: v })} maxLength={120} />
       <Input label={t("book.dropoffNote")} icon="flag-outline" value={d.dropoffNote} onChangeText={(v) => setD({ ...d, dropoffNote: v })} maxLength={120} />
       <PassengerIdentityFields rows={ids.rows} errors={ids.errors} listError={ids.listError} onChange={ids.onChange} />
@@ -474,9 +517,11 @@ export default function Book() {
       {selectedQuote?.guarantee_available && (
         <Card flat>
           <Toggle icon="shield-checkmark-outline" label={t("book.guarantee", { fee: money(selectedQuote.guarantee_fee, selectedQuote.currency, LOCALE) })}
-            value={d.guarantee} onChange={(v) => setD({ ...d, guarantee: v })} />
+            value={d.guarantee} onChange={(v) => void toggleGuarantee(v)} />
         </Card>
       )}
+      {finalQuote && option ? <PackageChoice options={finalQuote.packages} selected={option.code} onSelect={setPlan} /> : null}
+      <CouponField applied={coupon} onApply={async (code) => void (await requote(code))} />
       <H2>{t("book.consentTitle")}</H2>
       <CheckCard label={t("book.acceptDisclosure")} checked={consent.disclosure} onChange={(v) => setConsent({ ...consent, disclosure: v })}
         link={{ title: t("book.read"), onPress: () => legal("privacy") }} />

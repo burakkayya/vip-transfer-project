@@ -12,6 +12,7 @@ import redis
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
+from app import packages
 from app.config import get_settings
 from app.errors import Conflict, DomainError, NotFound
 from app.models import Booking, Customer, Invoice, Payment, PaymentWebhook, Refund
@@ -32,7 +33,7 @@ from app.providers.payments import (
     callback_currency_matches,
     log_safe,
 )
-from app.services import activity, audit, dispatch, incidents, notifications, ratings
+from app.services import activity, audit, charges, dispatch, empty_legs, incidents, notifications, ratings
 from app.services.bookings import execute_refund
 
 log = logging.getLogger(__name__)
@@ -81,7 +82,7 @@ def _open_payment(db: Session, booking: Booking, now: datetime) -> Payment | Non
             Payment.purpose == "booking",
             Payment.status == PaymentStatus.PENDING,
             Payment.checkout_url.is_not(None),
-            Payment.amount == booking.total_amount,
+            Payment.amount == packages.payable(booking),
             Payment.currency == booking.currency,
             Payment.created_at > now - CHECKOUT_REUSE_WINDOW,
         )
@@ -115,20 +116,24 @@ def start_payment(
         provider=provider.code,
         # PayTR merchant_oid yalnızca harf ve rakam kabul eder.
         merchant_oid=f"{booking.booking_code}{secrets.token_hex(4).upper()}",
-        amount=booking.total_amount,
+        amount=packages.payable(booking),  # K-95: Standart pakette yalnızca kapora
         currency=booking.currency,
     )
     db.add(payment)
     db.flush()
+    # K-96: otel rezervasyonunda kart sahibi oteldir; misafirin bilgisi ödeme kuruluşuna gitmez.
+    partner = booking.partner
     checkout = provider.create_checkout(
         CheckoutRequest(
             merchant_oid=payment.merchant_oid,
             amount=payment.amount,
             currency=payment.currency,
             # Sağlayıcı e-posta ister; müşteri vermediyse rezervasyona özel adres kullanılır.
-            email=customer.email or f"{booking.booking_code.lower()}@musteri.getawaytransfers.com",
-            customer_name=booking.passenger_name,
-            customer_phone=customer.user.phone or "",
+            email=(partner.contact_email if partner else customer.email)
+            or f"{booking.booking_code.lower()}@musteri.getawaytransfers.com",
+            customer_name=partner.name if partner else booking.passenger_name,
+            customer_phone=(partner.contact_phone if partner else customer.user.phone) or "",
+            purpose="partner" if partner else "booking",
             user_ip=user_ip,
             description=f"Transfer {booking.booking_code}",
             locale=booking.locale,
@@ -212,8 +217,8 @@ def handle_callback(
     if payment.status is not PaymentStatus.PENDING:
         return  # zaten işlendi
 
-    if payment.purpose == "tip":
-        _tip_callback(db, payment, provider, result, now)
+    if payment.purpose in _EXTRA_RESULT:
+        _extra_callback(db, payment, provider, result, now)
         return
 
     booking = db.get(Booking, payment.booking_id, with_for_update={"of": Booking})
@@ -321,25 +326,30 @@ def _refund_rejected_charge(
     return refund
 
 
-def _tip_callback(db: Session, payment: Payment, provider: PaymentProvider, result, now: datetime) -> None:
-    """K-62 bahşiş: rezervasyon durumundan bağımsızdır; ödendiyse sürücü hakedişine eklenir.
+# Rezervasyonun kendi ödemesi olmayan tahsilatların sonucu (bahşiş, K-103 ek ödeme).
+_EXTRA_RESULT = {"tip": ratings.on_tip_result, "charge": charges.on_result}
+
+
+def _extra_callback(db: Session, payment: Payment, provider: PaymentProvider, result, now: datetime) -> None:
+    """K-62 bahşiş ve K-103 ek ödeme: rezervasyon durumundan bağımsızdır; ödendiyse sürücü hakedişine eklenir.
     BIZ-07 ve K-74 bahşişte de geçerli: tutar ya da para birimi uymayan başarılı bildirim reddedilir ve
     çekilen tutar otomatik iade edilir; bahşiş ödenmemiş sayılır."""
+    on_result = _EXTRA_RESULT[payment.purpose]
     if not result.success:
         payment.status = PaymentStatus.FAILED
         payment.failure_reason = (result.failure_reason or "")[:255]
-        ratings.on_tip_result(db, payment, provider, paid=False, now=now)
+        on_result(db, payment, provider, paid=False, now=now)
         return
     reject = _reject_reason(result, payment)
     if reject is not None:
         _reject_charge(db, payment, provider, result, reject)
-        ratings.on_tip_result(db, payment, provider, paid=False, now=now)
+        on_result(db, payment, provider, paid=False, now=now)
         return
     payment.status = PaymentStatus.PAID
     payment.paid_at = now
     audit.record(db, actor_id=None, action="payment.paid", entity_type="payment", entity_id=payment.id,
-                 changes={"amount": payment.amount, "currency": payment.currency, "purpose": "tip"})
-    ratings.on_tip_result(db, payment, provider, paid=True, now=now)
+                 changes={"amount": payment.amount, "currency": payment.currency, "purpose": payment.purpose})
+    on_result(db, payment, provider, paid=True, now=now)
 
 
 def confirm_paid_booking(db: Session, booking: Booking, now: datetime, *, invoice: bool = True) -> None:
@@ -349,6 +359,7 @@ def confirm_paid_booking(db: Session, booking: Booking, now: datetime, *, invoic
     if invoice:
         db.add(Invoice(booking_id=booking.id))
     notifications.notify_customer(db, booking, "booking_confirmed")
+    empty_legs.match_booking(db, booking, now)  # K-99: havuza çıkmadan önce boş dönüş
     if booking.booking_type is BookingType.INSTANT:
         dispatch.offer_leg(db, booking.legs[0], now=now)
 

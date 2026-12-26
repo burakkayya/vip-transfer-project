@@ -47,9 +47,19 @@ def _key(leg_id: uuid.UUID) -> str:
     return f"route_line:{leg_id}"
 
 
+def forget(leg_id: uuid.UUID) -> None:
+    """K-103: yolculuğun adresi değişti, eski çizgi gösterilmez."""
+    try:
+        _redis().delete(_key(leg_id))
+    except redis.RedisError:
+        log.warning("rota çizgisi önbellekten silinemedi", exc_info=True)
+
+
 def _points(leg: BookingLeg) -> tuple[Point, Point]:
     pickup = (
-        Point(leg.pickup_lat, leg.pickup_lng)
+        Point(leg.relay_lat, leg.relay_lng)
+        if getattr(leg, "relay_lat", None) is not None and getattr(leg, "relay_lng", None) is not None
+        else Point(leg.pickup_lat, leg.pickup_lng)
         if leg.pickup_lat is not None and leg.pickup_lng is not None
         else Point(leg.pickup_region.latitude, leg.pickup_region.longitude)
     )

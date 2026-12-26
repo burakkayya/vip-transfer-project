@@ -179,7 +179,7 @@ test("bookings list fits 360px in German with a large TRY amount", async ({ page
   test.skip(info.project.name !== "desktop", "genişlikler testte ayarlanır");
   const code = await createBooking(page, "de");
   await mockList(page, (body) =>
-    body.map((b) => (b.booking_code === code ? { ...b, total_amount: "12345.00", status: "odeme_basarisiz" } : b)),
+    body.map((b) => (b.booking_code === code ? { ...b, total_amount: "12345.00", currency: "TRY", status: "odeme_basarisiz" } : b)),
   );
   await page.goto("/de/bookings");
   const row = page.locator(".booking-row").filter({ hasText: code });

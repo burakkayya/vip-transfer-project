@@ -16,6 +16,9 @@ export default function UsersPage() {
   const action = useAction();
   const [form, setForm] = useState({ email: "", password: "", roles: ["operasyon"] as string[] });
 
+  const [resetFor, setResetFor] = useState<Staff | null>(null);
+  const [password, setPassword] = useState("");
+
   const toggleRole = (roles: string[], r: string) => (roles.includes(r) ? roles.filter((x) => x !== r) : [...roles, r]);
 
   async function create(e: React.FormEvent) {
@@ -29,6 +32,16 @@ export default function UsersPage() {
 
   async function patch(u: Staff, body: Record<string, unknown>, text: string) {
     if (await action.run(() => api(`admin/users/${u.id}`, { method: "PATCH", body }), text)) void reload();
+  }
+
+  async function reset(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetFor) return;
+    if (await action.run(() => api(`admin/users/${resetFor.id}/password`, { body: { password } }), "Geçici parola kaydedildi; açık oturumlar kapandı.")) {
+      setResetFor(null);
+      setPassword("");
+      void reload();
+    }
   }
 
   return (
@@ -74,17 +87,30 @@ export default function UsersPage() {
                 <button className="btn small secondary" onClick={() => confirm("2FA sıfırlansın mı? Kullanıcı bir sonraki girişte yeniden kurar.") && patch(u, { reset_2fa: true }, "2FA sıfırlandı.")}>
                   2FA sıfırla
                 </button>
+                <button className="btn small secondary" disabled={action.busy} onClick={() => { setPassword(""); setResetFor(u); }}>
+                  Parola ver
+                </button>
               </div>
             ),
           },
         ]}
       />
 
+      {resetFor && (
+        <form className="card row end" onSubmit={reset}>
+          <Field label={`${resetFor.email} için geçici parola`} hint="En az 12 karakter, 7 gün geçerli. Güvenli kanaldan iletin; ilk girişte değiştirilir.">
+            <input required type="password" minLength={12} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          <button className="btn small" type="submit" disabled={action.busy}>Kaydet</button>
+          <button className="btn small secondary" type="button" onClick={() => setResetFor(null)}>Vazgeç</button>
+        </form>
+      )}
+
       <form className="card stack" onSubmit={create}>
         <h2>Yeni kullanıcı</h2>
         <div className="row end">
           <Field label="E-posta"><input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-          <Field label="Geçici parola" hint="En az 12 karakter. Güvenli kanaldan iletin; kullanıcı ilk girişte kendi parolasını belirler.">
+          <Field label="Geçici parola" hint="En az 12 karakter, 7 gün geçerli. Güvenli kanaldan iletin; kullanıcı ilk girişte kendi parolasını belirler.">
             <input required type="password" minLength={12} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           </Field>
         </div>

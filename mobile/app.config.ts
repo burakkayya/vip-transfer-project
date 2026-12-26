@@ -143,6 +143,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     version: "0.1.0",
     orientation: "portrait",
     userInterfaceStyle: "light",
+    icon: "./assets/images/icon.png",
     ios: {
       bundleIdentifier: isDriver ? "com.getawaytransfers.driver" : "com.getawaytransfers.app",
       supportsTablet: false,
@@ -160,6 +161,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: isDriver ? "com.getawaytransfers.driver" : "com.getawaytransfers.app",
       // MOB-11: uygulama verisi Android yedeğine girmez (jetonlar zaten SecureStore'da, yedekten çıkarılmış).
       allowBackup: false,
+      adaptiveIcon: {
+        foregroundImage: "./assets/images/adaptive-icon.png",
+        monochromeImage: "./assets/images/adaptive-icon-mono.png",
+        backgroundColor: "#0B0B0C",
+      },
       permissions: isDriver
         ? [
             "ACCESS_FINE_LOCATION",
@@ -189,7 +195,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "@react-native-community/datetimepicker",
       "expo-task-manager",
       // defaultChannel: FCM bildirimi kanal belirtmeden ya da kanal henüz oluşturulmadan gelirse.
-      ["expo-notifications", { color: "#0B0B0C", defaultChannel: "trip" }] as [string, object],
+      ["expo-notifications", { icon: "./assets/images/notification-icon.png", color: "#0B0B0C", defaultChannel: "trip" }] as [string, object],
       // K-59: yolculuk durumu canlı etkinliği. iOS'ta Canlı Etkinlik uzantı hedefi (kilit ekranı,
       // Dynamic Island), Android'de özel bildirim modülü. Uzaktan (APNs) güncelleme şimdilik kapalı.
       ["expo-widgets", { frequentUpdates: true }] as [string, object],

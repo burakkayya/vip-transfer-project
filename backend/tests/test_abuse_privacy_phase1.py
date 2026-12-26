@@ -245,7 +245,7 @@ class _FakeDb:
 
 
 def _fake_leg(locale="de"):
-    owner = SimpleNamespace(id=uuid.uuid4(), push_token="tok")
+    owner = SimpleNamespace(id=uuid.uuid4(), push_token="tok", user=None)
     booking = SimpleNamespace(locale=locale, customer_id=owner.id, customer=owner, booking_code="GT-TEST")
     driver = SimpleNamespace(id=uuid.uuid4(), full_name="Mehmet Yılmaz", push_token="tok-d")
     return SimpleNamespace(

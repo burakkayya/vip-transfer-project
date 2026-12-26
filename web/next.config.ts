@@ -25,8 +25,10 @@ const NON_PAGE_SOURCE = "/:path((?:bff|_next|_vercel)(?:/.*)?|.*\\.(?:svg|png|jp
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Fotoğraflar 90 kaliteyle sunulur (varsayılan 75 belirgin sıkıştırma izi bırakıyordu).
+  images: { qualities: [75, 90] },
   // K-90: yerel geliştirmede sürücü paneli driver.localhost adresinde açılır.
-  allowedDevOrigins: ["driver.localhost"],
+  allowedDevOrigins: ["driver.localhost", "partners.localhost"],
   // Geliştirme göstergesi ("N" dairesi) ekran görüntülerine ve testlere karışmasın; yalnızca `next dev`'i etkiler.
   devIndicators: false,
   async headers() {

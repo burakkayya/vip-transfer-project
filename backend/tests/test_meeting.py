@@ -255,9 +255,9 @@ def test_rating_and_tip_go_to_driver(client, db, ops):
     db.expire_all()
     ledgers = list(db.scalars(select(DriverLedger).where(DriverLedger.booking_leg_id == trip["leg_id"])))
     tip = next(x for x in ledgers if x.kind == "tip")
-    # K-75: bahşiş toplam fiyata eklenir, komisyon (%20) bahşişten de alınır.
-    assert tip.gross_amount == Decimal("10.00") and tip.commission_amount == Decimal("2.00")
-    assert tip.net_amount == Decimal("8.00") and len(ledgers) == 2
+    # K-75: bahşiş toplam fiyata eklenir, komisyon (%25, K-95) bahşişten de alınır.
+    assert tip.gross_amount == Decimal("10.00") and tip.commission_amount == Decimal("2.50")
+    assert tip.net_amount == Decimal("7.50") and len(ledgers) == 2
     paid = client.get(f"{API}/me/bookings/{code}/rating", headers=customer).json()
     booking_total = client.get(f"{API}/me/bookings/{code}", headers=customer).json()["total_amount"]
     assert paid["tip_status"] == "odendi"
@@ -386,7 +386,7 @@ def test_open_tip_page_is_reused_and_stale_paid_page_is_handled(client, db, ops)
     db.expire_all()
     tips = list(db.scalars(select(DriverLedger).where(DriverLedger.booking_leg_id == trip["leg_id"],
                                                       DriverLedger.kind == "tip")))
-    assert len(tips) == 1 and tips[0].gross_amount == Decimal("5.00") and tips[0].net_amount == Decimal("4.00")
+    assert len(tips) == 1 and tips[0].gross_amount == Decimal("5.00") and tips[0].net_amount == Decimal("3.75")
     dup = db.scalar(select(Payment).where(Payment.merchant_oid == new_oid))
     assert dup.refunds and dup.refunds[0].amount == Decimal("10.00") and dup.refunds[0].status is not RefundStatus.FAILED
 
@@ -403,6 +403,12 @@ def test_tip_checkout_returns_to_tip_result_page():
     from app.providers.payments import PaytrProvider, result_path
 
     ok = "https://getawaytransfers.com/booking/payment-result?status=ok"
-    assert PaytrProvider._return_url(ok, "tip") == "https://getawaytransfers.com/booking/tip-result?status=ok"
-    assert PaytrProvider._return_url(ok, "booking") == ok
+    p = PaytrProvider(
+        merchant_id="1", merchant_key="k", merchant_salt="s", test_mode=True, ok_url=ok, fail_url=ok,
+        partner_url="https://partners.getawaytransfers.com",
+    )
+    assert p._return_url(ok, "tip") == "https://getawaytransfers.com/booking/tip-result?status=ok"
+    assert p._return_url(ok, "booking") == ok
+    # K-96: otelin ödemesi otel paneline döner.
+    assert p._return_url(ok, "partner") == "https://partners.getawaytransfers.com/odeme-sonucu?status=ok"
     assert result_path("tip") == "/booking/tip-result" and result_path("booking") == "/booking/payment-result"

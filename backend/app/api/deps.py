@@ -16,10 +16,13 @@ from sqlalchemy.orm import Session
 
 from app import request_context
 from app.config import get_settings
+from app.currency import currency_for_phone
 from app.db import get_db
 from app.errors import Forbidden, Unauthorized
-from app.models import BookingLeg, Customer, Driver, User
-from app.models.enums import DriverStatus, LegStatus, RoleCode, UserKind
+from app.models import BookingLeg, Customer, Driver, PartnerUser, User
+from app.models.enums import Currency, DriverStatus, LegStatus, RoleCode, UserKind
+from app.models.partner import ACTIVE as PARTNER_ACTIVE
+from app.models.partner import MANAGER as PARTNER_MANAGER
 from app.security import tokens
 from app.services.auth import get_active_session
 
@@ -76,7 +79,8 @@ ClientIp = Annotated[str, Depends(client_ip)]
 Now = Annotated[datetime, Depends(utcnow)]
 
 
-_ACTOR_TYPES = {UserKind.CUSTOMER: "customer", UserKind.DRIVER: "driver", UserKind.STAFF: "staff"}
+_ACTOR_TYPES = {UserKind.CUSTOMER: "customer", UserKind.DRIVER: "driver", UserKind.STAFF: "staff",
+                UserKind.PARTNER: "partner"}
 
 
 @dataclass
@@ -120,6 +124,18 @@ def current_customer(db: DbSession, principal: CurrentPrincipal) -> Customer:
 
 
 CurrentCustomer = Annotated[Customer, Depends(current_customer)]
+
+
+def quote_currency(db: DbSession, creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]) -> Currency:
+    """K-105: girişsiz uçlarda fiyatın para birimi. Girişli müşteride telefonun ülke kodu, diğer herkeste EUR.
+    Süresi dolmuş jeton 401 döner; istemci yeniler ve tekrar dener (müşteri yanlış para birimi görmez)."""
+    if creds is None:
+        return Currency.EUR
+    user = current_principal(db, creds).user
+    return currency_for_phone(user.phone) if user.kind is UserKind.CUSTOMER else Currency.EUR
+
+
+QuoteCurrency = Annotated[Currency, Depends(quote_currency)]
 
 
 def current_driver_user(principal: CurrentPrincipal) -> User:
@@ -200,6 +216,30 @@ def require_staff(*allowed: RoleCode) -> Callable[[Principal], Principal]:
         return principal
 
     return dependency
+
+
+def current_partner(db: DbSession, principal: CurrentPrincipal) -> PartnerUser:
+    """K-96: otel paneli kullanıcısı. Geçici parolayla giren yalnızca parola değiştirme ucunu kullanabilir."""
+    if principal.user.kind is not UserKind.PARTNER:
+        raise Forbidden("otel hesabı gerekli")
+    member = db.scalar(select(PartnerUser).where(PartnerUser.user_id == principal.id))
+    if member is None or member.partner.status != PARTNER_ACTIVE:
+        raise Forbidden("otel hesabı kapalı", code="partner_disabled")
+    if principal.user.must_change_password:
+        raise Forbidden("devam etmek için parolanızı değiştirin", code="password_change_required")
+    return member
+
+
+PartnerMember = Annotated[PartnerUser, Depends(current_partner)]
+
+
+def partner_manager(member: PartnerMember) -> PartnerUser:
+    if member.role != PARTNER_MANAGER:
+        raise Forbidden("bu işlem için yetkiniz yok")
+    return member
+
+
+PartnerManager = Annotated[PartnerUser, Depends(partner_manager)]
 
 
 def is_admin(principal: Principal) -> bool:

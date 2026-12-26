@@ -12,6 +12,8 @@ import { installErrorReporting } from "@/lib/errorReporting";
 import { SessionProvider } from "@/lib/session";
 // Arka plan konum görevi modül yüklenirken tanımlanmalı (uygulama arka planda yeniden başlatılabilir).
 import "@/lib/tracking";
+// Bildirim onay görevi de aynı nedenle modül yüklenirken tanımlanır (K-102).
+import "@/lib/pushAck";
 
 installErrorReporting();
 

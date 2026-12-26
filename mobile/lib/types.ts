@@ -21,6 +21,28 @@ export interface VehicleType {
   luggage_capacity: number;
 }
 
+export type PlanCode = "standard" | "plus" | "full";
+
+/** K-104 paket. `full`: paketler kapalıyken tek fiyat. Standart'ta `cash_amount` yolculukta şoföre ödenir. */
+export interface PackageOption {
+  code: PlanCode;
+  total: string;
+  card_amount: string;
+  cash_amount: string;
+  plan_fee: string;
+  discount: string;
+  currency: Currency;
+}
+
+/** K-98: rezervasyonun verdiği kupon (dönüş veya özür kuponu). */
+export interface Coupon {
+  code: string;
+  kind: "return" | "apology";
+  percent: number;
+  valid_until: string;
+  used: boolean;
+}
+
 export interface Quote {
   vehicle_type_code: string;
   is_round_trip: boolean;
@@ -30,6 +52,7 @@ export interface Quote {
   total: string;
   currency: Currency;
   guarantee_available: boolean;
+  packages: PackageOption[];
 }
 
 export interface BookingLeg {
@@ -47,6 +70,9 @@ export interface BookingLeg {
   /** K-92 maskeli arama: düğme gösterilsin mi ve hangi andan itibaren açılır. */
   call_available?: boolean;
   call_opens_at?: string | null;
+  /** K-102: uçuş numarası yazılabilir; uçuş iptal olduysa yeni alış saati seçilebilir. */
+  can_set_flight?: boolean;
+  can_reschedule?: boolean;
   /** Ayağın rota çizgisi (Google encoded polyline). Yalnız detay ucunda dolu; listelerde null. */
   route_polyline?: string | null;
 }
@@ -71,6 +97,30 @@ export interface Booking {
   /** K-29: hizmet türü ve günlük kiralama koşulları (transferde null). */
   service_type?: "transfer" | "gunluk";
   daily?: DailyInfo | null;
+  is_round_trip?: boolean;
+  /** K-103: kişi sayısı sonradan arttıysa kimliği girilmemiş yolcu sayısı. */
+  missing_passengers?: number;
+  charges?: BookingCharge[];
+  /** K-95, K-104: paket; kartla ödenen ve yolculukta şoföre nakit ödenecek tutar. */
+  payment_plan?: PlanCode;
+  card_amount?: string;
+  cash_amount?: string;
+  coupons?: Coupon[];
+  /** K-96: rezervasyonu otel yaptıysa adı; tutar gelmez, ödeme ve iptal otelden yapılır. */
+  partner_name?: string | null;
+}
+
+/** K-103: sonradan eklenen ödeme (günlük kiralamada paket aşımı, değişikliğin fiyat farkı). */
+export interface BookingCharge {
+  id: string;
+  booking_leg_id: string;
+  kind: "daily_overage" | "change_difference";
+  status: "odeme_bekliyor" | "odendi" | "iade";
+  amount: string;
+  currency: Currency;
+  extra_hours: number | null;
+  extra_km: number | null;
+  payable: boolean;
 }
 
 export type DailyPackage = "tam" | "yarim";
@@ -98,12 +148,15 @@ export interface DailyQuote {
   extra_hour_price: string;
   extra_km_price: string;
   schedule: { day: number; start_at: string; price: string }[];
+  packages: PackageOption[];
 }
 
 export interface RefundQuote {
   refund_percent: number;
   refund_amount: string;
   guarantee_applied: boolean;
+  /** K-103: gidiş-dönüşün bir yönü iptal edilince iadeden düşülen indirim. */
+  discount_removed?: string;
   currency: Currency;
 }
 
@@ -143,6 +196,25 @@ export interface DriverMe {
   operating_province?: string | null;
 }
 
+/** K-97: sürücüye gösterilen, personel onaylı buluşma noktası. */
+export interface MeetingPoint {
+  terminal: string;
+  lat: string;
+  lng: string;
+  label: string;
+  note: string;
+}
+
+/** K-99: işin dönüşü için onay durumu. */
+export interface EmptyLeg {
+  available: boolean;
+  opted_in: boolean;
+  share_percent: number;
+  home_region_id: number;
+  home_region: string;
+  matched_leg_id: string | null;
+}
+
 export interface Trip {
   leg_id: string;
   booking_code: string;
@@ -175,6 +247,7 @@ export interface Trip {
   driver_amount: string;
   /** Sürücüye nakit işte yolcudan alınacak tutar (rezervasyon para biriminde). */
   cash_to_collect?: string | null;
+  payment_plan?: PlanCode;
   currency: Currency;
   /** Rota çizgisi (Google encoded polyline). Tekil yolculuk, teklif kabulü ve olaylarda dolu; listelerde null. */
   route_polyline?: string | null;
@@ -187,6 +260,12 @@ export interface Trip {
   service_type?: "transfer" | "gunluk";
   /** K-79: sürücünün girdiği gün sonu km. */
   day_km_used?: number | null;
+  /** K-101: yolcu, arızalanan araçtan alınacak. */
+  is_relay?: boolean;
+  /** Açık iş bırakma isteği var. */
+  release_requested?: boolean;
+  /** K-99: boş dönüş işi, hakediş yarım. */
+  empty_leg?: boolean;
 }
 
 export interface Offer {
@@ -275,6 +354,9 @@ export interface Job {
   driver_amount: string;
   /** Sürücüye nakit işte yolcudan alınacak tutar (rezervasyon para biriminde). */
   cash_to_collect?: string | null;
+  payment_plan?: PlanCode;
+  /** K-95: nakdi ilk gün alınan günlük kiralamada günler tek tek alınamaz. */
+  all_days_only?: boolean;
   currency: Currency;
   pickup_distance_km: string | null;
   offer_expires_at: string | null;
@@ -343,7 +425,15 @@ export interface DriverBrief {
 export interface MeetingGuide {
   airport: string | null;
   airport_iata?: string | null;
-  guides: { id: number; terminal: string; steps: { text: string; photo_path: string | null }[] }[];
+  guides: MeetingGuideEntry[];
+}
+
+export interface MeetingGuideEntry {
+  id: number;
+  terminal: string;
+  steps: { text: string; photo_path: string | null }[];
+  /** K-97: yalnızca personelin onayladığı buluşma noktası. */
+  point?: { lat: string; lng: string; label: string } | null;
 }
 
 export interface Rating {

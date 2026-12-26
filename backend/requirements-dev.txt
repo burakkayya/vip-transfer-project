@@ -1,0 +1,3 @@
+# Geliştirme ve CI: uygulama bağımlılıkları + test aracı (üretim imajına girmez, SEC-INF-8).
+-r requirements.txt
+pytest==9.2.0

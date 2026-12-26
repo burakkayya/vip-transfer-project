@@ -19,7 +19,7 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
 6. **Nakit** (K-84): yolcu sürücüye nakit öder, sürücü şirket payını şirkete öder. Fatura kime, hangi tutardan kesilir?
    Kasa ve sürücü borcu mutabakatı nasıl tutulmalı?
 7. **Havale/EFT ve POS** (K-54): elle tahsil edilen ödemenin kaydı ve mutabakatı.
-8. **Bahşiş** (K-75): bahşiş şirketin ödeme hesabına gelir, %20'si şirkette kalır, kalanı sürücüye hakedişle ödenir.
+8. **Bahşiş** (K-75): bahşiş şirketin ödeme hesabına gelir, %25'i şirkette kalır, kalanı sürücüye hakedişle ödenir.
    Gelir mi emanet mi sayılır, faturaya girer mi?
 
 ## Sürücü ödemeleri (hakediş)
@@ -39,8 +39,8 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
 
 ## B2B/B2C modülleri (2026-12-05)
 
-15. **Hibrit ödeme (K-95):** müşteri %25'i kartla platforma, %75'i araçta şoföre EUR nakit öder. Platform yalnızca %25'i mi
-    faturalar (acente modeli)? Şoför %75 için müşteriye hangi belgeyi kesmeli (e-Arşiv, serbest meslek makbuzu)?
+15. **Standart ve Plus paketi (K-95, K-104):** müşteri %25'i kartla platforma, %75'i araçta şoföre nakit öder (+90 telefonda TL, diğerlerinde euro; K-105). Platform yalnızca %25'i mi
+    faturalar (acente modeli; sistem bugün Standart'ta yalnızca kaporaya fatura hazırlıyor)? Şoför %75 için müşteriye hangi belgeyi kesmeli (e-Arşiv, serbest meslek makbuzu)?
     Tamamı kartla ödemede (normal fiyat + %10) fatura tam tutara mı kesilir? Döviz nakdin şoför tarafında kaydı?
 16. **Otel kanalı (K-96):** otel misafirden nakit alır, platforma kart fiyatını kartla öder. Platform otele mi, misafire mi
     fatura keser? Otelin %10 payı kendi faturasına mı girer?

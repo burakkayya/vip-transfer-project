@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./a11y";
-import { fictionalPhone, login, loginOnScreen } from "./session";
+import { fictionalPhone, login, loginOnScreen, turkishMobile } from "./session";
 
 // Rezervasyon sihirbazı (B-W2): araç, bilgiler, doğrulama, onay.
 
@@ -41,13 +41,13 @@ async function fillPassengers(page: Page, n = 2) {
 }
 
 /** Bilgiler → telefon doğrulama (geliştirme kodu, kurgusal numara) → onay adımı. */
-async function confirmStep(page: Page) {
+async function confirmStep(page: Page, phone = fictionalPhone().e164) {
   await detailsStep(page);
   await page.fill("#name", "Test Yolcu");
   await fillPassengers(page);
   await page.locator("form.wizard-step button[type=submit]").click();
   await page.waitForSelector("#otp-phone");
-  await loginOnScreen(page, fictionalPhone().e164);
+  await loginOnScreen(page, phone);
   await expect(page.locator(".confirm-total")).toBeVisible({ timeout: 30_000 });
 }
 
@@ -93,11 +93,73 @@ test("consent boxes start unchecked and pay is disabled until both required are 
   await expect(boxes.nth(2)).not.toHaveAttribute("required", /.*/);
   await expect(boxes.nth(0)).toHaveAttribute("aria-required", "true");
   await expect(boxes.nth(1)).toHaveAttribute("aria-required", "true");
-  // İptal kademeleri onay adımında K-14 ile birebir: sınırlar (48 ve 24 saat) ve oranlar birlikte.
-  const tiers = page.locator(".cancel-tiers");
-  await expect(tiers).toContainText("48 saat veya daha önce iptalde %100");
-  await expect(tiers).toContainText("24-48 saat kala %50");
-  await expect(tiers).toContainText("24 saatten az kala iade yapılmaz");
+  // K-104: iptal koşulu her paketin kendi kartında yazar.
+  await expect(page.locator("#plan-standard-terms")).toContainText("48 saat öncesine kadar tamamı, 24-48 saat arasında yarısı");
+  await expect(page.locator("#plan-plus-terms")).toContainText("24 saat kalana kadar iptalde tam iade");
+});
+
+test("a +90 phone turns both packages into lira right after the SMS login", async ({ page }) => {
+  test.setTimeout(120_000);
+  await vehicleStep(page);
+  // Telefon bilinmeden herkese euro; site dili ve ülke seçimi etkilemez.
+  await expect(page.locator(".vehicle-card .price").first()).toContainText("€");
+  await confirmStep(page, turkishMobile().e164);
+  for (const plan of ["standard", "plus"]) {
+    await page.locator(`label[for="plan-${plan}"]`).click();
+    await expect(page.locator(`label[for="plan-${plan}"]`)).toContainText("₺");
+    for (const box of [".price-box", ".confirm-total"]) {
+      await expect(page.locator(box)).toContainText("₺");
+      await expect(page.locator(box)).not.toContainText("€");
+    }
+  }
+  // Araç listesine dönünce fiyatlar da lira.
+  await page.goto(BOOK());
+  await expect(page.locator(".vehicle-card .price").first()).toContainText("₺", { timeout: 30_000 });
+});
+
+test("a +90 session with an expired access cookie still sees every price in lira", async ({ page, context }) => {
+  // Üretim derlemesinde çerez adı `__Secure-` önekiyle başlar (lib/bffCookies.ts).
+  // Araç başına bir teklif aynı anda gider; yenileme jetonu tek kullanımlıktır (lib/bffRefresh.ts).
+  await login(page, "tr", turkishMobile().e164);
+  await context.clearCookies({ name: /ga_at$/ });
+  await vehicleStep(page);
+  for (const price of await page.locator(".vehicle-card .price").all()) await expect(price).toContainText("₺");
+  expect((await context.cookies()).some((c) => /ga_rt$/.test(c.name) && c.value)).toBe(true);
+});
+
+test("a closed session falls back to euro prices without a reload", async ({ page, context }) => {
+  await login(page, "tr", turkishMobile().e164);
+  // Oturum başka cihazdan kapatılmış gibi: jetonlar artık geçersiz.
+  const cookies = await context.cookies();
+  await context.addCookies(cookies.filter((c) => /ga_[ar]t$/.test(c.name)).map((c) => ({ ...c, value: "gecersiz" })));
+  await vehicleStep(page);
+  for (const price of await page.locator(".vehicle-card .price").all()) await expect(price).toContainText("€");
+});
+
+test("packages: Standart is preselected, choosing Plus changes the total and is sent", async ({ page }) => {
+  test.setTimeout(120_000);
+  await confirmStep(page);
+  await expect(page.locator("#plan-standard")).toBeChecked();
+  await expect(page.locator("#plan-standard-terms")).toContainText("€");
+  // K-105: +90 dışındaki telefonda iki paket de euro.
+  await expect(page.locator(".price-box")).not.toContainText("₺");
+  await expect(page.locator(".wizard-summary .trust-list")).toContainText("48 saat öncesine kadar");
+  const total = page.locator(".confirm-total");
+  const before = await total.innerText();
+  await page.locator('label[for="plan-plus"]').click();
+  await expect(page.locator("#plan-plus")).toBeChecked();
+  await expect(page.locator(".price-box")).toContainText("€");
+  await expect(page.locator(".price-box")).not.toContainText("₺");
+  // Özetteki iptal satırı da seçilen paketin süresini söyler.
+  await expect(page.locator(".wizard-summary .trust-list")).toContainText("24 saat kalana kadar");
+  await expect(total).not.toHaveText(before);
+  const boxes = page.locator(".wizard-step .check input[type=checkbox]");
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  const create = page.waitForRequest((r) => r.url().endsWith("/bff/me/bookings") && r.method() === "POST");
+  await page.locator("button.btn.primary.big").click();
+  expect((await create).postDataJSON().payment_plan).toBe("plus");
+  await expect(page).toHaveURL(/\/tr\/bookings\/[A-Z0-9]+\/pay/, { timeout: 30_000 });
 });
 
 test("invalid flight number shows field-level error", async ({ page }) => {
@@ -167,7 +229,7 @@ test("changing the customer's country does not re-label a passenger whose ID was
   await detailsStep(page);
   await page.fill("#name", "Test Yolcu");
   await page.fill("#p-1-id", TC[0]);
-  // Müşteri euro ile ödemek için ülkeyi değiştirir: TC girilmiş yolcu Türk kalır, boş satır yeni ülkeyi izler.
+  // Müşteri ülkeyi değiştirir (para birimini etkilemez, K-105): TC girilmiş yolcu Türk kalır, boş satır yeni ülkeyi izler.
   await page.selectOption("#country", "DE");
   await expect(page.locator("#p-1-nat")).toHaveValue("TR");
   await expect(page.locator('label[for="p-1-id"]')).toHaveText("T.C. kimlik no");
@@ -252,7 +314,8 @@ test("booking create sends one identity per passenger and goes to payment", asyn
 });
 
 test("TRY price fits on one line", async ({ page }) => {
-  // tr yerelinde varsayılan ülke TR → TRY. Uzun rota (AYT → Datça) büyük tutar verir.
+  // K-105: +90 telefon → TRY. Uzun rota (AYT → Datça) büyük tutar verir.
+  await login(page, "tr", turkishMobile().e164);
   await vehicleStep(page, BOOK("tr", "datca"));
   const prices = page.locator(".vehicle-price .price");
   const n = await prices.count();
@@ -272,6 +335,7 @@ test("TRY price fits on one line", async ({ page }) => {
 test("TRY price fits on one line at 360px", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "genişlik testte ayarlanır; tek projede yeter");
   await page.setViewportSize({ width: 360, height: 800 });
+  await login(page, "tr", turkishMobile().e164);
   await vehicleStep(page, BOOK("tr", "datca"));
   const prices = page.locator(".wizard .price");
   const n = await prices.count();

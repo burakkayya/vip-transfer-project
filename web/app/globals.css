@@ -183,31 +183,20 @@ main {
   text-decoration: none;
 }
 
-.brand-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1;
+.brand-mark {
+  width: 38px;
+  height: auto;
+  flex: none;
 }
 
-.brand-name {
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  font-size: 0.98rem;
-}
-
-.brand-sub {
-  font-size: 0.58rem;
-  letter-spacing: 0.42em;
-  color: var(--muted);
-  margin-top: 4px;
+.brand-word {
+  width: 178px;
+  height: auto;
+  flex: none;
 }
 
 .brand.inverted {
   color: var(--paper);
-}
-
-.brand.inverted .brand-sub {
-  color: rgba(255, 255, 255, 0.55);
 }
 
 .header {
@@ -228,6 +217,12 @@ main {
 
 .header .brand {
   text-decoration: none;
+}
+
+/* Logo bağlantısı satır kutusu değil esnek kutudur; logo menüyle aynı hizada ortalanır. */
+.header-inner > a:has(> .brand) {
+  display: inline-flex;
+  align-items: center;
 }
 
 .nav-center {
@@ -840,6 +835,88 @@ dl.summary dd {
   padding: 14px 0 2px;
   border-top: 1px solid var(--line);
   font-weight: 600;
+}
+
+/* K-104 paket seçimi, K-98 kupon */
+.plans {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.plans legend {
+  padding: 0 0 10px;
+  font-weight: 600;
+}
+
+.plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.plan-terms {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+
+.plan-terms > span {
+  display: flex;
+  gap: 8px;
+}
+
+.plan-terms svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.coupon-row {
+  display: flex;
+  gap: 10px;
+}
+
+.coupon-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.coupon-applied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.coupon-code {
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: 0.04em;
+  user-select: all;
+}
+
+.package-total {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+  font-weight: 400;
+}
+
+.package-total .total-row {
+  font-weight: 600;
+}
+
+.package-total > .total-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
 }
 
 .suggestions .muted-row {
@@ -1612,6 +1689,11 @@ dl.summary dd {
   font-size: 1.08rem;
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
+}
+
+/* Dikey dizilimde 24ch genişlik değil yükseklik olur; başlık kendi boyunda kalır. */
+.stack > .leg-title {
+  flex: none;
 }
 
 .leg-when,
@@ -2763,8 +2845,11 @@ dl.summary.booking-facts {
 }
 
 @media (max-width: 480px) {
-  .header .brand-text {
+  .header .brand-word {
     display: none;
+  }
+  .header .brand-mark {
+    width: 48px;
   }
 }
 
@@ -2890,6 +2975,9 @@ input.readonly:focus {
 .status-step[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
 .stack-sm > * + * { margin-top: 8px; }
 .guide-card { margin-top: 12px; }
+.meeting-point .route-map { height: 260px; min-height: 0; }
+.meeting-point-name { display: grid; gap: 2px; margin: 0; }
+.meeting-point-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .guide-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .guide-tabs button {
   font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); cursor: pointer;
@@ -3012,6 +3100,46 @@ html:lang(ko) * {
 .day-cancel {
   padding-top: 12px;
   border-top: 1px solid var(--line);
+}
+
+.flight-panel {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.flight-panel > .hint {
+  margin: 0 0 10px;
+}
+
+.flight-form .field {
+  max-width: 320px;
+}
+
+.flight-form h3,
+.flight-form p {
+  margin: 0;
+}
+
+.flight-form h3 {
+  font-size: 1rem;
+}
+
+.charge-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.charge-head h2,
+.charge-head p,
+.charge-card > p {
+  margin: 0;
+}
+
+.charge-head h2 {
+  font-size: 1.1rem;
 }
 
 .day-cancel h3 {

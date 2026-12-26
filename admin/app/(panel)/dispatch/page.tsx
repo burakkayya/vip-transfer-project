@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { PendingCharges } from "@/components/Charges";
+import { TripIssueList } from "@/components/TripIssues";
 import { Badge, ErrorBox, Msg, PageHead, Table, useAction, useData } from "@/components/ui";
 import { api } from "@/lib/api";
 import { dt } from "@/lib/format";
@@ -78,6 +80,8 @@ function Dispatch() {
       </PageHead>
       <ErrorBox error={pending.error} />
       <Msg message={action.message} />
+      <TripIssueList onChanged={() => void pending.reload()} />
+      <PendingCharges />
       {/* REV-C-7: liste backend sınırında (MAX_LIST) kesilir; kesildiyse bunu sessizce saklama. */}
       {pending.data && pendingCount.data && pendingCount.data.total > pending.data.length && (
         <p className="hint" role="status">

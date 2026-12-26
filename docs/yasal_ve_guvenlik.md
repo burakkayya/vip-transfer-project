@@ -17,14 +17,16 @@ Bu dosya hukuki danışmanlık değildir. Maddeler bir hukukçuyla doğrulanmal�
 
 ## Veri güvenliği
 
-- Pasaport bilgisi sistemde tutulmaz, yalnızca yetkili kurumlara iletilir (K-17).
+- Yolcu kimlik ve pasaport bilgisi şifreli saklanır, U-ETDS ile bakanlığa bildirilir ve son yolculuktan 24 saat sonra silinir (K-94; K-17'nin yerini aldı). Panelde yalnızca son 3 hane görünür.
+- Otel hesabı (K-96): vergi no şifrelidir; fatura ve iletişim bilgisi denetim kaydına değeriyle yazılmaz. Otel misafirin dökümünde kendi alış fiyatı görünmez. Hesap ekleme hızı sınırlıdır.
+- Yaklaşan yolculuk telefonda şifreli saklanır; yolculuk bitince ve çıkışta silinir (K-102).
 - Uçuş verisi yolculuk tamamlanınca silinir (K-31). Kuruma bildirim gerekiyorsa bildirimden sonra silinir.
 - Kart verisi tutulmaz, ödeme sağlayıcının sayfası kullanılır.
 - Hassas alanlar (telefon, e-posta, belge yolu, 2FA sırrı) alan düzeyinde şifrelenir. Anahtarlar şu an ortam değişkeninden okunur; KMS ile yönetim hedeftir, henüz kurulmadı (`docs/security/findings.md` MON-10, DB-08, DB-09). Kesin alış ve bırakış koordinatları şifresizdir (DB-04).
 - K-83: hatalar ve alarmlar `incidents` tablosunda (ayrıntı maskelenmiş ve şifreli), rezervasyon adımları `booking_activities` tablosunda (yalnızca eklenebilir, konum yalnızca önemli anda ve şifreli) tutulur. Admin'de yalnızca admin ve operasyon görür; yolculuk geçmişi gerekçeyle açılır ve denetime düşer. Olay e-postası kişisel veri içermez; istemci hata raporları e-posta göndermez ve başlıkları sabittir. Silme talebinde olay anı konumları da boşaltılır. Konum admin'de koordinat olarak gösterilir, harita servisine gönderilmez. Loglarda telefon, e-posta ve gerçek yol yazılmaz; istek kimliği ve yol şablonu yazılır.
-- Yazma işlemleri, girişler, belge ve sohbet görüntüleme ile güvenlik olayları `audit_logs` tablosuna yazılır. Admin rezervasyon detayı gibi okuma işlemlerinin tamamı kayda girmez (PRIV-07). Kayıtlar veritabanı tetikleyicisiyle değiştirilemez; veritabanı sahibi rolü tetikleyiciyi atlatabilir (DB-02).
+- Yazma işlemleri, girişler, belge ve sohbet görüntüleme ile güvenlik olayları `audit_logs` tablosuna yazılır. Rezervasyon detayını açan personel de yazılır (`booking.view`, kişi başına saatte bir; K-106). Kayıtlar veritabanı tetikleyicisiyle değiştirilemez; veritabanı sahibi rolü tetikleyiciyi atlatabilir (DB-02).
 - Admin girişi 2FA ile korunur. Paylaşımlı admin hesabı yoktur.
-- Sürücüye yalnızca karşılama için gereken bilgiler gösterilir.
+- Sürücüye yalnızca karşılama için gereken bilgiler gösterilir. Yolcu adı, adres, kesin konum, not ve yazışma iptalde hemen, biten yolculukta 24 saat sonra gizlenir (K-106).
 - Google Routes ve FCM gibi servislere yalnızca koordinat ve rota veya bildirim tokenı gönderilir, kimlik bilgisi gönderilmez.
 - İstisna (K-62, hukuki teyit bekliyor, varsayılan kapalı): sohbet çevirisi açıksa mesaj metni Google Cloud Translation'a gider; telefon ve e-posta gönderilmeden maskelenir.
 - Yedekleme hedefi: şifreli ve Türkiye'de. Yedekleme yapılandırması ve felaket kurtarma senaryosu henüz yok (DB-12, `acik_konular.md`).
@@ -45,6 +47,8 @@ geçmez (KVKK m.4, GDPR m.5).
 | Biten oturumlar (`sessions`, IP içerir) | Bitişten 90 gün | Silinir | Güvenlik incelemesi |
 | Uçuş bilgisi | Yolculuk tamamlanınca (bildirim gerekiyorsa bildirimden sonra) | Silinir | K-31 |
 | Sohbet mesajları | Yolculuktan 30 gün | Silinir | K-50 |
+| Şoförün sorun bildirimi (`trip_issues`: şifreli not, konum) ve yolda şoför değişiminin yeri | Yolculuktan 30 gün | Not ve konum boşaltılır | Yolculuğun sürdürülmesi, şikâyet incelemesi (K-101) |
+| Şoförün boş dönüş onayı (`empty_leg_optins`) ve yaşadığı ilçe | Yolculuktan 30 gün; onay geri çekilince hemen | Silinir | Açık rıza (K-99) |
 | SMS doğrulama kodları | 1 gün | Silinir | Kimlik doğrulama |
 | Müşteri WhatsApp/SMS bildirim kaydı (`outbound_messages`, şifreli metin, numaranın kör dizini) | 30 gün | Silinir; müşteri silinince hemen | Teslim takibi ve SMS yedeği (K-92) |
 | Maskeli arama kaydı (`call_sessions`, numara yok) | 180 gün | Silinir | Kötüye kullanım ve şikâyet incelemesi (K-92) |
@@ -63,7 +67,7 @@ geçmez (KVKK m.4, GDPR m.5).
 ## Aktarılan taraflar
 
 Erişim talebi dökümündeki liste (`data_export.RECIPIENTS`) ile aynı tutulur; yeni bir dış servis eklenince ikisi
-birlikte güncellenir. Aydınlatma metni hukukçu onayındadır.
+birlikte güncellenir. Aydınlatma metninin 1.2 sürümü (2026-12-26, 12 dil) bu listeyi içerir; hukukçu onayı bekler.
 
 | Alıcı | Aktarılan veri |
 |---|---|
@@ -74,4 +78,6 @@ birlikte güncellenir. Aydınlatma metni hukukçu onayındadır.
 | Netgsm Netsantral | Maskeli aramada müşteri ve sürücünün telefon numarası (iki taraf birbirinin numarasını görmez, K-92) |
 | Google | Yazılan adres metni, rota koordinatları |
 | AeroDataBox | Uçuş numarası ve tarih |
-| Ulaştırma ve Altyapı Bakanlığı (U-ETDS) | Yolcunun adı, soyadı, uyruğu, cinsiyeti, T.C. kimlik veya pasaport no; sürücünün adı ve T.C. kimlik no; araç plakası; güzergâh ve alış zamanı. Şirketin kurum hesabıyla, yasal yükümlülük gereği, alıştan önce otomatik (K-94). Aydınlatma metnine eklenecek |
+| Cloudflare (yurt dışı) | IP adresi ve bağlantı bilgisi; site ve uygulama trafiği üzerinden geçer (K-106 ile metne eklendi) |
+| Ulaştırma ve Altyapı Bakanlığı (U-ETDS) | Yolcunun adı, soyadı, uyruğu, cinsiyeti, T.C. kimlik veya pasaport no; sürücünün adı ve T.C. kimlik no; araç plakası; güzergâh ve alış zamanı. Şirketin kurum hesabıyla, yasal yükümlülük gereği, alıştan önce otomatik (K-94) |
+| Rezervasyonu yapan otel ya da villa (yalnızca otelin yaptığı rezervasyonda) | Rezervasyonun durumu, sürücünün adı ve aracı (K-96) |

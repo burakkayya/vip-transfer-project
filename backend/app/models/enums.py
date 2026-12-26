@@ -9,6 +9,7 @@ class UserKind(str, Enum):
     STAFF = "staff"  # admin paneli kullanıcısı
     CUSTOMER = "customer"
     DRIVER = "driver"
+    PARTNER = "partner"  # otel/villa paneli kullanıcısı (K-96)
 
 
 class UserStatus(str, Enum):
@@ -188,6 +189,7 @@ class PaymentProviderCode(str, Enum):
 class BookingSource(str, Enum):
     CUSTOMER = "musteri"  # web veya mobil uygulamadan müşterinin kendisi
     ADMIN = "admin"  # WhatsApp, telefon vb. kanaldan admin girişi (K-54)
+    PARTNER = "partner"  # otel/villa paneli (K-96)
 
 
 class BookingChannel(str, Enum):

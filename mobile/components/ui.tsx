@@ -1,4 +1,5 @@
 // Getaway tasarım sistemi (mobil): siyah-beyaz zemin, sıcak altın vurgu, Inter yazı tipi.
+import { LOGO_MARK, LOGO_WORD } from "@/lib/logoPaths";
 import { palette } from "@/lib/tokens";
 import Ionicons from "@/components/Icon";
 import * as Haptics from "expo-haptics";
@@ -25,6 +26,7 @@ import {
 } from "react-native";
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 
 /**
  * Koyu zemin (lake siyahı, fotoğraf) üstünde beyazın saydamlık basamakları. Ekranlarda `rgba(255,255,255,…)`
@@ -183,19 +185,28 @@ export function BottomBar(props: { children: React.ReactNode }) {
   return <View style={[s.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>{props.children}</View>;
 }
 
-/** Getaway logosu: yol çizgisi monogramı + harf aralıklı yazı. */
+/**
+ * getawaytransfers logosu (K-100): papyon + yazı, web ile aynı çizim. `size` papyonun genişliğidir; yazı aynı
+ * ölçekte büyür. `sub` yazının altına küçük etiket koyar (sürücü uygulaması: SÜRÜCÜ).
+ */
 export function Logo(props: { inverted?: boolean; size?: number; sub?: string }) {
-  const size = props.size ?? 34;
+  const size = props.size ?? 42;
   const fg = props.inverted ? "#fff" : colors.ink;
+  const word = size * 4.7;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-      <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: props.inverted ? "#fff" : colors.ink, alignItems: "center", justifyContent: "center" }}>
-        <T style={{ color: props.inverted ? colors.ink : "#fff", fontWeight: "800", fontSize: size * 0.54, marginTop: -1 }}>G</T>
-        <View style={{ position: "absolute", right: size * 0.16, bottom: size * 0.16, width: size * 0.14, height: size * 0.14, borderRadius: 99, backgroundColor: colors.accent }} />
-      </View>
+    <View accessible accessibilityRole="image" accessibilityLabel={`Getaway Transfers${props.sub ? ` ${props.sub}` : ""}`}
+      style={{ flexDirection: "row", alignItems: "center", gap: size * 0.28 }}>
+      <Svg width={size} height={size / LOGO_MARK.ratio} viewBox={LOGO_MARK.viewBox}>
+        <Path d={LOGO_MARK.wings} fill={fg} />
+        <Path d={LOGO_MARK.pin} fill={props.inverted ? palette.champagneBrassOnDark : colors.accent} />
+      </Svg>
       <View>
-        <T style={{ color: fg, fontWeight: "800", letterSpacing: 4, fontSize: 15 }}>GETAWAY</T>
-        <T style={{ color: props.inverted ? onDark.faint : colors.muted, letterSpacing: 4.5, fontSize: 9, marginTop: 2 }}>{props.sub ?? "TRANSFERS"}</T>
+        <Svg width={word} height={word / LOGO_WORD.ratio} viewBox={LOGO_WORD.viewBox}>
+          <Path d={LOGO_WORD.path} fill={fg} />
+        </Svg>
+        {props.sub ? (
+          <T style={{ color: props.inverted ? onDark.faint : colors.muted, letterSpacing: 4.5, fontSize: 9, marginTop: 4 }}>{props.sub}</T>
+        ) : null}
       </View>
     </View>
   );
@@ -267,6 +278,8 @@ export function Button(props: {
   icon?: IconName;
   iconRight?: IconName;
   small?: boolean;
+  /** Seçenek düğmelerinde seçili durumu ekran okuyucuya bildirir. */
+  selected?: boolean;
   style?: ViewStyle;
   accessibilityHint?: string;
 }) {
@@ -283,7 +296,7 @@ export function Button(props: {
         // Etiket yalnızca başlık: iOS aksi halde simge glifini de etikete katar (VoiceOver anlamsız karakter okur).
         accessibilityLabel={props.title}
         accessibilityHint={props.accessibilityHint}
-        accessibilityState={{ disabled: !!(props.disabled || props.busy), busy: !!props.busy }}
+        accessibilityState={{ disabled: !!(props.disabled || props.busy), busy: !!props.busy, selected: props.selected }}
         disabled={props.disabled || props.busy}
         onPressIn={() => scale.set(withSpring(0.97, { damping: 20, stiffness: 400 }))}
         onPressOut={() => scale.set(withSpring(1, { damping: 20, stiffness: 400 }))}

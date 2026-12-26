@@ -31,9 +31,10 @@ const ALLOWED: RegExp[] = [
 const handle = createBffHandler({
   cookieBase: "gad",
   cookiePath: "/bff/driver",
+  sessionDays: 14, // driver_web_session_days
   allowed: ALLOWED,
   clientApp: "web-driver",
-  driverHost: true,
+  site: "driver",
   maxBody: (path) => (path === "driver/documents" || path === "driver/me/photo" ? UPLOAD_MAX : 16 * 1024),
   // Giriş her zaman sürücü hesabıyla yapılır; istemci amacı değiştiremez.
   rewriteLogin: (body) => {

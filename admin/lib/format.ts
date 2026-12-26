@@ -24,6 +24,11 @@ export function localToIso(v: string): string | null {
   return v ? `${v.length === 16 ? v + ":00" : v}+03:00` : null;
 }
 
+/** ISO zamanı datetime-local değerine çevirir (Türkiye saati). */
+export function isoToLocal(v: string): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, dateStyle: "short", timeStyle: "short" }).format(new Date(v)).replace(" ", "T");
+}
+
 export function todayLocal(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date());
 }

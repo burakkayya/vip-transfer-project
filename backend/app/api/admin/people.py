@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 from app.api.admin import common
 from app.api.admin.common import Page, page
 from app.api.deps import AdminOnly, ClientIp, DbSession, Now, OpsOrSupport, OpsStaff
+from app.currency import currency_for_phone
 from app.errors import Conflict, DomainError, Forbidden, NotFound
 from app.models import AuditLog, AuthSession, Booking, Customer, DataRequest, Role, User
 from app.models.enums import (
@@ -38,7 +39,7 @@ def _customer_row(c: Customer, booking_count: int) -> dict:
         "email": mask_email(c.email) if c.email else None,
         "country_code": c.country_code,
         "locale": c.locale,
-        "currency": c.currency.value,
+        "currency": currency_for_phone(c.user.phone).value,
         "booking_count": booking_count,
         "created_at": c.created_at,
         "deleted": c.deleted_at is not None,
@@ -228,6 +229,23 @@ def update_staff(user_id: uuid.UUID, body: StaffUpdateIn, staff: AdminOnly, db: 
                  changes=changes, ip=ip)
     db.commit()
     return _staff_row(u)
+
+
+class StaffPasswordIn(BaseModel):
+    password: str = Field(min_length=12, max_length=200)
+
+
+@router.post("/users/{user_id}/password", status_code=204)
+def reset_staff_password(user_id: uuid.UUID, body: StaffPasswordIn, staff: AdminOnly, db: DbSession, ip: ClientIp):
+    """K-106: parolasını unutan ya da geçici parolasının süresi dolan personele yeni geçici parola. 2FA değişmez."""
+    u = db.get(User, user_id)
+    if u is None or u.kind is not UserKind.STAFF:
+        raise NotFound("kullanıcı bulunamadı")
+    if u.id == staff.id:
+        raise Conflict("kendi parolanızı Hesabım sayfasından değiştirin")
+    auth.set_temp_password(db, u, body.password)
+    audit.record(db, actor_id=staff.id, action="staff_user.reset_password", entity_type="user", entity_id=u.id, ip=ip)
+    db.commit()
 
 
 # --- Denetim kayıtları -------------------------------------------------------

@@ -16,10 +16,10 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import aliased, contains_eager
 
-from app import commission
+from app import commission, packages
 from app.api.admin.common import Page, page
 from app.api.deps import ClientIp, DbSession, Now, OpsOrSupport, OpsStaff
 from app.errors import Conflict, DomainError, NotFound
@@ -160,7 +160,8 @@ def list_cash_no_shows(staff: OpsStaff, db: DbSession, p: Annotated[Page, Depend
     """Sürücüye nakit ödenecek işte yolcu gelmedi: para alınmadığı için hakediş oluşmaz, operasyon karar verir.
     `resolved=false`: karar bekleyenler (eskiden yeniye), `true`: karar verilenler (yeniden eskiye)."""
     q = (select(BookingLeg).join(Booking, Booking.id == BookingLeg.booking_id)
-         .where(Booking.cash_by_driver.is_(True), BookingLeg.no_show_at.is_not(None)))
+         .where(or_(Booking.cash_by_driver.is_(True), Booking.payment_plan == packages.STANDARD),
+                BookingLeg.no_show_at.is_not(None)))
     if resolved:
         q = q.where(BookingLeg.cash_no_show_resolution.is_not(None)).order_by(BookingLeg.cash_no_show_resolved_at.desc())
     else:
@@ -171,7 +172,7 @@ def list_cash_no_shows(staff: OpsStaff, db: DbSession, p: Annotated[Page, Depend
     out = []
     for leg in legs:
         b = leg.booking
-        share = commission.leg_split(leg).net
+        share = _no_show_cap(leg)
         entry = paid.get(leg.id)
         out.append({
             "leg_id": str(leg.id),
@@ -183,7 +184,9 @@ def list_cash_no_shows(staff: OpsStaff, db: DbSession, p: Annotated[Page, Depend
             "arrived_at": leg.arrived_at,
             "no_show_at": leg.no_show_at,
             "driver_name": leg.driver.full_name if leg.driver else None,
-            "total_amount": f"{b.total_amount:.2f}",
+            "total_amount": f"{(leg.cash_amount if leg.cash_amount is not None else b.total_amount):.2f}",
+            # K-95: Standart pakette kapora şirkettedir; şoföre en çok o kadar ödenir.
+            "deposit": f"{leg.card_amount:.2f}" if leg.cash_amount is not None else None,
             "currency": b.currency.value,
             "driver_share": f"{share:.2f}",
             "resolution": leg.cash_no_show_resolution,
@@ -191,6 +194,12 @@ def list_cash_no_shows(staff: OpsStaff, db: DbSession, p: Annotated[Page, Depend
             "paid_amount": f"{entry.net_amount:.2f}" if entry else None,
         })
     return out
+
+
+def _no_show_cap(leg: BookingLeg) -> Decimal:
+    """Şoföre ödenebilecek en çok tutar: işteki payı; Standart pakette yanan kaporayı aşamaz (K-95)."""
+    share = commission.leg_split(leg).net
+    return min(share, leg.card_amount) if leg.cash_amount is not None else share
 
 
 class CashNoShowDecisionIn(BaseModel):
@@ -208,7 +217,7 @@ def decide_cash_no_show(leg_id: uuid.UUID, body: CashNoShowDecisionIn, staff: Op
     # Yalnızca bacak satırı kilitlenir (joined yüklenen sürücü ilişkisi outer join; FOR UPDATE ona uygulanamaz).
     leg = db.scalar(select(BookingLeg).where(BookingLeg.id == leg_id).with_for_update(of=BookingLeg)
                     .execution_options(populate_existing=True))
-    if leg is None or not leg.booking.cash_by_driver or leg.no_show_at is None:
+    if leg is None or not packages.pays_driver_cash(leg.booking) or leg.no_show_at is None:
         raise NotFound("nakit işte yolcu gelmedi kaydı bulunamadı")
     if leg.cash_no_show_resolution is not None:
         raise Conflict("bu iş için karar verilmiş", code="already_resolved")
@@ -217,7 +226,7 @@ def decide_cash_no_show(leg_id: uuid.UUID, body: CashNoShowDecisionIn, staff: Op
     b = leg.booking
     changes: dict = {"decision": body.decision, "reason": body.reason}
     if body.decision == "pay":
-        share = commission.leg_split(leg).net
+        share = _no_show_cap(leg)
         if body.amount is None:
             raise DomainError("ödenecek tutar gerekli", code="amount_required")
         if body.amount > share:

@@ -17,7 +17,8 @@ export interface ManualInfo {
   /** Yolcu yolculukta sürücüye nakit öder. */
   cash_by_driver?: boolean;
   booking_url: string;
-  pay_url: string;
+  /** Otel rezervasyonunda yoktur: ücreti otel kendi panelinden öder (K-96). */
+  pay_url: string | null;
   share_text: string;
 }
 
@@ -90,20 +91,26 @@ export default function ManualBookingPanel(props: {
         )}
       </dl>
 
-      {pending && (
+      {pending && m.pay_url && (
         <Field label="Ödeme bağlantısı" hint="Müşteri SMS koduyla girer ve kartla öder">
           <div className="row">
             <input readOnly value={m.pay_url} className="mono" style={{ flex: 1, minWidth: 220 }} />
-            <button className="btn secondary small" type="button" onClick={() => void copy(m.pay_url, "bağlantı")}>Kopyala</button>
+            <button className="btn secondary small" type="button" onClick={() => void copy(m.pay_url!, "bağlantı")}>Kopyala</button>
           </div>
         </Field>
       )}
-      <Field label="Müşteriye gönderilecek özet (WhatsApp vb.)">
-        <textarea readOnly rows={7} value={m.share_text} />
-      </Field>
+      {m.share_text ? (
+        <Field label="Müşteriye gönderilecek özet (WhatsApp vb.)">
+          <textarea readOnly rows={7} value={m.share_text} />
+        </Field>
+      ) : (
+        <p className="hint">Otel ödemeyi kendi panelinden yapar; misafir rezervasyonu ödemeden sonra görür.</p>
+      )}
       <div className="row">
-        <button className="btn secondary small" type="button" onClick={() => void copy(m.share_text, "metin")}>Metni kopyala</button>
-        {pending && can("operasyon") && (
+        {m.share_text && (
+          <button className="btn secondary small" type="button" onClick={() => void copy(m.share_text, "metin")}>Metni kopyala</button>
+        )}
+        {pending && m.pay_url && can("operasyon") && (
           <button className="btn secondary small" type="button" disabled={action.busy} onClick={() => void resend()}>
             Ödeme SMS&apos;ini yeniden gönder
           </button>

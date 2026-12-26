@@ -6,7 +6,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, String, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, SmallInteger, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, created_at, str_enum, uuid_pk
@@ -60,6 +60,8 @@ class Driver(Base):
     # K-78 sürücü detayları: WhatsApp (isteğe bağlı, şifreli) ve çalıştığı il (app/provinces.py kodu).
     whatsapp_phone: Mapped[str | None] = mapped_column(EncryptedString)
     operating_province: Mapped[str | None] = mapped_column(String(20))
+    # K-99: boş dönüşte dönmek istediği bölge (son seçimi).
+    home_region_id: Mapped[int | None] = mapped_column(ForeignKey("regions.id"))
     # K-94: U-ETDS bildirimi sürücünün TC kimlik numarasını ister (şifreli).
     national_id: Mapped[str | None] = mapped_column(EncryptedString)
     created_at: Mapped[datetime] = created_at()
@@ -145,6 +147,8 @@ class Document(Base):
     status: Mapped[DocumentStatus] = mapped_column(
         str_enum(DocumentStatus), default=DocumentStatus.PENDING
     )
+    # K-101: süresi yaklaşan belge için verilen son uyarının eşiği (gün: 30, 7).
+    expiry_warned_days: Mapped[int | None] = mapped_column(SmallInteger)
     created_at: Mapped[datetime] = created_at()
 
 

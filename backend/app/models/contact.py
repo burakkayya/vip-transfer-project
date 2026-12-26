@@ -30,9 +30,12 @@ class OutboundMessage(Base):
     template: Mapped[str | None] = mapped_column(String(80))
     # Sağlayıcının ileti kimliği (Netgsm yanıtındaki data.id); teslim bildirimi bununla eşlenir.
     provider_message_id: Mapped[str | None] = mapped_column(String(120), index=True)
+    # K-102: uygulaması olan müşteriye giden push (trip_updates.id). Uygulama onaylarsa satır silinir, onaylamazsa
+    # içerik WhatsApp/SMS ile gider. Yabancı anahtar yok: satırlar ayrı temizlenir.
+    trip_update_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     # Numaranın kör dizini: bildirimde kimlik eşleşmezse alıcı numarasıyla son iletiye bağlanır. Numara açık yazılmaz.
     phone_index: Mapped[str] = mapped_column(String(64), index=True)
-    # queued (commit sonrası gönderilecek) | sending | sent | delivered | read | failed
+    # push_wait (push onayı bekleniyor) | queued (commit sonrası gönderilecek) | sending | sent | delivered | read | failed
     status: Mapped[str] = mapped_column(String(12))
     error: Mapped[str | None] = mapped_column(String(255))
     sms_text: Mapped[str | None] = mapped_column(EncryptedString)

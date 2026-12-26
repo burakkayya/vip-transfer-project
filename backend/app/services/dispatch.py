@@ -15,10 +15,10 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, false, func, or_, select
 from sqlalchemy.orm import Session
 
-from app import commission
+from app import commission, packages
 from app.errors import Conflict, DomainError, Forbidden, NotFound
 from app.models import (
     Booking,
@@ -30,6 +30,7 @@ from app.models import (
     DriverReceivable,
     DriverVehicleAssignment,
     Invoice,
+    LegAlert,
     Payment,
     TripEvent,
     Vehicle,
@@ -54,13 +55,14 @@ from app.models.enums import (
 from app.config import get_settings
 from app.localtime import LOCAL_TZ
 from app.providers.routing import Point, haversine_km
-from app.services import activity, audit, eta, meeting, notifications, system_settings, trip_updates
+from app.services import activity, audit, cash, charges, eta, meeting, notifications, system_settings, trip_updates
 from app.services.quotes import latest_exchange_rate
 
 log = logging.getLogger(__name__)
 
 ACTIVE_LEG_STATUSES = (LegStatus.ASSIGNED, LegStatus.EN_ROUTE, LegStatus.ARRIVED, LegStatus.STARTED)
 BUSY_BUFFER = timedelta(minutes=90)
+PAIRED_BUFFER = timedelta(minutes=10)
 
 # Sürücünün tetikleyebileceği geçişler.
 TRANSITIONS: dict[TripEventType, tuple[LegStatus, LegStatus]] = {
@@ -116,7 +118,8 @@ def rest_gap(db: Session) -> timedelta:
     return max(BUSY_BUFFER, timedelta(minutes=int(hours * 60)))
 
 
-def _busy_drivers(db: Session, driver_ids: set[uuid.UUID], leg: BookingLeg, rest: timedelta) -> set[uuid.UUID]:
+def _busy_drivers(db: Session, driver_ids: set[uuid.UUID], leg: BookingLeg, rest: timedelta,
+                  paired_with: uuid.UUID | None = None) -> set[uuid.UUID]:
     """Verilen sürücülerden başka bir işi bu işle (aralarında `BUSY_BUFFER` payla) zamanca kesişenler (tek sorgu).
     Her iki işin de süresi hesaba katılır (K-29: günlük kiralama bacağı saatler sürer). İşlerden biri günlük
     kiralamaysa aradaki boşluk dinlenme süresidir (`daily_rest_hours`, K-79)."""
@@ -134,6 +137,12 @@ def _busy_drivers(db: Session, driver_ids: set[uuid.UUID], leg: BookingLeg, rest
     else:
         other_daily = Booking.service_type == ServiceType.DAILY
         cond = or_(and_(~other_daily, overlaps(BUSY_BUFFER)), and_(other_daily, overlaps(rest)))
+    # K-99: boş dönüş işi kaynağın bittiği yerden başlar; ikisi arasında kısa pay yeter.
+    source_id = paired_with or leg.empty_leg_source_leg_id
+    paired = or_(BookingLeg.empty_leg_source_leg_id == leg.id,
+                 BookingLeg.id == source_id if source_id is not None else false())
+    cond = or_(and_(func.coalesce(paired, False), overlaps(PAIRED_BUFFER)),
+               and_(~func.coalesce(paired, False), cond))
     return set(
         db.scalars(
             select(BookingLeg.driver_id).distinct().join(Booking, Booking.id == BookingLeg.booking_id).where(
@@ -148,7 +157,7 @@ def _busy_drivers(db: Session, driver_ids: set[uuid.UUID], leg: BookingLeg, rest
 
 def eligible_candidates(
     db: Session, leg: BookingLeg, *, require_online: bool, now: datetime, driver_id: uuid.UUID | None = None,
-    per_vehicle: bool = False,
+    per_vehicle: bool = False, paired_with: uuid.UUID | None = None,
 ) -> list[Candidate]:
     """Uygun sürücü ve araçlar. Varsayılan olarak sürücü başına ilk uygun araç; `per_vehicle` ile sürücünün
     her uygun aracı ayrı aday olur (K-80 toplu atama: bütün günlere uyan ortak aracı bulmak için)."""
@@ -176,7 +185,7 @@ def eligible_candidates(
     vehicle_docs = _valid_document_types(db, DocumentOwner.VEHICLE, {v.id for _, v in rows}, on)
     need_driver = _required_documents(db, DocumentOwner.DRIVER)
     need_vehicle = _required_documents(db, DocumentOwner.VEHICLE)
-    busy = _busy_drivers(db, driver_ids, leg, rest_gap(db))
+    busy = _busy_drivers(db, driver_ids, leg, rest_gap(db), paired_with)
     result: list[Candidate] = []
     seen: set[uuid.UUID] = set()
     for driver, vehicle in rows:
@@ -234,7 +243,9 @@ def _refresh_booking_status(booking: Booking) -> None:
     legs = [leg for leg in booking.legs if leg.status is not LegStatus.CANCELLED]
     if legs and all(leg.status is LegStatus.COMPLETED for leg in legs):
         booking.status = BookingStatus.COMPLETED
-    elif any(leg.status in (LegStatus.EN_ROUTE, LegStatus.ARRIVED, LegStatus.STARTED) for leg in legs):
+    elif any(leg.status in (LegStatus.EN_ROUTE, LegStatus.ARRIVED, LegStatus.STARTED)
+             # K-101: yolcu yolda kalan araçta yeni şoförü bekliyor; yolculuk sürüyor.
+             or (leg.relay_at is not None and leg.status is not LegStatus.COMPLETED) for leg in legs):
         booking.status = BookingStatus.IN_PROGRESS
     elif all(leg.driver_id is not None for leg in legs if leg.status is not LegStatus.COMPLETED):
         booking.status = BookingStatus.ASSIGNED
@@ -247,12 +258,15 @@ def assign(
     leg: BookingLeg,
     candidate: Candidate,
     *,
-    actor_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
     now: datetime,
     ip: str | None = None,
     notify_customer: bool = True,
 ) -> None:
     """`notify_customer=False`: toplu atamada (K-81) gün başına bildirim yerine çağıran tek özet gönderir."""
+    replaced = leg.driver if leg.driver_id is not None and leg.driver_id != candidate.driver.id else None
+    if replaced is not None:
+        _on_driver_removed(db, leg, replaced, actor_id=actor_id, now=now)
     leg.driver_id = candidate.driver.id
     leg.vehicle_id = candidate.vehicle.id
     leg.driver = candidate.driver
@@ -270,7 +284,7 @@ def assign(
         offer.status = OfferStatus.WITHDRAWN
     _refresh_booking_status(leg.booking)
     if notify_customer:
-        trip_updates.to_customer(db, leg, "driver_assigned")
+        trip_updates.to_customer(db, leg, "driver_assigned", text_key="driver_replaced" if replaced else None)
     meeting.on_assigned(leg, now)
     audit.record(
         db,
@@ -283,6 +297,34 @@ def assign(
     )
     activity.record(db, leg.booking_id, "leg.assigned", leg_id=leg.id,
                     data={"driver_id": candidate.driver.id, "vehicle_id": candidate.vehicle.id})
+    from app.services import empty_legs
+
+    empty_legs.ask(db, leg)  # K-99
+
+
+def _local(at: datetime) -> str:
+    return at.astimezone(LOCAL_TZ).strftime("%d.%m %H:%M")
+
+
+# Şoför değişince yeni şoför için yeniden verilecek uyarılar (services/ops_watch.py).
+DRIVER_ALERTS = ("depart_reminder", "driver_not_departed", "driver_late", "finish_reminder", "trip_not_finished",
+                 "job_clash")
+
+
+def _on_driver_removed(db: Session, leg: BookingLeg, driver: Driver, *, actor_id: uuid.UUID | None, now: datetime,
+                       notify: bool = True) -> None:
+    """K-101: iş şoförden alındı (başkasına verildi ya da havuza döndü). Eski şoföre gerekçesiz bildirim gider;
+    açık bildirimleri kapanır, konumu ve tahmini silinir, uyarılar yeni şoför için sıfırlanır."""
+    from app.services import empty_legs, live_location, trip_issues
+
+    empty_legs.on_driver_removed(db, leg, driver, now)  # K-99
+    if notify:
+        trip_updates.to_driver(db, leg, "job_reassigned", driver=driver, pickup_at=_local(leg.pickup_at))
+    trip_issues.close_for_driver(db, leg, driver.id, "reassigned", actor_id=actor_id, now=now)
+    db.execute(delete(LegAlert).where(LegAlert.booking_leg_id == leg.id, LegAlert.code.in_(DRIVER_ALERTS)))
+    leg.arrived_at = None
+    eta.clear(leg)
+    live_location.clear(leg)
 
 
 def _assignable_booking(leg: BookingLeg) -> None:
@@ -310,6 +352,7 @@ def accept_offer(db: Session, driver: Driver, offer_id: uuid.UUID, *, now: datet
         offer.status = OfferStatus.WITHDRAWN
         raise Conflict("iş başka bir sürücüye atandı", code="already_taken")
     _assignable_booking(leg)
+    _check_single_day(leg, driver.id)
     candidate = next(
         (c for c in eligible_candidates(db, leg, require_online=False, now=now) if c.driver.id == driver.id),
         None,
@@ -347,6 +390,7 @@ def manual_assign(
     _assignable_booking(leg)
     if leg.status is not LegStatus.PENDING and leg.status is not LegStatus.ASSIGNED:
         raise Conflict("bu bacak artık atanamaz")
+    _check_single_day(leg, driver_id)
     candidates = eligible_candidates(db, leg, require_online=False, now=now)
     candidate = next(
         (
@@ -359,6 +403,71 @@ def manual_assign(
     if candidate is None:
         raise Conflict("sürücü bu iş için uygun değil (belge, araç veya zaman çakışması)", code="not_eligible")
     assign(db, leg, candidate, actor_id=actor_id, now=now, ip=ip)
+
+
+REPLACEABLE = (LegStatus.EN_ROUTE, LegStatus.ARRIVED, LegStatus.STARTED)
+
+
+def relay_point(db: Session, leg: BookingLeg) -> Point | None:
+    """Arızalanan aracın yeri: şoförün bildirdiği konum, yoksa son canlı konum."""
+    from app.services import live_location, trip_issues
+
+    for kind in trip_issues.PROBLEM_KINDS:
+        issue = trip_issues.open_issue(db, leg.id, kind)
+        if issue is not None and issue.latitude is not None and issue.longitude is not None:
+            return Point(issue.latitude, issue.longitude)
+    live = live_location.for_leg(leg)
+    return Point(Decimal(str(live["lat"])), Decimal(str(live["lng"]))) if live else None
+
+
+def replace_driver(
+    db: Session, leg: BookingLeg, driver_id: uuid.UUID, vehicle_id: uuid.UUID | None, *, actor_id: uuid.UUID,
+    reason: str, now: datetime, ip: str | None, previous_share: Decimal | None = None, at: Point | None = None,
+) -> None:
+    """K-101: yoldaki işi başka şoföre verir. Yolcu araçtaysa (`basladi`) kalan yolu yeni şoför tamamlar: yolcuyu
+    arızanın olduğu noktadan alır (`relay_*`), önceki şoföre personelin yazdığı net pay hakediş olarak eklenir.
+    Müşteri ek ücret ödemez. Nokta: verilen konum, şoförün bildirdiği konum ya da son canlı konum."""
+    db.refresh(leg, with_for_update={"of": BookingLeg})
+    if leg.driver_id is None or leg.status not in REPLACEABLE:
+        raise Conflict("yalnızca yoldaki işin şoförü bu yolla değiştirilir", code="leg_not_replaceable")
+    previous = leg.driver
+    if driver_id == previous.id:
+        raise Conflict("iş zaten bu şoförde", code="same_driver")
+    candidate = next((c for c in eligible_candidates(db, leg, require_online=False, now=now, driver_id=driver_id,
+                                                     per_vehicle=True)
+                      if vehicle_id is None or c.vehicle.id == vehicle_id), None)
+    if candidate is None:
+        raise Conflict("sürücü bu iş için uygun değil (belge, araç veya zaman çakışması)", code="not_eligible")
+    on_board = leg.status is LegStatus.STARTED
+    old_status = leg.status
+    if on_board:
+        if previous_share is None:
+            raise DomainError("önceki şoföre ödenecek net payı yazın (0 olabilir)",
+                              code="previous_driver_share_required")
+        at = at or relay_point(db, leg)
+        if at is None:
+            raise DomainError("aracın yeri bilinmiyor; konumu girin", code="relay_location_required")
+        leg.relay_lat, leg.relay_lng, leg.relay_at = at.lat, at.lng, now
+    if previous_share:
+        _relay_earning(db, leg, previous, previous_share.quantize(Decimal("0.01")), now)
+    assign(db, leg, candidate, actor_id=actor_id, now=now, ip=ip, notify_customer=False)
+    trip_updates.to_customer(db, leg, "driver_replaced")
+    audit.record(db, actor_id=actor_id, action="booking_leg.replace_driver", entity_type="booking_leg",
+                 entity_id=leg.id, ip=ip,
+                 changes={"old_driver_id": previous.id, "driver_id": candidate.driver.id, "old_status": old_status,
+                          "previous_share": previous_share, "reason": reason})
+
+
+def _relay_earning(db: Session, leg: BookingLeg, driver: Driver, share: Decimal, now: datetime) -> None:
+    """Önceki şoförün net payı: bacağın hakedişinden düşülür, ayrı hakediş satırı olur (bacak ve tür benzersiz)."""
+    if share < 0 or share > commission.leg_split(leg).net:
+        raise DomainError("pay, bu işin şoför kazancını aşamaz", code="invalid_share")
+    leg.relay_share = (leg.relay_share or Decimal("0")) + share
+    used = db.scalar(select(func.count()).select_from(DriverLedger).where(
+        DriverLedger.booking_leg_id == leg.id, DriverLedger.kind.like("relay%")))
+    db.add(DriverLedger(driver_id=driver.id, booking_leg_id=leg.id, gross_amount=share, commission_amount=Decimal("0"),
+                        net_amount=share, currency=leg.booking.currency,
+                        net_amount_try=_net_try(db, leg.booking, share, now), kind=f"relay{used + 1 if used else ''}"))
 
 
 OPEN_DAY = (LegStatus.PENDING, LegStatus.ASSIGNED)
@@ -386,6 +495,15 @@ def booking_candidates(db: Session, booking: Booking, now: datetime) -> list[Can
     return list(common.values())
 
 
+def _check_single_day(leg: BookingLeg, driver_id: uuid.UUID) -> None:
+    """K-95: nakdi ilk gün verilen günlük kiralama tek şoförde kalır; gün tek başına başkasına verilmez."""
+    if cash.single_driver_required(leg.booking) and any(
+            x.id != leg.id and x.status is not LegStatus.CANCELLED and x.driver_id != driver_id
+            for x in leg.booking.legs):
+        raise Conflict("ödemesi ilk gün nakit alınan bu işte bütün günler aynı şoföre verilir; hepsini birlikte alın",
+                       code="all_days_required")
+
+
 def assign_all_days(
     db: Session,
     booking: Booking,
@@ -410,10 +528,6 @@ def assign_all_days(
     for leg, found in zip(days, per_day):
         if leg.driver_id == driver_id and leg.vehicle_id == vid:
             continue
-        if leg.driver_id is not None and leg.driver_id != driver_id:
-            # Gün başka sürücüdeydi: eski sürücüye iptal bildirimi gider (tek gün atamasıyla aynı sonuç).
-            trip_updates.to_driver(db, leg, "trip_cancelled",
-                                   pickup_at=leg.pickup_at.astimezone(LOCAL_TZ).strftime("%d.%m %H:%M"))
         assign(db, leg, found[vid], actor_id=actor_id, now=now, ip=ip, notify_customer=False)
         changed.append(leg)
     _notify_days_assigned(db, changed)
@@ -575,6 +689,9 @@ def _started_at(db: Session, leg: BookingLeg) -> datetime | None:
 
 def planned_minutes(leg: BookingLeg) -> float:
     """Planlanan yolculuk süresi; rota süresi yoksa mesafeden (ortalama 60 km/sa) tahmin edilir."""
+    if leg.relay_lat is not None and leg.relay_lng is not None and not leg.booking.is_daily:
+        # K-101: yeni şoför yalnızca arıza noktasından sonrasını gider.
+        return float(eta.estimate_minutes(eta.pickup_point(leg), eta.dropoff_point(leg)))
     if leg.duration_minutes:
         return float(leg.duration_minutes)
     return max(1.0, float(leg.distance_km or 0))
@@ -645,7 +762,8 @@ def _check_finish(db: Session, leg: BookingLeg, driver: Driver, at: Point, now: 
 
     # Alıştan bitiş konumuna, başlangıçtan bu yana geçen sürede gidilebilir mi?
     pickup = eta.pickup_point(leg)
-    pickup_slack = (s.trip_finish_radius_m if leg.pickup_lat is not None and leg.pickup_lng is not None
+    precise = leg.relay_lat is not None or (leg.pickup_lat is not None and leg.pickup_lng is not None)
+    pickup_slack = (s.trip_finish_radius_m if precise
                     else s.trip_finish_region_radius_m)
     from_pickup_m = float(haversine_km(pickup, at)) * 1000
     checks = [_speed_kmh(from_pickup_m, pickup_slack, elapsed)]
@@ -878,6 +996,7 @@ def accept_job(db: Session, driver: Driver, leg_id: uuid.UUID, *, now: datetime)
     _assignable_booking(leg)
     if leg.booking.booking_type is BookingType.INSTANT and not driver.is_online:
         raise Forbidden("anlık işler için çevrimiçi olun", code="driver_offline")
+    _check_single_day(leg, driver.id)
     candidate = _candidate_for(db, leg, driver, now)
     if candidate is None:
         raise Forbidden("bu işi almak için belgeleriniz, aracınız veya takviminiz uygun değil", code="not_eligible")
@@ -906,6 +1025,52 @@ def decline_job(db: Session, driver: Driver, leg_id: uuid.UUID, *, now: datetime
     activity.record(db, leg.booking_id, "dispatch.declined", leg_id=leg.id, data={"driver_id": driver.id})
 
 
+# --- Havuza dönüş (K-101) --------------------------------------------------------
+
+
+def _unassign(db: Session, leg: BookingLeg, driver: Driver, *, actor_id: uuid.UUID | None, now: datetime,
+              notify: bool) -> None:
+    _on_driver_removed(db, leg, driver, actor_id=actor_id, now=now, notify=notify)
+    leg.driver_id = None
+    leg.vehicle_id = None
+    leg.driver = None
+    leg.vehicle = None
+    leg.assigned_at = None
+    leg.status = LegStatus.PENDING
+    leg.unassigned_alarm_at = None  # K-94: yeniden atanmazsa atanmamış iş alarmı yeniden verilir
+    db.execute(delete(LegAlert).where(LegAlert.booking_leg_id == leg.id,
+                                      LegAlert.code.in_(("new_job", "leg_unassigned_early"))))
+    _refresh_booking_status(leg.booking)
+
+
+def release_leg(db: Session, leg: BookingLeg, *, actor_id: uuid.UUID | None, now: datetime, ip: str | None,
+                reason: str, by_driver: bool = False) -> None:
+    """Yola çıkılmamış işi havuza döndürür. Çağıran bacağı kilitler. İşi kendisi bırakan şoföre bildirim gitmez,
+    iş ona bir daha önerilmez; planlı iş diğer uygun şoförlere dakikalık görevle bildirilir (`ops_watch`)."""
+    from app.services import uetds
+
+    if leg.driver_id is None or leg.status is not LegStatus.ASSIGNED:
+        raise Conflict("yalnızca yola çıkılmamış iş havuza döner", code="leg_not_releasable")
+    driver = leg.driver
+    _unassign(db, leg, driver, actor_id=actor_id, now=now, notify=not by_driver)
+    uetds.queue_cancel(db, [leg], now)  # K-94: gönderilmiş U-ETDS seferi kapatılır
+    if by_driver:
+        offer = db.scalar(select(DispatchOffer).where(DispatchOffer.booking_leg_id == leg.id,
+                                                      DispatchOffer.driver_id == driver.id))
+        if offer is None:
+            offer = DispatchOffer(booking_leg_id=leg.id, driver_id=driver.id, expires_at=now)
+            db.add(offer)
+        offer.status, offer.responded_at = OfferStatus.REJECTED, now
+    audit.record(db, actor_id=actor_id, action="booking_leg.release", entity_type="booking_leg", entity_id=leg.id,
+                 changes={"driver_id": driver.id, "reason": reason, "by_driver": by_driver,
+                          "pickup_at": leg.pickup_at}, ip=ip)
+    activity.record(db, leg.booking_id, "leg.released", leg_id=leg.id,
+                    data={"driver_id": driver.id, "reason": reason, "by_driver": by_driver})
+    db.flush()
+    if leg.booking.booking_type is BookingType.INSTANT:
+        offer_leg(db, leg, now=now, resend_closed=True)
+
+
 # --- Askıya alma (AUTH-06) ------------------------------------------------------
 
 # Yolcu henüz araca binmemiş bacaklar. STARTED (yolcu araçta) bacağa dokunulmaz: yolculuğu ortada
@@ -927,7 +1092,6 @@ def release_driver(
     - `actor_id=None`: sistem (zamanlanmış görev) tarafından çağrı.
     """
     from app.models import AuthSession
-    from app.services import live_location
 
     legs = list(db.scalars(
         select(BookingLeg)
@@ -936,16 +1100,7 @@ def release_driver(
     ))
     for leg in legs:
         old_status = leg.status
-        leg.driver_id = None
-        leg.vehicle_id = None
-        leg.driver = None
-        leg.vehicle = None
-        leg.assigned_at = None
-        leg.status = LegStatus.PENDING
-        leg.unassigned_alarm_at = None  # K-94: yeniden atanmazsa atanmamış iş alarmı yeniden verilir
-        eta.clear(leg)
-        live_location.clear(leg)
-        _refresh_booking_status(leg.booking)
+        _unassign(db, leg, driver, actor_id=actor_id, now=now, notify=False)
         audit.record(db, actor_id=actor_id, action="booking_leg.release_suspended_driver",
                      entity_type="booking_leg", entity_id=leg.id,
                      changes={"driver_id": driver.id, "old_status": old_status, "pickup_at": leg.pickup_at}, ip=ip)
@@ -987,23 +1142,40 @@ def release_driver(
     return len(legs)
 
 
+def _net_try(db: Session, booking: Booking, net: Decimal, now: datetime) -> Decimal | None:
+    """EUR tahsil edilir, sürücüye TL ödenir; kur, iş tamamlandığı andaki TCMB alış kurudur (K-13, K-88).
+    Kur yoksa boş kalır, hakediş ödemesi oluşturulurken o günün kuruyla doldurulur."""
+    if booking.currency is Currency.TRY:
+        return net
+    rate = latest_exchange_rate(db, now)
+    return (net * rate.payout_rate).quantize(Decimal("0.01")) if rate else None
+
+
 def _on_leg_finished(db: Session, leg: BookingLeg, now: datetime, *, no_show: bool = False) -> None:
     booking = leg.booking
+    if not no_show:
+        db.flush()  # aşım, bitiş olayının saatinden hesaplanır
+        charges.sync_overage(db, leg)
+        charges.post_driver_shares(db, leg, now)
     if leg.flight is not None:
         # K-18 (K-31 ile güncel): yolculuk tamamlanınca silinir. Kuruma bildirim zorunluluğu
         # doğrulanırsa silme, bildirim kaydedildikten sonra yapılacak (docs/acik_konular.md).
         leg.flight.purge_at = now
-    if booking.cash_by_driver:
+    if no_show:
+        from app.services import empty_legs
+
+        empty_legs.source_lost(db, leg, leg.driver, now)  # K-99: şoför varış noktasına gitmedi
+    if no_show and cash.held_by_driver(leg):
+        # O günün nakdi önceki gün verildi: karar gerekmez, hesap biten yolculuktaki gibidir (gelmeyene iade yok).
+        leg.cash_no_show_resolution, leg.cash_no_show_resolved_at = "prepaid", now
+    elif booking.cash_by_driver or (no_show and packages.pays_driver_cash(booking)):
         _on_cash_leg_finished(db, leg, now, no_show=no_show)
         return
+    if packages.pays_driver_cash(booking):
+        cash.settle(db, leg, now, lambda net: _net_try(db, booking, net, now))
+        return
     split = commission.leg_split(leg)
-    if booking.currency is Currency.TRY:
-        net_try = split.net
-    else:
-        # EUR tahsil edilir, sürücüye TL ödenir; kur, iş tamamlandığı andaki TCMB alış kurudur (K-13, K-88).
-        # Kur yoksa boş kalır, hakediş ödemesi oluşturulurken o günün kuruyla doldurulur.
-        rate = latest_exchange_rate(db, now)
-        net_try = (split.net * rate.payout_rate).quantize(Decimal("0.01")) if rate else None
+    net_try = _net_try(db, booking, split.net, now)
     db.add(
         DriverLedger(
             driver_id=leg.driver_id,
@@ -1030,7 +1202,8 @@ def _on_cash_leg_finished(db: Session, leg: BookingLeg, now: datetime, *, no_sho
         # Operasyon bu işleri denetim kaydından ve sürücüden alınacak listesinin dışında takip eder.
         audit.record(db, actor_id=None, action="payment.driver_cash_not_collected", entity_type="booking_leg",
                      entity_id=leg.id, changes={"booking_code": booking.booking_code, "driver_id": leg.driver_id,
-                                                "total": booking.total_amount, "currency": booking.currency})
+                                                "total": cash.to_collect(leg) or leg.cash_amount
+                                                or booking.total_amount, "currency": booking.currency})
         return
     collected = booking.total_amount
     split = commission.leg_split(leg)

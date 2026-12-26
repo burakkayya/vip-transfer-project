@@ -1,6 +1,7 @@
-"""Para birimi seçimi ve EUR -> TRY dönüşümü (K-13, fiyatlandirma.md).
+"""Para birimi seçimi ve EUR -> TRY dönüşümü (K-13, K-105, fiyatlandirma.md).
 
-Türkiye TRY, diğer tüm ülkeler (Avrupa dahil) EUR. Fiyat kuralları EUR'dur; TRY
+Tek ölçüt müşterinin telefonundaki ülke kodudur: +90 TRY, diğer herkes (telefonu henüz bilinmeyen
+ziyaretçi ve oteller dahil) EUR. İstemcinin gönderdiği ülke kullanılmaz. Fiyat kuralları EUR'dur; TRY
 fiyatı rezervasyon anındaki kurla hesaplanır ve TRY yuvarlama adımına yukarı
 yuvarlanır. Kur rezervasyonda dondurulur.
 """
@@ -16,10 +17,9 @@ from app.pricing import round_up_to_step
 DEFAULT_TRY_ROUNDING_STEP = Decimal("5")
 
 
-def currency_for_country(country_code: str | None) -> Currency:
-    if country_code and country_code.upper() == "TR":
-        return Currency.TRY
-    return Currency.EUR
+def currency_for_phone(phone: str | None) -> Currency:
+    """`phone` E.164 biçimindedir (normalize_phone). +90 ile başlayan başka ülke kodu yoktur."""
+    return Currency.TRY if phone and phone.startswith("+90") else Currency.EUR
 
 
 def convert_eur_price(

@@ -65,7 +65,7 @@ beforeEach(() => {
 });
 
 test("passes route polyline to map", async () => {
-  mockedApi.mockResolvedValue(trip("atandi"));
+  mockedApi.mockImplementation(async (path: string) => (path.endsWith("/meeting-points") ? [] : trip("atandi")) as never);
   await render(<TripScreen />);
   const line = await screen.findByTestId("map-polyline", all);
   expect(line.props.coordinates).toEqual(decodePolyline(ROUTE));
@@ -76,7 +76,7 @@ test("passes route polyline to map", async () => {
 });
 
 test("shows the last shared position as driver marker", async () => {
-  mockedApi.mockImplementation(async (path: string) => (path === "driver/trips/3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b" ? trip("yolda") : {}) as never);
+  mockedApi.mockImplementation(async (path: string) => (path === "driver/trips/3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b" ? trip("yolda") : path.endsWith("/meeting-points") ? [] : {}) as never);
   await render(<TripScreen />);
   await screen.findByTestId("map-polyline", all);
   fireEvent.press(await screen.findByText(/Geliştirme: hedefe yakın konum/));

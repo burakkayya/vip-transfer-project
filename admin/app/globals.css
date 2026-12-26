@@ -95,10 +95,16 @@ p {
   line-height: 1;
 }
 
-.brand-name {
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  font-size: 0.92rem;
+.brand-mark {
+  width: 34px;
+  height: auto;
+  flex: none;
+}
+
+.brand-word {
+  width: 146px;
+  height: auto;
+  flex: none;
 }
 
 .brand-sub {
@@ -266,6 +272,17 @@ p {
   }
 }
 
+/* Yan yana uzun iletiler: ileti kendi alanının altında satıra bölünür, komşusunun üstüne binmez. */
+.row.hints-flow {
+  align-items: flex-start;
+}
+
+.row.hints-flow .field .hint {
+  position: static;
+  white-space: normal;
+  max-width: 24ch;
+}
+
 .card.row:has(.hint) {
   padding-bottom: 30px;
 }
@@ -367,6 +384,11 @@ textarea {
   text-decoration: underline;
   text-underline-offset: 3px;
   font-weight: 500;
+}
+
+.btn.link:hover:not(:disabled) {
+  background: none;
+  color: var(--muted);
 }
 
 .alert {

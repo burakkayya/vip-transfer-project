@@ -16,7 +16,6 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.currency import currency_for_country
 from app.errors import DomainError, NotFound, ServiceUnavailable
 from app.models import DailyRate, ExchangeRate, VehicleType
 from app.models.enums import Currency, DailyPackage, ServiceType
@@ -46,7 +45,7 @@ class DailyQuoteInput:
     package: DailyPackage
     passenger_count: int
     luggage_count: int
-    country_code: str | None
+    currency: Currency = Currency.EUR  # K-105
 
 
 @dataclass(frozen=True)
@@ -102,12 +101,11 @@ def terms(db: Session, rate: DailyRate, package: DailyPackage, currency: Currenc
                         extra_km_price=extra_price(rate.extra_km_price, currency, fx))
 
 
-def customer_currency(db: Session, country_code: str | None, now: datetime) -> tuple[Currency, ExchangeRate | None]:
-    currency = currency_for_country(country_code)
+def _rate_for(db: Session, currency: Currency, now: datetime) -> ExchangeRate | None:
     fx = latest_exchange_rate(db, now) if currency is Currency.TRY else None
     if currency is Currency.TRY and fx is None:
         raise ServiceUnavailable("TRY kuru tanımlı değil")
-    return currency, fx
+    return fx
 
 
 def build_daily_quote(db: Session, req: DailyQuoteInput, *, now: datetime) -> Quote:
@@ -124,7 +122,7 @@ def build_daily_quote(db: Session, req: DailyQuoteInput, *, now: datetime) -> Qu
     _point(req.pickup, region)  # adres bölgenin içinde mi (yoksa address_outside_region)
 
     rate = active_daily_rate(db, vt.id, now)
-    currency, fx = customer_currency(db, req.country_code, now)
+    currency, fx = req.currency, _rate_for(db, req.currency, now)
     t = terms(db, rate, req.package, currency, fx)
     _, _, day_eur = package_limits(rate, req.package)
     # EUR karşılığı, müşteriye uygulanan yuvarlanmış gün fiyatıyla tutarlı olsun (EUR'da tahsil edilen tutar).
@@ -180,7 +178,7 @@ MAX_DAY_KM = 3000
 @dataclass(frozen=True)
 class DayUsage:
     """Bir günün kullanımı. Saat başladı ve bitti olaylarından, km sürücünün beyanından. Aşım tam saate ve tam km'ye
-    yukarı yuvarlanır; tutar bilgi amaçlıdır (tahsil akışı yok)."""
+    yukarı yuvarlanır; tutarı personel onaylayınca müşteriye ödeme bağlantısı gider (K-103, `charges`)."""
 
     started_at: datetime | None
     finished_at: datetime | None
@@ -221,7 +219,7 @@ def report_day(db: Session, driver, leg, km_used: int, now: datetime) -> None:
     """Sürücü günün km'sini gün içinde ya da bittikten sonra 24 saat içinde girer (düzeltebilir)."""
     from app.errors import Conflict
     from app.models.enums import LegStatus, TripEventType
-    from app.services import audit
+    from app.services import audit, charges
 
     if not leg.booking.is_daily:
         raise DomainError("gün sonu kaydı yalnızca günlük kiralamada girilir", code="not_daily")
@@ -241,5 +239,7 @@ def report_day(db: Session, driver, leg, km_used: int, now: datetime) -> None:
     old = leg.day_km_used
     leg.day_km_used = km_used
     leg.day_reported_at = now
+    db.flush()
+    charges.sync_overage(db, leg)  # K-103: onay bekleyen aşım yeni km ile yenilenir
     audit.record(db, actor_id=driver.user_id, action="booking_leg.day_report", entity_type="booking_leg",
                  entity_id=leg.id, changes={"km_used": km_used, "previous": old})

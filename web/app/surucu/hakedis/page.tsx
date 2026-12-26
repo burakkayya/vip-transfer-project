@@ -166,7 +166,7 @@ function StatementView() {
                         <td className="tabular">{trDateTime(e.created_at)}</td>
                         <td className="tabular">{e.booking_code ?? "—"}</td>
                         <td>{e.route ?? "—"}</td>
-                        <td>{KIND_LABEL[e.kind] ?? e.kind}</td>
+                        <td>{KIND_LABEL[e.kind.replace(/\d+$/, "")] ?? e.kind}</td>
                         <td className="num tabular">{tl(e.gross, e.currency)}</td>
                         <td className="num tabular">{tl(e.commission, e.currency)}</td>
                         <td className="num tabular">{tl(e.net, e.currency)}</td>

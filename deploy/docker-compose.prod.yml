@@ -13,7 +13,17 @@ x-logging: &logging
     max-size: "20m"
     max-file: "5"
 
+# Konteyner sıkılaştırma (K-106): uygulamada bir açık çıksa bile süreç yeni yetki alamaz (no-new-privileges),
+# çekirdek yetkisi taşımaz (cap_drop) ve kendi kodunu değiştiremez (read_only; yazılabilir yer yalnızca /tmp ve birimler).
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  pids_limit: 512
+
 x-backend: &backend
+  <<: *hardening
+  tmpfs: ["/tmp:size=256m"]
   logging: *logging
   networks: [data, app]
   build: ../backend
@@ -30,6 +40,7 @@ x-backend: &backend
 
 services:
   db:
+    security_opt: ["no-new-privileges:true"]
     logging: *logging
     image: postgis/postgis:16-3.6@sha256:d07ce3f06f657b6516c7511412232e97174d7e9dcf4c9fe520109b682b44a201
     restart: unless-stopped
@@ -52,6 +63,7 @@ services:
       retries: 20
 
   redis:
+    security_opt: ["no-new-privileges:true"]
     logging: *logging
     image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
@@ -102,6 +114,9 @@ services:
       retries: 3
 
   web:
+    <<: *hardening
+    # Next görüntü ve sayfa önbelleği; konteynerle birlikte silinir.
+    tmpfs: ["/tmp:size=64m", "/app/.next/cache:size=256m,uid=1000,gid=1000"]
     logging: *logging
     networks: [app]
     build:
@@ -115,6 +130,8 @@ services:
       api: { condition: service_healthy }
 
   admin:
+    <<: *hardening
+    tmpfs: ["/tmp:size=64m", "/app/.next/cache:size=64m,uid=1000,gid=1000"]
     logging: *logging
     networks: [app]
     build: ../admin
@@ -125,6 +142,9 @@ services:
       api: { condition: service_healthy }
 
   caddy:
+    <<: *hardening
+    cap_add: [NET_BIND_SERVICE]  # yalnızca 80 ve 443'ü dinlemek için
+    tmpfs: ["/tmp:size=64m", "/config:size=16m"]
     logging: *logging
     networks: [app]
     image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d

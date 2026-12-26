@@ -2,10 +2,11 @@ import Ionicons from "@/components/Icon";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, Modal, Pressable, View } from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { Linking, Pressable, View } from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import MapCanvas from "@/components/MapCanvas";
 import MapSheet from "@/components/MapSheet";
+import NameSign from "@/components/NameSign";
 import type { LatLng } from "@/components/mapTypes";
 import {
   Alert, Avatar, Badge, Button, Card, H2, IconButton, Info, Loading, ProgressSegments, RouteStops, Row, Screen, T, colors, s,
@@ -18,12 +19,17 @@ import { errorTextTr, t } from "@/lib/i18n";
 import { driverLiveProps, endLiveTrip, showLiveTrip } from "@/lib/liveTrip";
 import { CustomerNoteCard, DayReportCard, DepartureCard, WaitCard } from "@/components/DriverTripTools";
 import { OpsSupportCard } from "@/components/SupportCard";
+import { PassengerCountCard } from "@/components/PassengerCount";
+import { EmptyLegCard } from "@/components/EmptyLeg";
+import { TripIssueCard } from "@/components/TripIssue";
+import { isOffline, loadOfflineItem, saveOfflineItem } from "@/lib/offlineTrips";
+import { ARRIVED, flushPendingArrival, pendingArrivalFor, queueArrival } from "@/lib/pendingArrival";
 import { apiPath, parseLegId } from "@/lib/routeParams";
 import { backgroundSupported, distanceM, navigationUrls, startBackgroundTracking, stopBackgroundTracking } from "@/lib/tracking";
-import type { Approach, Trip } from "@/lib/types";
+import type { Approach, MeetingPoint, Trip } from "@/lib/types";
 
 const SHARING = ["yolda", "vardi", "basladi"];
-const PASSENGER_STATUS: Record<string, string> = { indi: "Yolcu indi", bagajda: "Yolcu bagajda", cikiyor: "Yolcu çıkıyor" };
+const PASSENGER_STATUS: Record<string, string> = { indi: "Yolcu indi", bagajda: "Yolcu bagajda", cikiyor: "Yolcu çıkıyor", noktada: "Yolcu buluşma noktasında" };
 const LANG_TR: Record<string, string> = { tr: "Türkçe", en: "İngilizce", de: "Almanca", es: "İspanyolca", ru: "Rusça", fr: "Fransızca", ar: "Arapça", zh: "Çince", ja: "Japonca", it: "İtalyanca", pt: "Portekizce", ko: "Korece" };
 const OPEN = ["atandi", "yolda", "vardi", "basladi"];
 const FLOW = ["atandi", "yolda", "vardi", "basladi", "bitti"];
@@ -31,6 +37,7 @@ const LOCATION_INTERVAL_MS = 10_000;
 const APPROACH_REFRESH_MS = 60_000;
 const APPROACH_MOVE_M = 1_000;
 const UNREAD_REFRESH_MS = 10_000;
+const RECONNECT_MS = 8_000;
 
 const STAGE_HINT: Record<string, string> = {
   atandi: "Yola çıkınca yolcuya bildirim gider ve canlı takip başlar.",
@@ -93,6 +100,7 @@ function TripDetail({ legId }: { legId: string }) {
   const callTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(callTimer.current), []);
   const [sign, setSign] = useState(false);
+  const [points, setPoints] = useState<MeetingPoint[]>([]);
   const [simulated, setSimulated] = useState(0);
   const positionRef = useRef<LatLng | null>(null);
 
@@ -111,24 +119,66 @@ function TripDetail({ legId }: { legId: string }) {
     }
   }
 
-  const load = useCallback(async () => {
-    try {
-      setTrip(await api<Trip>(apiPath`driver/trips/${legId}`));
-    } catch (e) {
-      setError(errorTextTr(e));
-    }
+  const [offlineAt, setOfflineAt] = useState<string | null>(null);
+  const [arrivalWaiting, setArrivalWaiting] = useState(false);
+
+  const received = useCallback((next: Trip) => {
+    setTrip(next);
+    setOfflineAt(null);
+    void saveOfflineItem(legId, next);
   }, [legId]);
+
+  const load = useCallback(async (alive: () => boolean = () => true) => {
+    try {
+      const next = await api<Trip>(apiPath`driver/trips/${legId}`);
+      if (alive()) received(next);
+    } catch (e) {
+      // K-102: internet yoksa cihazdaki şifreli kopya gösterilir.
+      const saved = isOffline(e) ? await loadOfflineItem<Trip>(legId) : null;
+      if (!alive()) return;
+      if (!saved) {
+        setError(errorTextTr(e));
+        return;
+      }
+      setTrip((cur) => cur ?? saved.item);
+      setOfflineAt(saved.at);
+    }
+  }, [legId, received]);
 
   useEffect(() => {
     let live = true;
-    api<Trip>(apiPath`driver/trips/${legId}`).then(
-      (t) => live && setTrip(t),
-      (e) => live && setError(errorTextTr(e)),
-    );
+    // İlk istek etkinin gövdesinde değil bir sonraki turda atılır (etki içinde eşzamanlı setState olmaz).
+    const first = setTimeout(() => {
+      void load(() => live);
+      void pendingArrivalFor(legId).then((x) => live && setArrivalWaiting(x));
+    }, 0);
     return () => {
       live = false;
+      clearTimeout(first);
     };
-  }, [legId]);
+  }, [legId, load]);
+
+  // K-102: bağlantı yokken basılan "Vardım" saklandı; bağlantı gelince gönderilir ve ekran güncellenir.
+  const reconnect = offlineAt !== null || arrivalWaiting;
+  useEffect(() => {
+    if (!reconnect) return;
+    let live = true;
+    const id = setInterval(async () => {
+      if (arrivalWaiting) {
+        const sent = await flushPendingArrival().catch(() => null);
+        const still = await pendingArrivalFor(legId);
+        if (!live) return;
+        if (sent?.leg_id === legId) received(sent);
+        if (still) return;
+        setArrivalWaiting(false);
+      }
+      if (live) await load(() => live);
+    }, RECONNECT_MS);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, [reconnect, arrivalWaiting, legId, load, received]);
 
   const status = trip?.status ?? "";
   const open = OPEN.includes(status);
@@ -246,21 +296,42 @@ function TripDetail({ legId }: { legId: string }) {
   async function advance(event: string) {
     setBusy(true);
     setError(null);
+    const p = positionRef.current;
+    const body = p ? { event, lat: p.latitude, lng: p.longitude } : { event };
     try {
-      const p = positionRef.current;
-      setTrip(await api<Trip>(apiPath`driver/trips/${legId}/events`, { body: p ? { event, lat: p.latitude, lng: p.longitude } : { event } }));
+      received(await api<Trip>(apiPath`driver/trips/${legId}/events`, { body }));
       setApproach(null);
     } catch (e) {
-      setError(errorTextTr(e));
+      if (event === ARRIVED && isOffline(e)) {
+        await queueArrival(legId, body);
+        setArrivalWaiting(true);
+      } else setError(errorTextTr(e));
     } finally {
       setBusy(false);
     }
   }
 
-  async function openNavigation() {
+  // K-97: havalimanının personel onaylı buluşma noktaları (alıştan önce).
+  const prePickup = status === "atandi" || status === "yolda" || status === "vardi";
+  useEffect(() => {
+    if (!legId || !prePickup) return;
+    let live = true;
+    api<MeetingPoint[]>(apiPath`driver/trips/${legId}/meeting-points`)
+      .then((list) => live && setPoints(list))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [legId, prePickup]);
+  // Tek nokta varsa alış navigasyonu doğrudan oraya gider; birden çoksa sürücü terminali seçer.
+  const onlyPoint = prePickup && points.length === 1 ? points[0] : null;
+
+  async function openNavigation(to?: { lat: string; lng: string }) {
     if (!trip) return;
-    const lat = Number(status === "basladi" ? trip.dropoff_lat : trip.pickup_lat);
-    const lng = Number(status === "basladi" ? trip.dropoff_lng : trip.pickup_lng);
+    const goal = to ?? (status === "basladi" ? { lat: trip.dropoff_lat, lng: trip.dropoff_lng }
+      : onlyPoint ?? { lat: trip.pickup_lat, lng: trip.pickup_lng });
+    const lat = Number(goal.lat);
+    const lng = Number(goal.lng);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     for (const url of navigationUrls(lat, lng)) {
       if (url.startsWith("http") || (await Linking.canOpenURL(url).catch(() => false))) {
@@ -274,8 +345,10 @@ function TripDetail({ legId }: { legId: string }) {
   async function simulateLocation() {
     if (!trip) return;
     const toDropoff = status === "basladi";
-    const lat = Number(toDropoff ? trip.dropoff_lat : trip.pickup_lat) + (Math.random() - 0.5) * 0.004;
-    const lng = Number(toDropoff ? trip.dropoff_lng : trip.pickup_lng) + (Math.random() - 0.5) * 0.004;
+    // Her basışta hedefin çevresinde (yaklaşık 200 m) başka bir nokta.
+    const angle = simulated * 2.4;
+    const lat = Number(toDropoff ? trip.dropoff_lat : trip.pickup_lat) + Math.cos(angle) * 0.002;
+    const lng = Number(toDropoff ? trip.dropoff_lng : trip.pickup_lng) + Math.sin(angle) * 0.002;
     const p = { latitude: lat, longitude: lng };
     positionRef.current = p;
     setPosition(p);
@@ -329,7 +402,7 @@ function TripDetail({ legId }: { legId: string }) {
           accessibilitySummary={`Harita: ${trip.pickup_region} → ${trip.dropoff_region}${open && position ? ". Konumunuz haritada işaretli." : ""}${etaText ? ` ${etaText}.` : ""}`} />}
         mapRatio={0.46}
         refreshing={false}
-        onRefresh={load}
+        onRefresh={() => load()}
         overlay={
           <>
             <IconButton icon="arrow-back" label="Geri" onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))} />
@@ -339,7 +412,7 @@ function TripDetail({ legId }: { legId: string }) {
                 <T style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>{etaText}</T>
               </View>
             ) : null}
-            {open ? <IconButton icon="navigate" label="Haritalarda aç" dark onPress={openNavigation} /> : null}
+            {open ? <IconButton icon="navigate" label="Haritalarda aç" dark onPress={() => void openNavigation()} /> : null}
           </>
         }
         bottom={next ? (
@@ -351,7 +424,7 @@ function TripDetail({ legId }: { legId: string }) {
                   : "Konumunuz alınınca yolculuğu bitirebilirsiniz."}
               </T>
             ) : null}
-            <Button title={next.label} iconRight="arrow-forward" busy={busy} disabled={!canFinish} onPress={() => advance(next.event)}
+            <Button title={next.label} iconRight="arrow-forward" busy={busy} disabled={!canFinish || arrivalWaiting} onPress={() => advance(next.event)}
               variant={toDropoff ? "accent" : "primary"} />
           </View>
         ) : undefined}
@@ -367,6 +440,10 @@ function TripDetail({ legId }: { legId: string }) {
           {idx >= 0 ? <ProgressSegments total={FLOW.length - 1} done={idx} color={sharing ? colors.ok : colors.ink} /> : null}
         </Animated.View>
 
+        {offlineAt ? <Alert tone="warn" text={`Çevrimdışı, son güncelleme ${dateTime(offlineAt)}`} /> : null}
+        {arrivalWaiting ? (
+          <Alert tone="warn" text="Vardığınız kaydedildi, internet gelince gönderilecek. Bekleme süresi gönderildiği anda başlar." />
+        ) : null}
         <Alert text={error} />
         {sharing && permission === "denied" ? (
           <Alert tone="danger" text="Konum izni verilmedi. Yolcu sizi canlı takip edemez ve yolculuğu bitiremezsiniz; ayarlardan izin verin." />
@@ -380,10 +457,16 @@ function TripDetail({ legId }: { legId: string }) {
         {status === "bitti" && <Alert tone="ok" text={trip.cash_to_collect
           ? (trip.no_show
             ? "Yolcu gelmedi olarak kaydedildi. Nakit tahsil edilmediği için hakediş oluşmadı; operasyon sizinle görüşecek."
+            : trip.payment_plan === "standard" ? "Yolculuk tamamlandı. Nakit tahsilat kaydedildi; kazancınız sizde, şirkete ödeme yok."
             : "Yolculuk tamamlandı. Nakit tahsilat kaydedildi; şirket payı Kazanç sekmesinde \"Şirkete ödenecek\" altında.")
           : trip.no_show
             ? "Yolcu gelmedi olarak kaydedildi. Bekleme kanıtınız saklandı, hakedişiniz Kazanç sekmesine eklendi."
             : "Yolculuk tamamlandı. Hakedişiniz Kazanç sekmesine eklendi."} />}
+        {trip.is_relay && open ? (
+          <Alert tone="danger" text={toDropoff
+            ? "Yolcu devralındı. Varış noktasına götürüp yolculuğu bitirin."
+            : "Yolcu, arızalanan araçta bekliyor. Alış noktası aracın bulunduğu yerdir."} />
+        ) : null}
         {status === "atandi" ? <DepartureCard trip={trip} position={position} /> : null}
         {status === "vardi" ? <WaitCard trip={trip} position={position} onDone={setTrip} /> : null}
         {daily && (status === "basladi" || status === "bitti") ? <DayReportCard trip={trip} onDone={setTrip} /> : null}
@@ -398,11 +481,11 @@ function TripDetail({ legId }: { legId: string }) {
               <View style={{ flex: 1, gap: 2 }}>
                 <T style={s.hint}>{toDropoff ? "Varış noktası" : "Alış noktası"}</T>
                 <T style={{ fontWeight: "700" }} numberOfLines={2}>
-                  {toDropoff ? trip.dropoff_address ?? trip.dropoff_region : trip.pickup_address ?? trip.pickup_region}
+                  {toDropoff ? trip.dropoff_address ?? trip.dropoff_region : trip.is_relay ? "Arızalanan aracın bulunduğu yer" : trip.pickup_address ?? trip.pickup_region}
                 </T>
               </View>
             </Row>
-            <Button title={toDropoff ? "Varışa yol tarifi" : "Alışa yol tarifi"} icon="navigate" variant="secondary" onPress={openNavigation} />
+            <Button title={toDropoff ? "Varışa yol tarifi" : "Alışa yol tarifi"} icon="navigate" variant="secondary" onPress={() => void openNavigation()} />
           </Card>
         )}
 
@@ -427,6 +510,14 @@ function TripDetail({ legId }: { legId: string }) {
               </T>
             </View>
           ) : null}
+          {prePickup ? points.map((p) => (
+            <View key={`${p.terminal}-${p.lat}`} style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 10, gap: 6 }}>
+              <T style={s.hint}>Buluşma noktası{p.terminal ? ` · ${p.terminal}` : ""}</T>
+              <T style={{ fontWeight: "700" }}>{p.label}</T>
+              {p.note ? <T style={s.hint}>{p.note}</T> : null}
+              <Button title="Buluşma noktasına git" icon="navigate" variant="secondary" onPress={() => void openNavigation(p)} />
+            </View>
+          )) : null}
           <View style={{ flexDirection: "row", gap: 10 }}>
             <Pressable accessibilityRole="button" accessibilityLabel={unread ? `Yolcuya yaz, ${unread} okunmamış mesaj` : "Yolcuya yaz"}
               onPress={() => router.push(`/chat/${legId}`)}
@@ -458,6 +549,13 @@ function TripDetail({ legId }: { legId: string }) {
           <T style={s.hint}>Yolcu bilgileri yalnızca bu iş için gösterilir. Arama şirket santrali üzerinden yapılır; iki taraf da birbirinin numarasını görmez.</T>
         </Card>
 
+        {open ? (
+          <TripIssueCard trip={trip} position={position}
+            onReleased={() => (router.canGoBack() ? router.back() : router.replace("/home"))} />
+        ) : null}
+        {open && !daily && !trip.empty_leg ? <EmptyLegCard legId={trip.leg_id} /> : null}
+        {open ? <PassengerCountCard trip={trip} onDone={() => void load()} /> : null}
+
         <OpsSupportCard delay={100} text="Yolcuya ulaşamıyorsanız, yolda sorun ya da kaza olursa bize hemen ulaşın." />
 
         <Card delay={120}>
@@ -479,13 +577,16 @@ function TripDetail({ legId }: { legId: string }) {
               <T style={s.hint}>Kazancınız</T>
               <T style={{ fontWeight: "800", fontSize: 20 }}>{money(trip.driver_amount, trip.currency)}</T>
             </Row>
+            {trip.empty_leg ? <T style={s.hint}>Boş dönüş işi: önceden onayladığınız oranla.</T> : null}
             {trip.cash_to_collect ? (
               <View style={{ marginTop: 8, gap: 2 }}>
                 <Row spread>
                   <T style={s.hint}>Yolcudan nakit alın</T>
                   <T style={{ fontWeight: "800", fontSize: 20 }}>{money(trip.cash_to_collect, trip.currency)}</T>
                 </Row>
-                <T style={s.hint}>{"Kazancınız sizde kalır; aradaki şirket payını Kazanç sekmesindeki \"Şirkete ödenecek\" bölümünden takip edin."}</T>
+                <T style={s.hint}>{trip.payment_plan === "standard"
+                  ? (trip.service_type === "gunluk" ? "Bütün günlerin ücretidir ve kazancınızın tamamıdır; şirkete ödeme yok." : "Kazancınızın tamamı bu nakittir; şirkete ödeme yok.")
+                  : "Kazancınız sizde kalır; aradaki şirket payını Kazanç sekmesindeki \"Şirkete ödenecek\" bölümünden takip edin."}</T>
               </View>
             ) : null}
           </View>
@@ -496,22 +597,7 @@ function TripDetail({ legId }: { legId: string }) {
         )}
       </MapSheet>
 
-      {/* Havalimanı karşılama tabelası: yolcu adı tam ekran, büyük harf. */}
-      <Modal visible={sign} animationType="fade" onRequestClose={() => setSign(false)} supportedOrientations={["portrait", "landscape"]}>
-        <Pressable onPress={() => setSign(false)} style={{ flex: 1, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", padding: 24, gap: 24 }}>
-          <Animated.View entering={FadeIn.duration(300)} style={{ alignItems: "center", gap: 18 }}>
-            <T style={{ color: colors.accent, fontWeight: "800", letterSpacing: 5, fontSize: 14 }}>GETAWAY TRANSFERS</T>
-            <T style={{ fontSize: 54, fontWeight: "800", letterSpacing: -1.5, textAlign: "center", lineHeight: 58 }} adjustsFontSizeToFit numberOfLines={3}>
-              {trip.passenger_name.toUpperCase()}
-            </T>
-            {trip.flight_no ? <T style={{ fontSize: 20, fontWeight: "600", color: colors.muted }}>{trip.flight_no}</T> : null}
-          </Animated.View>
-          <Row gap={6}>
-            <Ionicons name="close-circle-outline" size={18} color={colors.faint} />
-            <T style={{ color: colors.faint }}>Kapatmak için dokunun</T>
-          </Row>
-        </Pressable>
-      </Modal>
+      <NameSign visible={sign} onClose={() => setSign(false)} name={trip.passenger_name} code={trip.booking_code} flight={trip.flight_no} />
     </>
   );
 }

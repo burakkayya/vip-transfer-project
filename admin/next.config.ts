@@ -22,7 +22,7 @@ const securityHeaders = [
 // yollar (bff, _next, uzantılı dosyalar) burada nonce'suz ve `'unsafe-inline'` içermeyen politikayı alır.
 // Kaynak deseni middleware.ts'teki matcher'ın tam tersidir; iki CSP başlığı aynı yanıta yazılmaz.
 // REV-B-9: önekler yalnızca tam yol parçası olarak eşleşir (`/bffx` sayfa yoludur, middleware'den CSP alır).
-const NON_PAGE_SOURCE = "/:path((?:bff|_next)(?:/.*)?|.*\\..*)";
+const NON_PAGE_SOURCE = "/:path((?:bff|_next)(?:/.*)?|.*\\.(?:svg|png|jpe?g|gif|webp|avif|ico|txt|xml|webmanifest|json|js|mjs|css|map|woff2?|ttf|otf))";
 const fallbackCsp = [{ key: "Content-Security-Policy", value: buildCsp() }];
 // REV-B-9: middleware önceden getirme (prefetch) başlıklı istekleri atlar (`missing` koşulu); bu istekler de aynı
 // koşulun tersiyle (`has`) nonce'suz politikayı alır. Aynı anahtar için son eşleşen kural geçerlidir, çift

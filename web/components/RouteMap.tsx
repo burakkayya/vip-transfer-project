@@ -40,6 +40,8 @@ export default function RouteMap(props: {
   route?: string | null;
   /** "15 km, yaklaşık 23 dk" gibi; teklif gelince gösterilir. */
   meta?: string | null;
+  /** K-97 buluşma haritası: işaret önekleri değişir ve iki nokta çizgiyle bağlanmaz. */
+  points?: { from: string; to: string; label: string };
 }) {
   const t = useTranslations("book");
   const locale = useLocale();
@@ -81,6 +83,9 @@ export default function RouteMap(props: {
 
   // Rota ve işaretleri çiz.
   const { from, to, route } = props;
+  const fromPrefix = props.points?.from ?? t("mapPickup");
+  const toPrefix = props.points?.to ?? t("mapDropoff");
+  const linked = !props.points;
   useEffect(() => {
     const m = map.current;
     if (status !== "ready" || !m) return;
@@ -91,7 +96,7 @@ export default function RouteMap(props: {
 
     const path = route ? decodePolyline(route) : [];
     const real = path.length > 1;
-    const line = real ? path : from && to ? [from, to] : [];
+    const line = real ? path : linked && from && to ? [from, to] : [];
     if (line.length > 1) {
       drawn.current.line = new g.Polyline({
         map: m,
@@ -106,12 +111,12 @@ export default function RouteMap(props: {
           : [{ icon: { path: "M 0,-1 0,1", strokeOpacity: 1, strokeColor: INK, scale: 2 }, offset: "0", repeat: "12px" }],
       });
     }
-    if (from) drawn.current.markers.push(pin(g, m, from, "pickup", t("mapPickup")));
-    if (to) drawn.current.markers.push(pin(g, m, to, "dropoff", t("mapDropoff")));
+    if (from) drawn.current.markers.push(pin(g, m, from, "pickup", fromPrefix));
+    if (to) drawn.current.markers.push(pin(g, m, to, "dropoff", toPrefix));
 
     framed.current = line.length > 0 ? line : ([from, to].filter(Boolean) as MapPoint[]);
-    frame(m, framed.current);
-  }, [status, from, to, route, t]);
+    frame(m, framed.current, linked ? 13 : 17);
+  }, [status, from, to, route, fromPrefix, toPrefix, linked]);
 
   // Kapsayıcı boyutu değişince rota yeniden sığdırılır.
   useEffect(() => {
@@ -121,16 +126,16 @@ export default function RouteMap(props: {
     let raf = 0;
     const ro = new ResizeObserver(() => {
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => frame(m, framed.current));
+      raf = requestAnimationFrame(() => frame(m, framed.current, linked ? 13 : 17));
     });
     ro.observe(node);
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [status]);
+  }, [status, linked]);
 
-  const label = from && to ? t("mapLabel", { from: from.label, to: to.label }) : t("mapTitle");
+  const label = props.points ? props.points.label : from && to ? t("mapLabel", { from: from.label, to: to.label }) : t("mapTitle");
 
   return (
     <section className={`route-map${status === "failed" ? " is-fallback" : ""}`} aria-label={label}>
@@ -140,7 +145,7 @@ export default function RouteMap(props: {
         <div className="route-map-fallback">
           <div className="route-summary">
             <div><span>{from?.label ?? "—"}</span></div>
-            <div><span>{to?.label ?? "—"}</span></div>
+            {(to || linked) && <div><span>{to?.label ?? "—"}</span></div>}
           </div>
           <p className="hint">{t("mapUnavailable")}</p>
         </div>
@@ -150,10 +155,10 @@ export default function RouteMap(props: {
   );
 }
 
-function frame(m: google.maps.Map, pts: { lat: number; lng: number }[]) {
+function frame(m: google.maps.Map, pts: { lat: number; lng: number }[], zoom = 13) {
   if (pts.length === 1) {
     m.setCenter(pts[0]);
-    m.setZoom(13);
+    m.setZoom(zoom);
   } else if (pts.length > 1) {
     const b = new window.google.maps.LatLngBounds();
     pts.forEach((p) => b.extend(p));

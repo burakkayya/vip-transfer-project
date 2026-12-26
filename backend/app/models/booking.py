@@ -5,8 +5,20 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Numeric, SmallInteger, String, UniqueConstraint, func
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Numeric,
+    SmallInteger,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, Money, Rate, created_at, str_enum, uuid_pk
@@ -25,8 +37,12 @@ from app.models.enums import (
     TripEventType,
 )
 from app.models.fleet import Driver, Vehicle, VehicleType
+from app.models.partner import Partner, PartnerUser
 from app.models.pricing import DailyRate, ExchangeRate, Region
 from app.security.crypto import EncryptedString
+
+if TYPE_CHECKING:
+    from app.models.finance import BookingCharge, Coupon
 
 
 class Booking(Base):
@@ -36,6 +52,9 @@ class Booking(Base):
     __table_args__ = (
         CheckConstraint("passenger_count > 0", name="positive_passengers"),
         CheckConstraint("luggage_count >= 0", name="non_negative_luggage"),
+        CheckConstraint("payment_plan IN ('full', 'standard', 'plus')", name="payment_plan_values"),
+        CheckConstraint("cancel_source IS NULL OR cancel_source IN ('customer', 'company')",
+                        name="cancel_source_values"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -106,7 +125,28 @@ class Booking(Base):
     # (driver_receivables, 2026-11-29 kullanıcı kararı). Yalnızca tek yön transfer.
     cash_by_driver: Mapped[bool] = mapped_column(default=False, server_default="false")
 
+    # K-95, K-104 ödeme paketi: "standard" (kapora kartla, kalan şoföre nakit), "plus" (tamamı kartla, esnek iptal)
+    # ya da "full" (paketler kapalıyken ve personel girişinde). total_amount = card_amount + cash_amount;
+    # card_amount boşsa tamamı kartladır. plan_fee Plus farkı, discount_amount kupon indirimi (şirket payından).
+    payment_plan: Mapped[str] = mapped_column(String(10), default="full", server_default="full")
+    plan_fee: Mapped[Decimal] = mapped_column(Money, default=Decimal("0"), server_default="0")
+    discount_amount: Mapped[Decimal] = mapped_column(Money, default=Decimal("0"), server_default="0")
+    card_amount: Mapped[Decimal | None] = mapped_column(Money)
+    cash_amount: Mapped[Decimal] = mapped_column(Money, default=Decimal("0"), server_default="0")
+    coupon_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("coupons.id", ondelete="SET NULL", use_alter=True))
+    # Senaryo 55: personel iptalinin kaynağı, "customer" (müşteri istedi) ya da "company" (bizden kaynaklandı).
+    cancel_source: Mapped[str | None] = mapped_column(String(10))
+
+    # K-96: otelin yaptığı rezervasyon. total_amount otelin bize ödediği, partner_sale_amount misafire söylediği fiyattır;
+    # ikisi de misafire gösterilmez.
+    partner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("partners.id"), index=True)
+    partner_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("partner_users.id"))
+    partner_markup_rate: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    partner_sale_amount: Mapped[Decimal | None] = mapped_column(Money)
+
     customer: Mapped[Customer] = relationship(lazy="joined")
+    partner: Mapped[Partner | None] = relationship()
+    partner_user: Mapped[PartnerUser | None] = relationship()
     vehicle_type: Mapped[VehicleType] = relationship(lazy="joined")
     daily_rate: Mapped[DailyRate | None] = relationship(lazy="select")
     exchange_rate: Mapped[ExchangeRate | None] = relationship(lazy="select")
@@ -123,6 +163,16 @@ class Booking(Base):
         order_by="BookingPassenger.position",
         cascade="all, delete-orphan",
         passive_deletes=True,
+    )
+
+    # K-103: sonradan eklenen ödemeler (paket aşımı, değişiklik farkı).
+    charges: Mapped[list[BookingCharge]] = relationship(
+        lazy="selectin", order_by="BookingCharge.created_at", cascade="all, delete-orphan", passive_deletes=True,
+    )
+
+    # K-98: bu rezervasyonun verdiği kuponlar (dönüş ya da özür kuponu).
+    coupons: Mapped[list[Coupon]] = relationship(
+        lazy="selectin", order_by="Coupon.created_at", foreign_keys="Coupon.source_booking_id", passive_deletes=True,
     )
 
     @property
@@ -165,6 +215,9 @@ class BookingLeg(Base):
     distance_km: Mapped[Decimal] = mapped_column(Numeric(8, 2))
     duration_minutes: Mapped[int | None]
     leg_price: Mapped[Decimal] = mapped_column(Money)
+    # K-95: bacağın kartla ödenen (iade tabanı) ve şoföre nakit ödenecek kısmı. Boşsa leg_price ve nakit yok.
+    card_amount: Mapped[Decimal | None] = mapped_column(Money)
+    cash_amount: Mapped[Decimal | None] = mapped_column(Money)
 
     driver_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("drivers.id"), index=True)
     vehicle_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("vehicles.id"))
@@ -187,6 +240,18 @@ class BookingLeg(Base):
     day_reported_at: Mapped[datetime | None]
     # K-94: atanmamış iş alarmının (U-ETDS bildirimi sürücü/araç ister) gönderildiği an; tekrar alarm gitmez.
     unassigned_alarm_at: Mapped[datetime | None]
+    # K-101: yolcu araçtayken şoför değiştiyse yeni şoförün yolcuyu alacağı nokta (arıza yeri) ve an.
+    relay_lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    relay_lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    relay_at: Mapped[datetime | None]
+    # Önceki şoför(ler)e yazılan net pay; bacağın hakedişinden düşülür (driver_ledger kind="relay").
+    relay_share: Mapped[Decimal | None] = mapped_column(Money)
+    # K-102: uçuşu iptal olduğu için saatini değiştiren müşterinin ilk alış saati; iptal kademesi buna göre kalır.
+    refund_pickup_at: Mapped[datetime | None]
+    # K-99 boş dönüş: bu iş, şoförün hangi işinin dönüşüne verildi ve şoför payının ne kadarı ödenir (ör. 0,5).
+    empty_leg_source_leg_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("booking_legs.id", ondelete="SET NULL"), index=True)
+    empty_leg_rate: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
 
     booking: Mapped[Booking] = relationship(back_populates="legs")
     pickup_region: Mapped[Region] = relationship(foreign_keys=[pickup_region_id], lazy="joined")
@@ -245,6 +310,8 @@ class UetdsSubmission(Base):
     last_error: Mapped[str | None] = mapped_column(String(300))
     next_attempt_at: Mapped[datetime | None] = mapped_column(index=True)
     submitted_at: Mapped[datetime | None]
+    # K-102: bildirimden sonra yolculuğun saati ya da adresi değişti (eski sefer kapatılıp yenisi açılır).
+    stale: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 
     leg: Mapped[BookingLeg] = relationship(lazy="joined")
@@ -294,6 +361,23 @@ class DispatchOffer(Base):
     responded_at: Mapped[datetime | None]
 
     leg: Mapped[BookingLeg] = relationship(lazy="joined")
+
+
+class EmptyLegOptin(Base):
+    """K-99: şoförün, bir işinin dönüşünü yarım hakedişle doldurma onayı ve dönmek istediği bölge."""
+
+    __tablename__ = "empty_leg_optins"
+    __table_args__ = (
+        UniqueConstraint("booking_leg_id", "driver_id"),
+        Index("ix_empty_leg_optins_open", "driver_id", postgresql_where=text("withdrawn_at IS NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    booking_leg_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("booking_legs.id", ondelete="CASCADE"))
+    driver_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("drivers.id"))
+    home_region_id: Mapped[int] = mapped_column(ForeignKey("regions.id"))
+    created_at: Mapped[datetime] = created_at()
+    withdrawn_at: Mapped[datetime | None]
 
 
 class TripEvent(Base):
@@ -347,7 +431,9 @@ class TripUpdate(Base):
     __table_args__ = (Index("ix_trip_updates_recipient_created", "recipient_type", "recipient_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = uuid_pk()
-    booking_leg_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("booking_legs.id", ondelete="CASCADE"), index=True)
+    # Boş: bir yolculuğa bağlı olmayan bildirim (K-101 belge süresi uyarısı).
+    booking_leg_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("booking_legs.id", ondelete="CASCADE"), index=True)
     recipient_type: Mapped[str] = mapped_column(String(10))  # customer | driver
     recipient_id: Mapped[uuid.UUID]
     code: Mapped[str] = mapped_column(String(40))
@@ -355,6 +441,54 @@ class TripUpdate(Base):
     body: Mapped[str] = mapped_column(String(500))
     data: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = created_at()
+
+
+class LegAlert(Base):
+    """K-101: bacak başına bir kez verilen uyarı (gecikme, bitirilmeyen yolculuk, yeni iş, çakışma). Şoför
+    değişince şoföre özgü uyarılar silinir, yeni şoför için yeniden verilir (services/ops_watch.py)."""
+
+    __tablename__ = "leg_alerts"
+    __table_args__ = (UniqueConstraint("booking_leg_id", "code"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    booking_leg_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("booking_legs.id", ondelete="CASCADE"))
+    code: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = created_at()
+
+
+class TripIssue(Base):
+    """K-101/K-103: şoförün bir iş için personele ilettiği bildirim.
+
+    kind: breakdown | accident | delay | other (sorun) | release_request (işi bırakma isteği) |
+    extra_passengers (alışta fazla yolcu). Konum yalnızca sorunda, yeni şoförün gideceği yer için tutulur."""
+
+    __tablename__ = "trip_issues"
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'resolved')", name="status_values"),
+        CheckConstraint("kind IN ('breakdown', 'accident', 'delay', 'other', 'release_request', "
+                        "'extra_passengers')", name="kind_values"),
+        Index("uq_trip_issues_one_open", "booking_leg_id", "kind", unique=True,
+              postgresql_where=text("status = 'open'")),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    booking_leg_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("booking_legs.id", ondelete="CASCADE"), index=True)
+    driver_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("drivers.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str | None] = mapped_column(String(20))
+    note: Mapped[str | None] = mapped_column(EncryptedString)
+    passenger_count: Mapped[int | None] = mapped_column(SmallInteger)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    status: Mapped[str] = mapped_column(String(10), default="open", server_default="open")
+    resolution: Mapped[str | None] = mapped_column(String(20))
+    resolution_note: Mapped[str | None] = mapped_column(EncryptedString)
+    resolved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    resolved_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = created_at()
+
+    leg: Mapped[BookingLeg] = relationship(lazy="joined")
+    driver: Mapped[Driver] = relationship(lazy="joined")
 
 
 class MeetingGuide(Base):
@@ -372,8 +506,18 @@ class MeetingGuide(Base):
     steps: Mapped[list] = mapped_column(JSON, default=list)
     is_active: Mapped[bool] = mapped_column(default=True, server_default="true")
     updated_at: Mapped[datetime] = created_at()
+    # K-97 buluşma noktası. `point_checked_at` boşken nokta yalnızca panelde görünür.
+    point_lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    point_lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    point_label: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    driver_note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    point_checked_at: Mapped[datetime | None]
 
     region: Mapped[Region] = relationship(lazy="joined")
+
+    @property
+    def point_visible(self) -> bool:
+        return self.point_lat is not None and self.point_lng is not None and self.point_checked_at is not None
 
 
 class TripRating(Base):

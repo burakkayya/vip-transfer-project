@@ -226,7 +226,7 @@ export default function BookingsHome() {
                       )}
                     </div>
                     <div className="booking-row-side">
-                      <span className="price">{money(b.total_amount, b.currency, locale)}</span>
+                      {b.partner_name ? <span className="muted">{b.partner_name}</span> : <span className="price">{money(b.total_amount, b.currency, locale)}</span>}
                       <span className="btn ghost small" aria-hidden="true">
                         {t("view")}
                       </span>

@@ -1,5 +1,5 @@
 /**
- * Backend vekili (BFF) çekirdeği. Müşteri (`/bff/*`) ve sürücü paneli (`/bff/driver/*`, K-89) aynı katmanları
+ * Backend vekili (BFF) çekirdeği. Müşteri (`/bff/*`), sürücü (`/bff/driver/*`, K-89) ve otel paneli (`/bff/partner/*`, K-96) aynı katmanları
  * kullanır, yalnızca yapılandırmaları ayrıdır:
  * - Erişim ve yenileme jetonları httpOnly çerezde tutulur, JavaScript'e açılmaz. Her vekilin kendi çerez adı ve
  *   yolu vardır (`ga_*` Path=/bff, `gad_*` Path=/bff/driver); sürücü jetonu müşteri isteklerine gitmez.
@@ -10,16 +10,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveBffPath } from "@/lib/bffPath";
 import { bffCookieNames, cookieSecure } from "@/lib/bffCookies";
+import { shareRefresh } from "@/lib/bffRefresh";
 import { fetchSiteAllowed, isAllowedOrigin, originConfig, type OriginConfig } from "@/lib/bffGuard";
 import { clientIpConfig, upstreamIpHeaders } from "@/lib/clientIp";
 import { requestIdFor } from "@/lib/requestId";
-import { onDriverHost, originOnDriverHost } from "@/lib/hosts";
+import { siteOf, siteOfOrigin, type Site } from "@/lib/hosts";
 
 export type BffConfig = {
   /** Çerez öneki: müşteri `ga`, sürücü `gad`. */
   cookieBase: string;
   /** Çerez yolu: `/bff` ya da `/bff/driver`. */
   cookiePath: string;
+  /** Yenileme çerezinin ömrü (gün) = sunucudaki oturum ömrü. Her yenilemede baştan başlar; süresi dolan oturumu
+   *  sunucu reddeder. Varsayılan 30. */
+  sessionDays?: number;
   allowed: RegExp[];
   /** İstemci uygulama başlığı (`x-client-app`, K-83). */
   clientApp: string;
@@ -29,8 +33,10 @@ export type BffConfig = {
   rewriteLogin?: (body: Record<string, unknown>) => Record<string, unknown> | null;
   /** Giriş sonrası oturum sahibi bu türde değilse jetonlar yazılmaz (403). */
   sessionKind?: string;
-  /** Bu vekil hangi alan adında çalışır: sürücü paneli (`driver.…`) ya da ana site. Diğerinde 404 döner (K-90). */
-  driverHost: boolean;
+  /** Bu vekil hangi sitede çalışır (ana site, sürücü paneli, otel paneli). Diğerlerinde 404 döner (K-90, K-96). */
+  site: Site;
+  /** Jeton dönen giriş yolu. Varsayılan `auth/otp/verify`; otel panelinde e-posta ve parola girişi. */
+  loginPath?: string;
 };
 
 const API_URL = (process.env.GETAWAY_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -109,6 +115,9 @@ async function relay(upstream: Response): Promise<NextResponse> {
   return new NextResponse(body, { status: upstream.status, headers });
 }
 
+/** Fiyatı oturumdaki telefona göre değişen, girişsiz de açık uçlar (K-105). */
+const PRICED_PATHS = new Set(["quotes", "daily-quotes"]);
+
 export function createBffHandler(cfg: BffConfig) {
   // WEB-08: üretimde `__Secure-` önekli adlar; eski öneksiz adlar bir kez okunup taşınır (lib/bffCookies.ts).
   const COOKIES = bffCookieNames(cfg.cookieBase);
@@ -128,7 +137,7 @@ export function createBffHandler(cfg: BffConfig) {
 
   function setTokens(req: NextRequest, res: NextResponse, t: Tokens) {
     res.cookies.set(AT, t.access_token, cookieOptions(t.expires_in));
-    res.cookies.set(RT, t.refresh_token, cookieOptions(REFRESH_DAYS * 86400));
+    res.cookies.set(RT, t.refresh_token, cookieOptions((cfg.sessionDays ?? REFRESH_DAYS) * 86400));
     clearLegacy(req, res);
   }
 
@@ -165,13 +174,19 @@ export function createBffHandler(cfg: BffConfig) {
     return fetch(upstream, { method: req.method, headers: upstreamHeaders(req, token), body, cache: "no-store" });
   }
 
-  async function refresh(req: NextRequest, refreshToken: string): Promise<Tokens | null> {
+  /** Yeni jetonlar; oturum reddedildiyse null, sunucuya ulaşılamadıysa "unavailable". */
+  async function refresh(req: NextRequest, refreshToken: string): Promise<Tokens | "unavailable" | null> {
+    return shareRefresh(refreshToken, () => requestRefresh(req, refreshToken)).catch(() => "unavailable" as const);
+  }
+
+  async function requestRefresh(req: NextRequest, refreshToken: string): Promise<Tokens | null> {
     const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
       method: "POST",
       headers: { "content-type": "application/json", ...upstreamIpHeaders((name) => req.headers.get(name), IP_CONFIG) },
       body: JSON.stringify({ refresh_token: refreshToken }),
       cache: "no-store",
     });
+    if (res.status >= 500 || res.status === 429) throw new Error(`refresh ${res.status}`);
     return res.ok ? ((await res.json()) as Tokens) : null;
   }
 
@@ -211,8 +226,8 @@ export function createBffHandler(cfg: BffConfig) {
   }
 
   return async function handle(req: NextRequest, { params }: Params) {
-    // K-90: sürücü vekili yalnızca sürücü alan adında, müşteri vekili yalnızca ana sitede yanıt verir.
-    if (onDriverHost(req.headers) !== cfg.driverHost) return errorResponse(404, "not_found", "not found");
+    // K-90: her vekil yalnızca kendi alan adında yanıt verir.
+    if (siteOf(req.headers) !== cfg.site) return errorResponse(404, "not_found", "not found");
     // Yol çözülmüş parçalarla denetlenir ve yeniden kodlanır (WEB-01); reddedilen istek backend'e gitmez.
     const resolved = resolveBffPath((await params).path, cfg.allowed, API_URL, req.nextUrl.search);
     if (!resolved.ok) {
@@ -226,10 +241,9 @@ export function createBffHandler(cfg: BffConfig) {
     if (!fetchSiteAllowed(req.headers.get("sec-fetch-site"))) {
       return errorResponse(403, "forbidden", "cross-site request");
     }
-    // K-90: köken listede olsa bile vekilin kendi alan adına ait olmalı (sürücü vekili yalnızca driver. kökeni,
-    // müşteri vekili driver. kökenini kabul etmez).
+    // K-90: köken listede olsa bile vekilin kendi alan adına ait olmalı (paneller ve ana site birbirine istek atamaz).
     const origin = req.headers.get("origin");
-    if (req.method !== "GET" && (!isAllowedOrigin(origin, origins()) || originOnDriverHost(origin) !== cfg.driverHost)) {
+    if (req.method !== "GET" && (!isAllowedOrigin(origin, origins()) || siteOfOrigin(origin) !== cfg.site)) {
       return errorResponse(403, "forbidden", "origin not allowed");
     }
 
@@ -244,7 +258,7 @@ export function createBffHandler(cfg: BffConfig) {
     const raw = req.method === "GET" ? undefined : await readLimited(req, max);
     if (raw === null) return errorResponse(413, "payload_too_large", "body too large");
 
-    if (path === "auth/otp/verify") return login(req, target, raw ?? new Uint8Array(0));
+    if (path === (cfg.loginPath ?? "auth/otp/verify")) return login(req, target, raw ?? new Uint8Array(0));
     if (path === "auth/otp/request" && cfg.rewriteLogin) {
       let parsed: unknown;
       try {
@@ -263,18 +277,28 @@ export function createBffHandler(cfg: BffConfig) {
     let renewed: Tokens | null = null;
 
     if (!access && refreshToken) {
-      renewed = await refresh(req, refreshToken);
+      const result = await refresh(req, refreshToken);
+      renewed = result === "unavailable" ? null : result;
       access = renewed?.access_token;
+      if (result === "unavailable" && PRICED_PATHS.has(path)) return errorResponse(503, "unavailable", "session service unavailable");
+      if (!renewed && PRICED_PATHS.has(path)) {
+        // K-105: fiyat oturuma bağlıdır. Oturum açılamadıysa sessizce euro dönülmez; çerez silinir, istemci bir kez
+        // yeniden dener ve oturumsuz (euro) fiyatı açıkça alır.
+        const res = errorResponse(401, "unauthorized", "session expired");
+        clearTokens(req, res);
+        return res;
+      }
     }
 
     let upstream = await callApi(req, target, body, access);
     if (upstream.status === 401 && refreshToken && !renewed) {
-      renewed = await refresh(req, refreshToken);
+      const result = await refresh(req, refreshToken);
+      renewed = result === "unavailable" ? null : result;
       if (renewed) upstream = await callApi(req, target, body, renewed.access_token);
     }
 
     const res = await relay(upstream);
-    if (path === "auth/logout" || (path === "auth/logout-all" && upstream.ok) || (upstream.status === 401 && refreshToken)) {
+    if (path === "auth/logout" || (path === "auth/logout-all" && upstream.ok) || (upstream.status === 401 && (refreshToken || access))) {
       clearTokens(req, res);
     } else if (renewed) {
       setTokens(req, res, renewed);

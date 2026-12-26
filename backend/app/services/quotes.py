@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import pricing
 from app.config import get_settings
-from app.currency import convert_eur_price, currency_for_country
+from app.currency import convert_eur_price
 from app.errors import DomainError, NotFound, ServiceUnavailable, TooManyRequests
 from app.models import (
     DailyRate,
@@ -49,7 +49,7 @@ class QuoteInput:
     return_pickup_at: datetime | None
     passenger_count: int
     luggage_count: int
-    country_code: str | None
+    currency: Currency = Currency.EUR  # K-105: çağıran, müşterinin telefonundan belirler
     with_guarantee: bool = False
 
 
@@ -213,6 +213,34 @@ def _convert(amount_eur: Decimal, currency: Currency, rate: ExchangeRate | None,
     return convert_eur_price(amount_eur, currency, rate.rate if rate else None, step)
 
 
+@dataclass(frozen=True)
+class LegQuote:
+    pickup_region: Region
+    dropoff_region: Region
+    distance_km: Decimal
+    duration_minutes: int
+    price: Decimal
+
+
+def quote_leg(db: Session, vt: VehicleType, pickup: Place, dropoff: Place, currency: Currency, *,
+              router: RoutingProvider, now: datetime) -> LegQuote:
+    """K-103: tek yolculuğun güncel tek yön fiyatı ve mesafesi (personel değişikliği; ön süre denetlenmez)."""
+    pickup_region, dropoff_region = _region(db, pickup.region_id), _region(db, dropoff.region_id)
+    origin, destination = _point(pickup, pickup_region), _point(dropoff, dropoff_region)
+    if haversine_km(origin, destination) < SAME_PLACE_KM:
+        raise DomainError("alış ve bırakış noktası aynı olamaz", code="same_place")
+    route = _price_route(router, origin, destination)
+    rule = active_pricing_rule(db, vt.id, now)
+    eur = pricing.quote_legs([route.distance_km], pricing.PricingRule(
+        base_price_per_km=rule.base_price_per_km, minimum_price=rule.minimum_price,
+        rounding_step=rule.rounding_step, vehicle_multiplier=vt.price_multiplier)).total
+    rate = latest_exchange_rate(db, now) if currency is Currency.TRY else None
+    if currency is Currency.TRY and rate is None:
+        raise ServiceUnavailable("TRY kuru tanımlı değil")
+    price = _convert(eur, currency, rate, Decimal(str(system_settings.get(db, "try_rounding_step"))))
+    return LegQuote(pickup_region, dropoff_region, route.distance_km, route.duration_minutes, price)
+
+
 def build_quote(
     db: Session, req: QuoteInput, *, router: RoutingProvider, now: datetime
 ) -> Quote:
@@ -255,7 +283,7 @@ def build_quote(
     )
     legs_eur = pricing.quote_legs([r.distance_km for r in routes], domain_rule, domain_discount)
 
-    currency = currency_for_country(req.country_code)
+    currency = req.currency
     rate = latest_exchange_rate(db, now) if currency is Currency.TRY else None
     if currency is Currency.TRY and rate is None:
         raise ServiceUnavailable("TRY kuru tanımlı değil")

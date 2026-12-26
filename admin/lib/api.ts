@@ -88,6 +88,7 @@ export function errorMessage(e: unknown): string {
         .join("; ");
     }
     if (e.code === "wrong_password") return "Mevcut (geçici) parola hatalı.";
+    if (e.code === "temp_password_expired") return "Geçici parolanın süresi doldu. Yöneticiden yeni parola isteyin.";
     if (e.code === "same_password") return "Yeni parola eskisiyle aynı olamaz.";
     if (e.status === 403) return "Bu işlem için yetkiniz yok.";
     return e.message;

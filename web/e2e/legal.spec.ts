@@ -20,14 +20,14 @@ test.beforeAll(async ({ browser }, info) =>
 
 type Legal = typeof tr.legal;
 const PAGES = [
-  { slug: "cancellation", name: "legal cancellation", key: "cancellation", keys: ["intro", "tier1", "tier2", "tier3", "guarantee", "process", "noShow", "howTo"] },
+  { slug: "cancellation", name: "legal cancellation", key: "cancellation", keys: ["intro", "standardTitle", "standard", "tier1", "tier2", "tier3", "plusTitle", "plus", "specialTitle", "eachTrip", "ourCancel", "flightCancel", "changes", "noShow", "hotel", "guarantee", "coupon", "processTitle", "process", "howTo"] },
   {
     slug: "privacy",
     name: "legal privacy",
     key: "privacy",
-    keys: ["controller", "dataTitle", "data", "purposeTitle", "purpose", "transferTitle", "transfer", "retentionTitle", "retention", "rightsTitle", "rights"],
+    keys: ["controller", "dataTitle", "data", "method", "identity", "location", "purposeTitle", "purpose", "transferTitle", "transfer", "ministry", "hotel", "abroad", "retentionTitle", "retention", "device", "driversTitle", "drivers", "partners", "rightsTitle", "rights"],
   },
-  { slug: "distance-sales", name: "legal distance sales", key: "distanceSales", keys: ["seller", "service", "price", "performance", "withdrawal", "complaints"] },
+  { slug: "distance-sales", name: "legal distance sales", key: "distanceSales", keys: ["seller", "service", "price", "extra", "documents", "performance", "withdrawal", "complaints"] },
   { slug: "cookies", name: "legal cookies", key: "cookies", keys: ["text", "list"] },
 ] as const;
 
@@ -38,6 +38,8 @@ function expected(slug: string, key: keyof Legal, k: string): string {
     address: company.address,
     email: slug === "privacy" ? company.kvkkEmail : company.email,
     tursab: company.tursabNo,
+    phone: company.phone,
+    mersis: company.mersis,
   };
   const raw = (tr.legal[key] as Record<string, string>)[k];
   return raw.replace(/\{(\w+)\}/g, (_, v: string) => values[v]);
@@ -92,7 +94,7 @@ for (const p of PAGES) {
 test("tiers text matches K-14 exactly", async ({ page }) => {
   await page.goto("/tr/legal/cancellation");
   // Üç kademe ayrı bir liste olarak okunur; metin mesajlarla birebir ve sıra değişmez.
-  const list = page.locator("article.legal").getByRole("list");
+  const list = page.locator("article.legal").getByRole("list").filter({ hasText: tr.legal.cancellation.tier1 });
   await expect(list).toHaveCount(1);
   const items = list.getByRole("listitem");
   await expect(items).toHaveText([tr.legal.cancellation.tier1, tr.legal.cancellation.tier2, tr.legal.cancellation.tier3]);
@@ -109,7 +111,7 @@ test("privacy has a section index with working anchors", async ({ page }) => {
   await page.goto("/tr/legal/privacy");
   const toc = page.getByRole("navigation", { name: tr.legal.privacy.title });
   await expect(toc).toBeVisible();
-  const titles = ["dataTitle", "purposeTitle", "transferTitle", "retentionTitle", "rightsTitle"] as const;
+  const titles = ["dataTitle", "purposeTitle", "transferTitle", "retentionTitle", "driversTitle", "rightsTitle"] as const;
   await expect(toc.getByRole("link")).toHaveText(titles.map((k) => tr.legal.privacy[k]));
   await toc.getByRole("link", { name: tr.legal.privacy.retentionTitle }).click();
   await expect(page).toHaveURL(/#retention$/);

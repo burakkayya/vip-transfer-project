@@ -16,14 +16,14 @@ from sqlalchemy import select
 
 from app import commission
 from app.api.deps import CurrentCustomer, CurrentDriver, DbSession, Now
-from app.api.driver import TripOut, _trip_out, approach_route
+from app.api.driver import TripOut, _trip_out, approach_route, masked_name, passenger_hidden
 from app.api.customer import _own_booking
 from app.api.schemas import BookingOut, MoneyStr
 from app.errors import NotFound
 from app.models import BookingLeg, DispatchOffer, TripMessage, TripUpdate
 from app.models.enums import BookingType, LegStatus, OfferStatus
 from app.providers.routing import Point, haversine_km
-from app.services import dispatch, eta, live_location, messages, notifications, route_line
+from app.services import cash, dispatch, eta, live_location, messages, notifications, route_line
 
 driver_router = APIRouter(prefix="/driver", tags=["driver"])
 customer_router = APIRouter(prefix="/me", tags=["customer"])
@@ -58,6 +58,7 @@ class JobOut(BaseModel):
     driver_amount: MoneyStr
     # Sürücüye nakit işte yolcudan alınacak tutar; değilse None.
     cash_to_collect: MoneyStr | None = None
+    payment_plan: str = "full"
     currency: str
     # Sürücünün konumu verildiyse alış bölgesine kuş uçuşu uzaklık (km, 0.1 hassasiyet).
     pickup_distance_km: Decimal | None = None
@@ -70,6 +71,8 @@ class JobOut(BaseModel):
     # K-81: günlük kiralamada kimseye atanmamış gün sayısı ve o günlerin toplam kazancı ("bütün günleri kabul et").
     open_days: int | None = None
     open_days_amount: MoneyStr | None = None
+    # K-95: nakdi ilk gün alınan günlük kiralamada günler tek tek alınamaz.
+    all_days_only: bool = False
 
 
 def _job_out(db, leg: BookingLeg, driver, *, at: Point | None, detail: bool, now: datetime) -> JobOut:
@@ -108,12 +111,14 @@ def _job_out(db, leg: BookingLeg, driver, *, at: Point | None, detail: bool, now
         distance_km=leg.distance_km,
         duration_minutes=leg.duration_minutes,
         driver_amount=commission.leg_split(leg).net,
-        cash_to_collect=b.total_amount if b.cash_by_driver else None,
+        cash_to_collect=cash.to_collect(leg),
+        payment_plan=b.payment_plan,
         currency=b.currency.value,
         pickup_distance_km=distance,
         offer_expires_at=offer.expires_at if offer else None,
         preview_polyline=route_line.preview_polyline(leg) if detail else None,
         service_type=b.service_type.value,
+        all_days_only=cash.single_driver_required(b) and len(b.legs) > 1,
         **_open_days(db, leg, driver),
     )
 
@@ -269,8 +274,10 @@ def _msg_out(m: TripMessage) -> MessageOut:
 
 
 @driver_router.get("/trips/{leg_id}/messages", response_model=ChatOut)
-def driver_chat(leg_id: uuid.UUID, driver: CurrentDriver, db: DbSession):
+def driver_chat(leg_id: uuid.UUID, driver: CurrentDriver, db: DbSession, now: Now):
     leg = _own_leg(db, driver, leg_id)
+    if passenger_hidden(leg, now):  # K-106: yazışmada oda, adres ve ad geçebilir
+        return ChatOut(open=False, unread=0, other_name=masked_name(leg.booking.passenger_name), messages=[])
     return _chat(db, leg, "driver", leg.booking.passenger_name.split()[0])
 
 

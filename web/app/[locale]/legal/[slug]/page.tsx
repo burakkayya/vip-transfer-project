@@ -5,18 +5,22 @@ import { company } from "@/lib/site";
 
 // Metinler hukukçu onayından geçmeli (yasal_ve_guvenlik.md). Sürüm, onay kaydındaki sürümle aynı tutulur.
 const PAGES = {
-  cancellation: { key: "cancellation", version: "1.0", paragraphs: ["intro", "tier1", "tier2", "tier3", "guarantee", "process", "noShow", "howTo"] },
+  cancellation: {
+    key: "cancellation",
+    version: "1.1",
+    paragraphs: ["intro", "standardTitle", "standard", "tier1", "tier2", "tier3", "plusTitle", "plus", "specialTitle", "eachTrip", "ourCancel", "flightCancel", "changes", "noShow", "hotel", "guarantee", "coupon", "processTitle", "process", "howTo"],
+  },
   privacy: {
     key: "privacy",
-    version: "1.0",
-    paragraphs: ["controller", "dataTitle", "data", "purposeTitle", "purpose", "transferTitle", "transfer", "retentionTitle", "retention", "rightsTitle", "rights"],
+    version: "1.2",
+    paragraphs: ["controller", "dataTitle", "data", "method", "identity", "location", "purposeTitle", "purpose", "transferTitle", "transfer", "ministry", "hotel", "abroad", "retentionTitle", "retention", "device", "driversTitle", "drivers", "partners", "rightsTitle", "rights"],
   },
   "distance-sales": {
     key: "distanceSales",
-    version: "1.0",
-    paragraphs: ["seller", "service", "price", "performance", "withdrawal", "complaints"],
+    version: "1.2",
+    paragraphs: ["seller", "service", "price", "extra", "documents", "performance", "withdrawal", "complaints"],
   },
-  cookies: { key: "cookies", version: "1.0", paragraphs: ["text", "list"] },
+  cookies: { key: "cookies", version: "1.2", paragraphs: ["text", "list"] },
 } as const;
 
 type Slug = keyof typeof PAGES;
@@ -59,6 +63,8 @@ export default async function LegalPage({ params }: Props) {
     address: company.address,
     email: slug === "privacy" ? company.kvkkEmail : company.email,
     tursab: company.tursabNo,
+    phone: company.phone,
+    mersis: company.mersis,
   };
   const sections = page.paragraphs.filter((p) => p.endsWith("Title"));
 

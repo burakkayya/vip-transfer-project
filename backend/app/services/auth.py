@@ -24,7 +24,7 @@ from app.security import tokens
 from app.security.crypto import blind_index, normalize_email
 from app.security.passwords import hash_password, verify_password
 from app.services import audit
-from app.currency import currency_for_country
+from app.currency import currency_for_phone
 
 TOTP_ISSUER = "getawaytransfers.com"
 
@@ -88,12 +88,13 @@ def issue_session(
     db: Session, user: User, *, device_info: str | None, ip: str | None, lifetime_days: int | None = None
 ) -> TokenPair:
     s = get_settings()
-    refresh = tokens.new_refresh_token()
+    session_id = uuid.uuid4()
+    refresh = tokens.new_refresh_token(session_id)
     # AUTH-08: personel oturumu mutlak 12 saat (yenileme uzatmaz); müşteri ve sürücü jwt_refresh_days.
-    lifetime = (timedelta(hours=s.staff_session_hours) if user.kind is UserKind.STAFF
+    lifetime = (timedelta(hours=s.staff_session_hours) if user.kind in (UserKind.STAFF, UserKind.PARTNER)
                 else timedelta(days=lifetime_days or s.jwt_refresh_days))
     session = AuthSession(
-        id=uuid.uuid4(),
+        id=session_id,
         user_id=user.id,
         refresh_token_hash=tokens.hash_refresh_token(refresh),
         device_info=clean_header_value(device_info, _DEVICE_INFO_MAX),
@@ -109,13 +110,19 @@ def issue_session(
     )
 
 
-def _handle_refresh_reuse(db: Session, token_hash: str, ip: str | None) -> None:
+def _handle_refresh_reuse(db: Session, refresh_token: str, ip: str | None) -> None:
     """AUTH-08: döndürülmüş (eski) jeton tekrar geldi. Tolerans penceresi dışındaysa jeton çalınmış
     sayılır: oturum ailesi (aynı oturum satırı, tüm rotasyonları) iptal edilir ve denetim kaydı yazılır.
-    Çağıran, Unauthorized yükseltmeden önce commit etmelidir."""
+    Çağıran, Unauthorized yükseltmeden önce commit etmelidir.
+
+    SEC-AUTH-9: jeton bir önceki nesilden de eskiyse oturumu imzasından bulunur (hırsız birkaç kez yenilemiş olsa
+    da asıl cihazın eski jetonu gelince oturum kapanır)."""
     session = db.scalar(
-        select(AuthSession).where(AuthSession.previous_refresh_hash == token_hash).with_for_update(of=AuthSession)
+        select(AuthSession).where(AuthSession.previous_refresh_hash == tokens.hash_refresh_token(refresh_token))
+        .with_for_update(of=AuthSession)
     )
+    if session is None and (session_id := tokens.refresh_token_session(refresh_token)) is not None:
+        session = db.scalar(select(AuthSession).where(AuthSession.id == session_id).with_for_update(of=AuthSession))
     if session is None or session.revoked_at is not None:
         return
     now = _now()
@@ -138,13 +145,13 @@ def refresh_session(db: Session, refresh_token: str, *, ip: str | None = None) -
         .with_for_update(of=AuthSession)
     )
     if session is None:
-        _handle_refresh_reuse(db, token_hash, ip)
+        _handle_refresh_reuse(db, refresh_token, ip)
         raise Unauthorized("oturum geçersiz")
     if session.revoked_at or session.expires_at <= _now():
         raise Unauthorized("oturum geçersiz")
     if session.user.status is not UserStatus.ACTIVE:
         raise Unauthorized("hesap pasif")
-    new_refresh = tokens.new_refresh_token()
+    new_refresh = tokens.new_refresh_token(session.id)
     session.previous_refresh_hash = token_hash
     session.rotated_at = _now()
     session.refresh_token_hash = tokens.hash_refresh_token(new_refresh)
@@ -219,13 +226,14 @@ def get_or_create_customer(
             user_id=user.id,
             country_code=country,
             locale=locale,
-            currency=currency_for_country(country),
+            currency=currency_for_phone(phone),
             verified_at=_now(),
         )
         db.add(customer)
         db.flush()
     if customer.deleted_at is not None:
         raise Forbidden("hesap silinmiş")
+    customer.currency = currency_for_phone(phone)  # K-105'ten önce ülke seçiminden yazılmış kayıtlar düzelir
     if customer.verified_at is None:
         # Admin'in eklediği müşteri (K-54) telefonunu ilk SMS kodu girişinde doğrular.
         customer.verified_at = _now()
@@ -262,7 +270,7 @@ def create_customer_by_staff(
         email=email,
         country_code=country,
         locale=locale,
-        currency=currency_for_country(country),
+        currency=currency_for_phone(phone),
         verified_at=None,
     )
     db.add(customer)
@@ -311,6 +319,7 @@ def create_staff_user(
         password_hash=hash_password(password),
         roles=role_rows,
         must_change_password=must_change_password,
+        temp_password_expires_at=temp_password_expiry() if must_change_password else None,
     )
     db.add(user)
     db.flush()
@@ -324,6 +333,28 @@ def create_staff_user(
         ip=ip,
     )
     return user
+
+
+def temp_password_expiry() -> datetime:
+    """SEC-WEB-1: başkasının belirlediği geçici parola bu andan sonra girişte kabul edilmez."""
+    return _now() + timedelta(days=get_settings().temp_password_days)
+
+
+def set_temp_password(db: Session, user: User, password: str) -> None:
+    """Yeni geçici parola (personel ve otel hesabı): kilit kalkar, açık oturumlar kapanır, ilk girişte değiştirilir."""
+    user.password_hash = hash_password(password)
+    user.must_change_password = True
+    user.temp_password_expires_at = temp_password_expiry()
+    user.failed_login_count, user.failed_login_started_at, user.locked_until = 0, None, None
+    user.mfa_jti = None  # eski parolayla başlatılmış 2FA adımı tamamlanamaz
+    revoke_all_sessions(db, user.id)
+    try:  # IP kilidi: eski parolayı deneyip kilitlenen kişi yeni parolayla 15 dakika beklemesin
+        r = _login_redis()
+        for kind in ("fail", "lock"):
+            for key in r.scan_iter(f"staff_login:{kind}:{user.id}:*", count=1000):
+                r.delete(key)
+    except redis.RedisError:
+        logger.warning("staff login lock could not be cleared")
 
 
 def change_staff_password(db: Session, user: User, current: str, new: str, ip: str | None) -> None:
@@ -341,7 +372,8 @@ def change_staff_password(db: Session, user: User, current: str, new: str, ip: s
         raise Forbidden("yeni parola eskisiyle aynı olamaz", code="same_password")
     user.password_hash = hash_password(new)
     user.must_change_password = False
-    audit.record(db, actor_id=user.id, action="staff_user.change_password", entity_type="user",
+    user.temp_password_expires_at = None
+    audit.record(db, actor_id=user.id, action=f"{user.kind.value}_user.change_password", entity_type="user",
                  entity_id=user.id, ip=ip)
 
 
@@ -352,7 +384,7 @@ class StaffLoginStep:
     provisioning_uri: str | None = None
 
 
-_LOGIN_FAILED = "e-posta veya parola hatalı"
+LOGIN_FAILED = "e-posta veya parola hatalı"
 _MFA_SESSION_INVALID = "doğrulama oturumu geçersiz, tekrar giriş yapın"
 
 
@@ -411,7 +443,7 @@ def _lock_ip(user_id: uuid.UUID, ip: str | None) -> bool:
         return False
 
 
-def _clear_ip_failures(user_id: uuid.UUID, ip: str | None) -> None:
+def clear_ip_failures(user_id: uuid.UUID, ip: str | None) -> None:
     try:
         _login_redis().delete(_ip_keys(user_id, ip)[0])
     except redis.RedisError:
@@ -429,13 +461,14 @@ def _register_failure(db: Session, user: User, now: datetime, ip: str | None, *,
         user.failed_login_started_at = now
     user.failed_login_count = (user.failed_login_count or 0) + 1
     ip_failures = _bump_ip_failures(user.id, ip)
-    action = {"password": "staff.login_failed", "password_change": "staff.password_change_failed"}.get(
-        stage, "staff.2fa_failed")
+    prefix = user.kind.value  # staff ya da partner (K-96)
+    action = prefix + {"password": ".login_failed", "password_change": ".password_change_failed"}.get(
+        stage, ".2fa_failed")
     audit.record(db, actor_id=user.id, action=action, entity_type="user", entity_id=user.id,
                  changes={"failures": user.failed_login_count, "ip_failures": ip_failures}, ip=ip)
     account_limit = s.staff_login_account_max_failures if ip_failures is not None else s.staff_login_max_failures
     if user.failed_login_count >= account_limit:
-        audit.record(db, actor_id=user.id, action="staff.locked", entity_type="user", entity_id=user.id,
+        audit.record(db, actor_id=user.id, action=f"{prefix}.locked", entity_type="user", entity_id=user.id,
                      changes={"failures": user.failed_login_count, "minutes": s.staff_lockout_minutes,
                               "stage": stage, "scope": "account"}, ip=ip)
         user.locked_until = now + timedelta(minutes=s.staff_lockout_minutes)
@@ -443,10 +476,10 @@ def _register_failure(db: Session, user: User, now: datetime, ip: str | None, *,
         user.failed_login_started_at = None
         user.mfa_jti = None
         user.mfa_attempts = 0
-        _clear_ip_failures(user.id, ip)
+        clear_ip_failures(user.id, ip)
         return
     if ip_failures is not None and ip_failures >= s.staff_login_max_failures and _lock_ip(user.id, ip):
-        audit.record(db, actor_id=user.id, action="staff.locked", entity_type="user", entity_id=user.id,
+        audit.record(db, actor_id=user.id, action=f"{prefix}.locked", entity_type="user", entity_id=user.id,
                      changes={"failures": ip_failures, "minutes": s.staff_lockout_minutes,
                               "stage": stage, "scope": "ip"}, ip=ip)
         if stage != "password":
@@ -466,41 +499,54 @@ def _match_totp_step(secret: str, code: str, now: datetime) -> int | None:
     return matched
 
 
-def staff_login(db: Session, email: str, password: str, ip: str | None) -> StaffLoginStep:
+def password_step(db: Session, kind: UserKind, email: str, password: str, ip: str | None) -> User:
+    """E-posta ve parola denetimi (personel ve otel paneli, K-96); kaba kuvvet sayaçları burada işler."""
     now = _now()
+    prefix = kind.value
     email = normalize_email(email)
     # REV-A-4: argon2 (yavaş) satır kilidi DIŞINDA çalışır; aksi halde paralel denemeler satır kilidinde
     # kuyruk oluşturup hesabın girişini (ve bağlantı havuzunu) kilitler.
     candidate = db.scalar(
-        select(User).where(User.kind == UserKind.STAFF, User.email_hash == blind_index(email))
+        select(User).where(User.kind == kind, User.email_hash == blind_index(email))
     )
     checked_hash = candidate.password_hash if candidate else None
     # Parola her durumda doğrulanır; hesap yoksa sahte özet hesaplanır (kilitli/olmayan hesap yanıt
     # süresinden ayırt edilmesin).
     ok = verify_password(checked_hash, password)
     if candidate is None:
-        audit.record(db, actor_id=None, action="staff.login_failed", entity_type="user", entity_id=None, ip=ip)
-        raise Unauthorized(_LOGIN_FAILED)
+        audit.record(db, actor_id=None, action=f"{prefix}.login_failed", entity_type="user", entity_id=None, ip=ip)
+        raise Unauthorized(LOGIN_FAILED)
     # Sayaç güncellemesi için kısa satır kilidi: paralel denemeler sayacı atlatamasın.
     user = db.scalar(
         select(User).where(User.id == candidate.id).with_for_update(of=User)
         .execution_options(populate_existing=True)
     )
     if user is None:
-        audit.record(db, actor_id=None, action="staff.login_failed", entity_type="user", entity_id=None, ip=ip)
-        raise Unauthorized(_LOGIN_FAILED)
+        audit.record(db, actor_id=None, action=f"{prefix}.login_failed", entity_type="user", entity_id=None, ip=ip)
+        raise Unauthorized(LOGIN_FAILED)
     if user.password_hash != checked_hash:
         ok = False  # doğrulama ile kilit arasında parola değişti: eski parola kabul edilmez
     account_locked = _is_locked(user, now)
     if account_locked or _ip_locked(user.id, ip):
         # Kullanıcı numaralandırması olmasın: yanıt yanlış parola ile aynı.
-        audit.record(db, actor_id=user.id, action="staff.login_blocked", entity_type="user",
+        audit.record(db, actor_id=user.id, action=f"{prefix}.login_blocked", entity_type="user",
                      entity_id=user.id,
                      changes={"reason": "locked", "scope": "account" if account_locked else "ip"}, ip=ip)
-        raise Unauthorized(_LOGIN_FAILED)
+        raise Unauthorized(LOGIN_FAILED)
     if not ok or user.status is not UserStatus.ACTIVE:
         _register_failure(db, user, now, ip, stage="password")
-        raise Unauthorized(_LOGIN_FAILED)
+        raise Unauthorized(LOGIN_FAILED)
+    if user.must_change_password and user.temp_password_expires_at and user.temp_password_expires_at <= now:
+        # Parola doğru olduğu için durum açıkça söylenir (hesap yoklamaya yaramaz).
+        audit.record(db, actor_id=user.id, action=f"{prefix}.login_blocked", entity_type="user", entity_id=user.id,
+                     changes={"reason": "temp_password_expired"}, ip=ip)
+        raise Unauthorized("geçici parolanın süresi doldu, yöneticinizden yeni parola isteyin",
+                           code="temp_password_expired")
+    return user
+
+
+def staff_login(db: Session, email: str, password: str, ip: str | None) -> StaffLoginStep:
+    user = password_step(db, UserKind.STAFF, email, password, ip)
     # Yalnızca son verilen jeton geçerli; öncekiler ve kalan deneme hakları iptal.
     user.mfa_jti = uuid.uuid4()
     user.mfa_attempts = 0
@@ -510,7 +556,7 @@ def staff_login(db: Session, email: str, password: str, ip: str | None) -> Staff
     # girişte (ör. parolayı ele geçiren biri tarafından) görülen sır geçersiz olur.
     user.two_factor_secret = pyotp.random_base32()
     user.totp_last_step = None
-    uri = pyotp.TOTP(user.two_factor_secret).provisioning_uri(name=email, issuer_name=TOTP_ISSUER)
+    uri = pyotp.TOTP(user.two_factor_secret).provisioning_uri(name=user.email, issuer_name=TOTP_ISSUER)
     return StaffLoginStep(
         tokens.create_mfa_token(user.id, "mfa_setup", user.mfa_jti), setup_required=True, provisioning_uri=uri
     )
@@ -566,7 +612,7 @@ def staff_verify_2fa(
     user.failed_login_count = 0
     user.failed_login_started_at = None
     user.locked_until = None
-    _clear_ip_failures(user.id, ip)
+    clear_ip_failures(user.id, ip)
     if not user.two_factor_enabled:
         user.two_factor_enabled = True
         audit.record(db, actor_id=user.id, action="staff.2fa_enabled", entity_type="user",

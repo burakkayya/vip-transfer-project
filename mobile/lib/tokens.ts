@@ -21,6 +21,7 @@ export const palette = {
   champagneSoft: "#f5eee2",
   pineGreenOnDark: "#7fd3a4",
   signalRedOnDark: "#ff6b5e",
+  champagneBrassOnDark: "#cdab78",
 } as const;
 
 export type PaletteKey = keyof typeof palette;

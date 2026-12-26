@@ -104,7 +104,7 @@ export default async function Home({ params }: Props) {
             {SERVICES.map((s, n) => (
               <Reveal key={s.key} delay={n * 0.08}>
                 <Link href={s.to} className="service">
-                  <Image src={s.image} alt="" fill sizes={SERVICE_SIZES[n]} />
+                  <Image src={s.image} alt="" fill quality={90} sizes={SERVICE_SIZES[n]} />
                   <div className="service-body">
                     <h3>{t(`${s.key}Title`)}</h3>
                     <p>{t(`${s.key}Text`)}</p>
@@ -177,7 +177,7 @@ export default async function Home({ params }: Props) {
             <span className="glow" aria-hidden />
             <span className="road" aria-hidden />
             <div className="drive-car">
-              <Image src="/images/vito-side.webp" alt={t("groupImageAlt")} width={870} height={346} sizes="(max-width: 960px) 90vw, 660px" />
+              <Image src="/images/vito-side.webp" alt={t("groupImageAlt")} width={870} height={346} quality={90} sizes="(max-width: 960px) 90vw, 660px" />
             </div>
           </InView>
         </section>

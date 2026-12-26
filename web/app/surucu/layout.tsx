@@ -19,7 +19,7 @@ export const viewport: Viewport = { themeColor: "#ffffff" };
 export const metadata: Metadata = {
   title: { default: "Sürücü paneli · Getaway Transfers", template: "%s · Getaway sürücü paneli" },
   description: "Getaway Transfers sürücüleri için başvuru, hakediş dökümü, belgeler ve hesap.",
-  icons: { icon: "/icon.svg" },
+  icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
   robots: { index: false, follow: false },
 };
 
@@ -28,7 +28,7 @@ export default function DriverLayout({ children }: { children: React.ReactNode }
   return (
     <html lang="tr" className={sans.variable}>
       <body className="dp">
-        <ErrorReporter />
+        <ErrorReporter base="/bff/driver/" />
         <header className="header dp-header">
           <div className="container header-inner">
             <Link href="/" className="brand-link" aria-label="Getaway Transfers sürücü paneli">

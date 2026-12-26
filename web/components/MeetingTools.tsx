@@ -6,15 +6,16 @@
  */
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { languageName } from "@/lib/languageNames";
 import { regionName } from "@/lib/regions";
 import { api } from "@/lib/api";
 import { TIP_KEY, isUnauthorized, session } from "@/lib/booking";
 import { money } from "@/lib/format";
 import { useApiError } from "@/lib/hooks";
-import type { Booking, BookingLeg, DriverBrief, MeetingGuide, Rating, ShareLink } from "@/lib/types";
+import type { Booking, BookingLeg, DriverBrief, DriverLocation, MeetingGuide, MeetingGuideEntry, Rating, ShareLink } from "@/lib/types";
 import Icon from "./Icon";
+import RouteMap from "./RouteMap";
 import { useSessionExpired } from "./RequireLogin";
 
 const PRE_PICKUP = new Set(["atandi", "yolda", "vardi"]);
@@ -63,7 +64,8 @@ export function PassengerStatus(props: { code: string; leg: BookingLeg; onChange
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const current = props.leg.passenger_status;
-  const currentIdx = current ? PASSENGER_STEPS.indexOf(current as (typeof PASSENGER_STEPS)[number]) : -1;
+  // K-97: "noktada" üç adımın da ötesidir.
+  const currentIdx = current === "noktada" ? PASSENGER_STEPS.length - 1 : current ? PASSENGER_STEPS.indexOf(current as (typeof PASSENGER_STEPS)[number]) : -1;
 
   async function send(status: string) {
     if (busy) return;
@@ -110,12 +112,92 @@ export function PassengerStatus(props: { code: string; leg: BookingLeg; onChange
   );
 }
 
-/** Havalimanı buluşma rehberi: terminal sekmeleri, fotoğraflı adımlar. */
-export function MeetingGuidePanel(props: { code: string; photoBase: string }) {
+/** K-97 buluşma noktası: harita, yol tarifi ve "Buluşma noktasındayım". Yolcunun kendi konumu istenmez. */
+function MeetingPoint(props: {
+  code: string;
+  point: NonNullable<MeetingGuideEntry["point"]>;
+  leg: BookingLeg;
+  driver: DriverLocation | null;
+  onStatus: (status: string) => void;
+}) {
+  const t = useTranslations("meet");
+  const tb = useTranslations("bookings");
+  const errorText = useApiError();
+  const sessionExpired = useSessionExpired();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { point, driver } = props;
+  const here = props.leg.passenger_status === "noktada";
+  const at = useMemo(() => ({ lat: Number(point.lat), lng: Number(point.lng), label: point.label }), [point]);
+  const name = props.leg.driver?.first_name ?? "";
+  const driverAt = useMemo(
+    () => (driver ? { lat: driver.lat, lng: driver.lng, label: name } : null),
+    [driver, name],
+  );
+  const labels = useMemo(
+    () => ({ from: t("pointTitle"), to: t("pointDriver"), label: `${t("pointTitle")}: ${point.label}` }),
+    [t, point.label],
+  );
+
+  async function arrived() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ passenger_status: string }>(`me/bookings/${props.code}/passenger-status`, { body: { status: "noktada" } });
+      props.onStatus(r.passenger_status);
+    } catch (e) {
+      if (isUnauthorized(e)) sessionExpired();
+      else setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="meeting-point stack-sm">
+      <p className="meeting-point-name">
+        <span className="muted">{t("pointTitle")}</span>
+        <strong>{point.label}</strong>
+      </p>
+      <RouteMap from={at} to={driverAt} points={labels} />
+      <div className="meeting-point-actions">
+        {props.leg.driver && showPassengerStatus(props.leg) && !here && (
+          <button className="btn primary" type="button" aria-disabled={busy || undefined} onClick={() => void arrived()}>
+            {busy ? t("statusSending") : t("pointHere")}
+          </button>
+        )}
+        <a className="btn outline" target="_blank" rel="noreferrer"
+          href={`https://www.google.com/maps/dir/?api=1&destination=${point.lat},${point.lng}&travelmode=walking`}>
+          <Icon name="route" size={18} /> {t("pointWalk")}
+          <span className="sr-only"> ({tb("newTab")})</span>
+        </a>
+      </div>
+      <p className="hint" role="status">{here ? t("pointSent") : ""}</p>
+      {error && (
+        <p className="alert error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Havalimanı buluşma rehberi: terminal sekmeleri, buluşma noktası (K-97), fotoğraflı adımlar. */
+export function MeetingGuidePanel(props: {
+  code: string;
+  photoBase: string;
+  leg: BookingLeg;
+  driver: DriverLocation | null;
+  onStatus: (status: string) => void;
+}) {
   const t = useTranslations("meet");
   const locale = useLocale();
   const [data, setData] = useState<MeetingGuide | null>(null);
-  const [open, setOpen] = useState(false);
+  // Uçak inince ya da yolcu durum bildirince rehber kendiliğinden açılır; kullanıcı kapatırsa kapalı kalır.
+  const landed = Boolean(props.leg.passenger_status) || props.leg.flight?.status === "indi";
+  const [choice, setOpen] = useState<boolean | null>(null);
+  const open = choice ?? landed;
   const [tab, setTab] = useState(0);
 
   useEffect(() => {
@@ -128,7 +210,7 @@ export function MeetingGuidePanel(props: { code: string; photoBase: string }) {
   const guide = data?.guides[tab];
   return (
     <div className="meeting-guide">
-      <button className="btn outline" type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <button className="btn outline" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="route" size={18} /> {t("guideButton")}
       </button>
       {open && (
@@ -144,6 +226,9 @@ export function MeetingGuidePanel(props: { code: string; photoBase: string }) {
                 </button>
               ))}
             </div>
+          )}
+          {guide?.point && (
+            <MeetingPoint key={guide.id} code={props.code} point={guide.point} leg={props.leg} driver={props.driver} onStatus={props.onStatus} />
           )}
           {guide && (
             <ol className="guide-steps">

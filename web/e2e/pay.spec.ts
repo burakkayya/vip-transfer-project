@@ -460,7 +460,7 @@ for (const [status, code] of [
 test("large TRY amount fits on one line at 360px", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "genişlik testte ayarlanır; tek projede yeter");
   const code = await bookingAwaitingPayment(page);
-  await mockBooking(page, code, () => ({ total_amount: "12345.00", currency: "TRY" }));
+  await mockBooking(page, code, () => ({ total_amount: "12345.00", card_amount: "12345.00", currency: "TRY" }));
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(`/tr/bookings/${code}/pay`);
   const amount = panel(page).locator(".pay-amount");

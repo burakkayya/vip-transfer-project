@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
+from app import packages
 from app.api.admin.common import Page, page
 from app.api.deps import AdminOnly, ClientIp, DbSession, FinanceStaff, Now
 from app.csv_safe import csv_safe
@@ -320,22 +321,24 @@ class ReceivableCancelIn(BaseModel):
 def cancel_receivable(receivable_id: uuid.UUID, body: ReceivableCancelIn, staff: FinanceStaff, db: DbSession,
                       ip: ClientIp, now: Now):
     """Nakit alınmadıysa (yolcu ödemeden ayrıldı, kısmi ödeme vb.) alacak gerekçeyle iptal edilir; bitişte açılan
-    sürücüye nakit ödeme kaydı iade edildi sayılır ve bekleyen fatura iptal edilir (muhasebe gerekirse elle düzeltir)."""
+    sürücüye nakit ödeme kaydı iade edildi sayılır ve bekleyen fatura iptal edilir (muhasebe gerekirse elle düzeltir).
+    Standart pakette yalnızca alacak kapanır: fatura kartla ödenen kaporanındır, nakit kaydı bütün günleri kapsar."""
     r = db.get(DriverReceivable, receivable_id, with_for_update=True)
     if r is None:
         raise NotFound("kayıt bulunamadı")
     if r.status is not ReceivableStatus.OPEN:
         raise Conflict("bu kayıt açık değil", code="receivable_not_open")
     leg = db.get(BookingLeg, r.booking_leg_id)
-    payment = db.scalar(select(Payment).where(Payment.booking_id == leg.booking_id,
-                                              Payment.manual_method == ManualPaymentMethod.DRIVER_CASH,
-                                              Payment.status == PaymentStatus.PAID).with_for_update())
-    if payment is not None:
-        payment.status = PaymentStatus.REFUNDED
-        payment.note = f"nakit alınmadı: {body.reason.strip()}"[:500]
-    for inv in db.scalars(select(Invoice).where(Invoice.booking_id == leg.booking_id,
-                                                Invoice.status == InvoiceStatus.PENDING)):
-        inv.status = InvoiceStatus.CANCELLED
+    if leg.booking.cash_by_driver:
+        payment = db.scalar(select(Payment).where(Payment.booking_id == leg.booking_id,
+                                                  Payment.manual_method == ManualPaymentMethod.DRIVER_CASH,
+                                                  Payment.status == PaymentStatus.PAID).with_for_update())
+        if payment is not None:
+            payment.status = PaymentStatus.REFUNDED
+            payment.note = f"nakit alınmadı: {body.reason.strip()}"[:500]
+        for inv in db.scalars(select(Invoice).where(Invoice.booking_id == leg.booking_id, Invoice.charge_id.is_(None),
+                                                    Invoice.status == InvoiceStatus.PENDING)):
+            inv.status = InvoiceStatus.CANCELLED
     r.status = ReceivableStatus.CANCELLED
     r.reference = body.reason.strip()[:100]
     r.closed_at = now
@@ -356,6 +359,20 @@ def list_invoices(staff: FinanceStaff, db: DbSession, p: Annotated[Page, Depends
     q = select(Invoice)
     if status:
         q = q.where(Invoice.status == status)
-    rows = db.scalars(q.order_by(Invoice.created_at.desc()).limit(p.limit).offset(p.offset))
-    return [{"id": str(i.id), "booking_id": str(i.booking_id), "type": i.type, "gib_ref": i.gib_ref,
+    rows = list(db.scalars(q.order_by(Invoice.created_at.desc()).limit(p.limit).offset(p.offset)))
+    bookings_by_id = {b.id: b for b in db.scalars(
+        select(Booking).where(Booking.id.in_({i.booking_id for i in rows}))).unique()}
+
+    def amount(i: Invoice) -> dict:
+        """K-95: Standart pakette şirket yalnızca kaporayı (kendi payını) faturalar; nakit şoförün gelirdir."""
+        b = bookings_by_id[i.booking_id]
+        charge = next((c for c in b.charges if c.id == i.charge_id), None) if i.charge_id else None
+        # K-96: otel rezervasyonunda fatura misafire değil otele kesilir.
+        billed_to = {"name": b.partner.billing_title or b.partner.name, "tax_office": b.partner.tax_office,
+                     "tax_number": b.partner.tax_number, "address": b.partner.billing_address} if b.partner else None
+        return {"booking_code": b.booking_code, "currency": b.currency.value, "billed_to": billed_to,
+                "amount": f"{(charge.amount if charge else packages.payable(b)):.2f}"}
+
+    return [{**amount(i), "id": str(i.id), "booking_id": str(i.booking_id),
+             "charge_id": str(i.charge_id) if i.charge_id else None, "type": i.type, "gib_ref": i.gib_ref,
              "status": i.status.value, "issued_at": i.issued_at, "created_at": i.created_at} for i in rows]

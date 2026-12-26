@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, ErrorBox, Field, PageHead, Select, Table, useData, usePager } from "@/components/ui";
 import { withQuery } from "@/lib/api";
 import { dt, money } from "@/lib/format";
@@ -21,6 +21,7 @@ interface Row {
   created_at: string;
   source: string;
   channel: string | null;
+  partner_name?: string | null;
   service_type?: string;
   days?: number;
 }
@@ -29,6 +30,11 @@ interface Row {
 export default function BookingsPage() {
   const can = useCan();
   const [filters, setFilters] = useState({ status: "", code: "", source: "", service_type: "", date_from: "", date_to: "" });
+  // Partner oteller ekranından gelen bağlantı kaynağı seçili açar (?source=partner).
+  useEffect(() => {
+    const source = new URLSearchParams(window.location.search).get("source");
+    if (source && source in BOOKING_SOURCE) setFilters((f) => ({ ...f, source }));
+  }, []);
   const { limit, offset, setOffset, pager } = usePager();
   const { data, error } = useData<Row[]>(withQuery("admin/bookings", { ...filters, limit, offset }));
   const set = (k: keyof typeof filters, v: string) => {
@@ -79,7 +85,7 @@ export default function BookingsPage() {
           {
             key: "source",
             title: "Kaynak",
-            render: (r) => (r.source === "admin" ? `Admin · ${BOOKING_CHANNEL[r.channel ?? ""] ?? r.channel ?? ""}` : "Müşteri"),
+            render: (r) => (r.source === "admin" ? `Admin · ${BOOKING_CHANNEL[r.channel ?? ""] ?? r.channel ?? ""}` : r.partner_name ? `Otel · ${r.partner_name}` : "Müşteri"),
           },
           { key: "at", title: "Alış", render: (r) => dt(r.pickup_at) },
           { key: "route", title: "Rota", render: (r) => r.route },

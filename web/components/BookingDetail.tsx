@@ -18,8 +18,12 @@ import Icon from "./Icon";
 import { useSessionExpired } from "./RequireLogin";
 import { LoadingState } from "./States";
 import { DriverCard, MeetingGuidePanel, PassengerStatus, RatingPanel, SharePanel, showPassengerStatus } from "./MeetingTools";
+import { ChargePanel } from "./ChargePanel";
+import { CouponCards } from "./CouponCard";
 import { DayCancel, canCancelDay } from "./DayCancel";
+import { ExtraPassengers } from "./ExtraPassengers";
 import DriverCall from "./DriverCall";
+import { FlightPanel } from "./FlightPanel";
 import { SupportCard } from "./SupportContact";
 import { CHAT_OPEN, ChatPanel, EtaLine, FinishPanel, useTripEta, useUnread } from "./TripTools";
 
@@ -117,7 +121,7 @@ function useDriverLocation(code: string, enabled: boolean) {
 }
 
 /** Ekran 7 ve 9: rezervasyon özeti, detay ve iptal. Tutar ve iade API'den gelir, yalnızca biçimlenir. */
-export default function BookingDetail(props: { code: string; justPaid?: boolean }) {
+export default function BookingDetail(props: { code: string; justPaid?: boolean; chargeResult?: "ok" | "fail" | null }) {
   const t = useTranslations("bookings");
   const tb = useTranslations("book");
   const tf = useTranslations("footer");
@@ -276,7 +280,7 @@ export default function BookingDetail(props: { code: string; justPaid?: boolean 
 
   const fmt = (a: string) => money(a, booking.currency, locale);
   const showPaid = props.justPaid && PAID.has(booking.status) && !cancelled;
-  const canCancel = CANCELLABLE.has(booking.status);
+  const canCancel = CANCELLABLE.has(booking.status) && !booking.partner_name;
   const multi = booking.legs.length > 1;
 
   return (
@@ -327,13 +331,42 @@ export default function BookingDetail(props: { code: string; justPaid?: boolean 
         </div>
         <div className="booking-head-side">
           <span className={`badge ${statusClass(booking.status)}`}>{t(`status.${booking.status}`)}</span>
+          {booking.partner_name ? (
+            <div className="booking-total-box">
+              <p><strong>{t("partnerBooked", { partner: booking.partner_name })}</strong></p>
+              <p className="hint">{t("partnerHelp", { partner: booking.partner_name })}</p>
+            </div>
+          ) : (
           <div className="booking-total-box">
             <span className="booking-total-label">{t("total")}</span>
             <p className="price booking-total">{fmt(booking.total_amount)}</p>
             {booking.cash_by_driver && <p className="hint">{t("cashToDriver")}</p>}
+            {!booking.cash_by_driver && Number(booking.cash_amount ?? 0) > 0 && (
+              // K-95 Standart paket: kapora kartla, kalan yolculukta şoföre nakit.
+              <>
+                <p className="hint">{t("paidByCard", { amount: fmt(booking.card_amount ?? "0") })}</p>
+                <p className="hint">{t(booking.daily ? "cashDueDaily" : "cashDue", { amount: fmt(booking.cash_amount!) })}</p>
+              </>
+            )}
           </div>
+          )}
         </div>
       </section>
+
+      {(booking.missing_passengers ?? 0) > 0 && (
+        <ExtraPassengers
+          key={booking.missing_passengers}
+          booking={booking}
+          onDone={(b, notice) => {
+            setBooking(b);
+            setFinished(false);
+            setDayNotice(notice);
+            pendingFocus.current = "notice";
+          }}
+        />
+      )}
+      <CouponCards booking={booking} />
+      <ChargePanel booking={booking} result={props.chargeResult ?? null} onRefresh={load} />
 
       {booking.legs.map((leg) => {
         const idx = LEG_FLOW.indexOf(leg.status);
@@ -424,6 +457,17 @@ export default function BookingDetail(props: { code: string; justPaid?: boolean 
                 }
               />
             )}
+            <FlightPanel
+              key={`${leg.pickup_at}-${leg.can_reschedule ?? false}`}
+              code={props.code}
+              leg={leg}
+              onDone={(b, notice) => {
+                setBooking(b);
+                setFinished(false);
+                setDayNotice(notice);
+                pendingFocus.current = "notice";
+              }}
+            />
             {canCancelDay(booking, leg) && (
               <DayCancel
                 code={props.code}
@@ -441,7 +485,15 @@ export default function BookingDetail(props: { code: string; justPaid?: boolean 
               />
             )}
             {leg.pickup_region.type === "havalimani" && leg.status !== "iptal" && leg.status !== "bitti" && (
-              <MeetingGuidePanel code={props.code} photoBase="/bff/" />
+              <MeetingGuidePanel
+                code={props.code}
+                photoBase="/bff/"
+                leg={leg}
+                driver={TRACKABLE.has(leg.status) && live.mode === "live" ? live.location : null}
+                onStatus={(st) =>
+                  setBooking((b) => b && { ...b, legs: b.legs.map((x) => (x.id === leg.id ? { ...x, passenger_status: st } : x)) })
+                }
+              />
             )}
           </section>
         );
@@ -565,7 +617,7 @@ export default function BookingDetail(props: { code: string; justPaid?: boolean 
             </>
           )}
           <p className="cancel-policy">
-            {tb("cancelTiers")}{" "}
+            {tb(booking.payment_plan === "plus" ? "planPlusCancel" : "cancelTiers")}{" "}
             <Link href="/legal/cancellation">{tf("cancellation")}</Link>
           </p>
           {actionError && (

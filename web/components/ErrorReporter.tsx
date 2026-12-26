@@ -22,7 +22,7 @@ function codeOf(kind: "uncaught" | "unhandled", name: string | undefined): strin
   return clean ? `${kind}_${clean}` : kind;
 }
 
-export default function ErrorReporter() {
+export default function ErrorReporter({ base = "/bff/" }: { base?: string }) {
   const pathname = usePathname();
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export default function ErrorReporter() {
       if (sent >= MAX_REPORTS || seen.has(key)) return;
       seen.add(key);
       sent += 1;
-      void fetch("/bff/client-errors", {
+      void fetch(`${base}client-errors`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         keepalive: true,
@@ -62,7 +62,7 @@ export default function ErrorReporter() {
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);
     };
-  }, [pathname]);
+  }, [pathname, base]);
 
   return null;
 }

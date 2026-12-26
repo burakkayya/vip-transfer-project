@@ -52,4 +52,4 @@
 /deploy/ @burakkayya
 **/Dockerfile @burakkayya
 **/.dockerignore @burakkayya
-/backend/requirements.lock @burakkayya
+/backend/requirements*.lock @burakkayya

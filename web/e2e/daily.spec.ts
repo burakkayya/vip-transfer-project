@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import tr from "../messages/tr.json";
 import { expectNoAxeViolations } from "./a11y";
-import { login, warmUp } from "./session";
+import { login, loginOnScreen, turkishMobile, warmUp } from "./session";
 
 // K-29 / K-79 şoförlü günlük kiralama sihirbazı (`/daily`). Fiyatlar API'den gelir; burada teklif yanıtı sahte
 // verilir, istemcinin fiyatı hesaplamadığı ve tekil/çoğul gün metinleri sınanır.
@@ -13,6 +13,10 @@ const QUOTE = {
   vehicle_type_code: "minivan", package: "tam", days: 1, hours_per_day: 10, km_per_day: 250, day_price: "170.00",
   price: "170.00", total: "170.00", currency: "EUR", extra_hour_price: "20.00", extra_km_price: "0.80",
   schedule: [{ day: 1, start_at: "2030-01-02T06:00:00Z", price: "170.00" }],
+  packages: [
+    { code: "standard", total: "170.00", card_amount: "42.50", cash_amount: "127.50", plan_fee: "0.00", discount: "0.00", currency: "EUR" },
+    { code: "plus", total: "187.00", card_amount: "187.00", cash_amount: "0.00", plan_fee: "17.00", discount: "0.00", currency: "EUR" },
+  ],
 };
 
 test("plan step has no axe violations and the menu links to it", async ({ page }) => {
@@ -101,4 +105,27 @@ test("daily booking sends one identity per passenger", async ({ page }) => {
     { first_name: "Test", last_name: "Yolcu", nationality: "TR", gender: "E", id_number: "10000000146" },
     { first_name: "Max", last_name: "Muster", nationality: "DE", gender: "E", id_number: "C01X00T47" },
   ]);
+});
+
+test("a +90 phone turns the daily price into lira after the SMS login", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/tr/daily");
+  await page.locator("#daily-start").click();
+  await page.locator("#daily-start").pressSequentially("Kemer", { delay: 40 });
+  await page.locator("[role=listbox] [role=option]").first().click();
+  await page.getByRole("button", { name: tr.daily.showPrices }).click();
+  await expect(page.locator(".vehicle-card").first()).toContainText("€");
+  await page.locator(".vehicle-card:not([disabled])").first().click();
+  await page.fill("#daily-name", "Test Yolcu");
+  await page.selectOption("#daily-p-1-gender", "E");
+  await page.fill("#daily-p-1-id", "10000000146");
+  await page.fill("#daily-p-2-first", "Ayse");
+  await page.fill("#daily-p-2-last", "Deneme");
+  await page.selectOption("#daily-p-2-gender", "K");
+  await page.fill("#daily-p-2-id", "20000000046");
+  await page.locator("form.wizard-step button[type=submit]").click();
+  await loginOnScreen(page, turkishMobile().e164);
+  await expect(page.locator(".confirm-total")).toContainText("₺", { timeout: 30_000 });
+  await expect(page.locator(".price-box")).toContainText("₺");
+  await expect(page.locator(".price-box")).not.toContainText("€");
 });

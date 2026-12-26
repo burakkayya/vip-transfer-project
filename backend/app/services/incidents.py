@@ -185,10 +185,11 @@ def report_exception(exc: BaseException, *, source: str = "backend", kind: str =
 
 
 def alarm(code: str, title: str, *, level: str = "error", kind: str = "security", booking_id: Any = None,
-          context: dict[str, Any] | None = None) -> uuid.UUID | None:
-    """Mevcut "GÜVENLİK ALARMI" log satırlarının olay karşılığı: hem loglanır hem olay olarak kaydedilir."""
+          context: dict[str, Any] | None = None, location: str = "") -> uuid.UUID | None:
+    """Mevcut "GÜVENLİK ALARMI" log satırlarının olay karşılığı: hem loglanır hem olay olarak kaydedilir.
+    `location` verilirse aynı kodlu alarm konu başına ayrı olay olur (K-101: her iş ayrı bildirilir)"""
     return report(source="backend", kind=kind, code=code, title=title, level=level, booking_id=booking_id,
-                  context=context)
+                  context=context, location=location)
 
 
 def _as_uuid(value: Any) -> uuid.UUID | None:

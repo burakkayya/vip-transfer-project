@@ -106,7 +106,13 @@ def notify_customer(db: Session, booking: Booking, code: str) -> None:
         _record(db, "customer", customer.id, NotificationChannel.SMS, code, False, "şablon yok")
         return
     text = rendered[1]
-    from app.services import support_contacts
+    from app.services import cash, support_contacts
+    from app.services.customer_texts import CASH_DUE
+
+    due = cash.remaining(booking)
+    if due and code in ("booking_confirmed", "daily_booking_confirmed"):
+        # K-95: Standart pakette yolcu, şoföre vereceği nakdi onay iletisinde de görür.
+        text = f"{text}\n{CASH_DUE.get(booking.locale, CASH_DUE['en'])}: {due:.2f} {booking.currency.value}"
 
     if support_contacts.customer_lines(db).any:
         # K-92: müşteri sorun yaşarsa ulaşacağı destek hattı.

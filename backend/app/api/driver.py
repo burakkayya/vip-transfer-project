@@ -5,9 +5,9 @@ from __future__ import annotations
 from starlette.concurrency import run_in_threadpool
 import json
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 import redis
 from PIL import Image
@@ -51,6 +51,7 @@ from app.providers import routing
 from app.providers.storage import get_storage
 from app.providers.routing import Point
 from app.services import (
+    cash,
     audit,
     daily_rental,
     dispatch,
@@ -64,6 +65,7 @@ from app.services import (
     ratings,
     route_line,
     system_settings,
+    trip_issues,
 )
 
 router = APIRouter(prefix="/driver", tags=["driver"])
@@ -454,6 +456,8 @@ class TripOut(BaseModel):
     driver_amount: MoneyStr
     # Sürücüye nakit işte yolcudan alınacak tutar (rezervasyon para biriminde); değilse None.
     cash_to_collect: MoneyStr | None = None
+    # K-95: Standart pakette şirket payı kaporayla alınmıştır; nakit şoförün kendi payıdır.
+    payment_plan: str = "full"
     # K-60: uçuş takibi (geliş uçuşunda tahmini iniş; takip kapalıysa None)
     flight_status: str | None = None
     flight_scheduled_at: datetime | None = None
@@ -472,6 +476,12 @@ class TripOut(BaseModel):
     call_opens_at: datetime | None = None
     # K-79: gün sonu km (sürücünün girdiği).
     day_km_used: int | None = None
+    # K-101: yolcu, arızalanan araçtan alınacak (alış noktası arıza yeridir, adres verilmez).
+    is_relay: bool = False
+    # Açık iş bırakma isteği var mı.
+    release_requested: bool = False
+    # K-99: boş dönüş işi (hakediş yarım).
+    empty_leg: bool = False
 
 
 def _trip_out(leg: BookingLeg, *, with_route: bool = False) -> TripOut:
@@ -488,10 +498,10 @@ def _trip_out(leg: BookingLeg, *, with_route: bool = False) -> TripOut:
         pickup_at=leg.pickup_at,
         pickup_region=leg.pickup_region.name,
         dropoff_region=leg.dropoff_region.name,
-        pickup_address=leg.pickup_address,
+        pickup_address=leg.pickup_address if leg.relay_at is None else None,
         dropoff_address=leg.dropoff_address,
-        pickup_lat=leg.pickup_lat if leg.pickup_lat is not None else leg.pickup_region.latitude,
-        pickup_lng=leg.pickup_lng if leg.pickup_lng is not None else leg.pickup_region.longitude,
+        pickup_lat=eta.pickup_point(leg).lat,
+        pickup_lng=eta.pickup_point(leg).lng,
         passenger_name=b.passenger_name,
         passenger_count=b.passenger_count,
         luggage_count=b.luggage_count,
@@ -509,7 +519,8 @@ def _trip_out(leg: BookingLeg, *, with_route: bool = False) -> TripOut:
         flight_scheduled_at=(leg.flight.provider_scheduled_at or leg.flight.scheduled_at) if leg.flight else None,
         flight_estimated_at=leg.flight.estimated_at if leg.flight else None,
         driver_amount=commission.leg_split(leg).net,
-        cash_to_collect=b.total_amount if b.cash_by_driver else None,
+        cash_to_collect=cash.to_collect(leg),
+        payment_plan=b.payment_plan,
         currency=b.currency.value,
         route_polyline=route_line.route_polyline(leg) if with_route else None,
         booking_type=b.booking_type.value,
@@ -519,7 +530,44 @@ def _trip_out(leg: BookingLeg, *, with_route: bool = False) -> TripOut:
         duration_minutes=leg.duration_minutes,
         service_type=b.service_type.value,
         day_km_used=leg.day_km_used,
+        is_relay=leg.relay_at is not None,
+        release_requested=trip_issues.has_open_release(leg),
+        empty_leg=leg.empty_leg_rate is not None,
     )
+
+
+def _hide_passenger(trip: TripOut, leg: BookingLeg) -> TripOut:
+    """Yolcuyu tanıtan alanları çıkarır; nokta olarak yalnızca bölge merkezi (herkese açık) kalır."""
+    trip.passenger_name = masked_name(trip.passenger_name)
+    trip.pickup_address = trip.dropoff_address = trip.customer_note = None
+    trip.pickup_lat, trip.pickup_lng = leg.pickup_region.latitude, leg.pickup_region.longitude
+    trip.dropoff_lat, trip.dropoff_lng = leg.dropoff_region.latitude, leg.dropoff_region.longitude
+    return trip
+
+
+# PRIV-06: biten işte unutulan eşya gibi durumlar için kısa süre; sonrası için destek aranır.
+PASSENGER_DETAILS_AFTER = timedelta(hours=24)
+
+
+def passenger_hidden(leg: BookingLeg, now: datetime) -> bool:
+    """Şoför yolcu bilgisini artık göremez mi: iptalde hemen, biten işte planlanan bitişten 24 saat sonra (K-106)."""
+    ends = leg.pickup_at + timedelta(minutes=leg.duration_minutes or 0)
+    return leg.status is LegStatus.CANCELLED or (
+        leg.status is LegStatus.COMPLETED and now > ends + PASSENGER_DETAILS_AFTER)
+
+
+def masked_name(name: str) -> str:
+    return name.split()[0][:1] + "***"
+
+
+def _own_trip_out(leg: BookingLeg, now: datetime, *, with_route: bool = False) -> TripOut:
+    """Şoförün kendi yolculuğu; ele geçirilen ya da ayrılan bir şoför hesabı eski müşterilerin ad ve adres
+    listesini vermez (K-106)."""
+    if not passenger_hidden(leg, now):
+        return _trip_out(leg, with_route=with_route)
+    trip = _hide_passenger(_trip_out(leg), leg)
+    trip.flight_no = None
+    return trip
 
 
 class OfferOut(BaseModel):
@@ -540,16 +588,9 @@ def list_offers(driver: CurrentDriver, db: DbSession, now: Now):
     # Teklif aşamasında yolcu adı gösterilmez; kabul sonrası görünür.
     result = []
     for o in rows:
-        trip = _trip_out(o.leg)
-        trip.passenger_name = trip.passenger_name.split()[0][:1] + "***"
-        trip.pickup_address = None
-        trip.dropoff_address = None
-        trip.customer_note = None
-        # PRIV-03: kabul öncesi kesin nokta verilmez; iş havuzundaki gibi yalnızca bölge düzeyi
-        # (ilçe / havalimanı merkezi, herkese açık). Kesin koordinat kabul yanıtında gelir.
-        leg = o.leg
-        trip.pickup_lat, trip.pickup_lng = leg.pickup_region.latitude, leg.pickup_region.longitude
-        trip.dropoff_lat, trip.dropoff_lng = leg.dropoff_region.latitude, leg.dropoff_region.longitude
+        # PRIV-03: kabul öncesi kesin nokta verilmez; iş havuzundaki gibi yalnızca bölge düzeyi. Kesin koordinat
+        # kabul yanıtında gelir.
+        trip = _hide_passenger(_trip_out(o.leg), o.leg)
         result.append(OfferOut(offer_id=o.id, expires_at=o.expires_at, trip=trip))
     return result
 
@@ -572,19 +613,36 @@ def reject_offer(offer_id: uuid.UUID, driver: CurrentDriver, db: DbSession, now:
 
 
 @router.get("/trips", response_model=list[TripOut])
-def list_trips(driver: CurrentDriver, db: DbSession, include_past: bool = False):
+def list_trips(driver: CurrentDriver, db: DbSession, now: Now, include_past: bool = False):
     q = select(BookingLeg).where(BookingLeg.driver_id == driver.id)
     if not include_past:
         q = q.where(BookingLeg.status.in_(dispatch.ACTIVE_LEG_STATUSES))
-    return [_trip_out(leg) for leg in db.scalars(q.order_by(BookingLeg.pickup_at).limit(200))]
+    return [_own_trip_out(leg, now) for leg in db.scalars(q.order_by(BookingLeg.pickup_at).limit(200))]
 
 
 @router.get("/trips/{leg_id}", response_model=TripOut)
-def get_trip(leg_id: uuid.UUID, driver: CurrentDriver, db: DbSession):
+def get_trip(leg_id: uuid.UUID, driver: CurrentDriver, db: DbSession, now: Now):
     leg = db.get(BookingLeg, leg_id)
     if leg is None or leg.driver_id != driver.id:
         raise NotFound("yolculuk bulunamadı")
-    return _trip_out(leg, with_route=True)
+    return _own_trip_out(leg, now, with_route=True)
+
+
+class DriverMeetingPointOut(BaseModel):
+    terminal: str
+    lat: Decimal
+    lng: Decimal
+    label: str
+    note: str
+
+
+@router.get("/trips/{leg_id}/meeting-points", response_model=list[DriverMeetingPointOut])
+def meeting_points(leg_id: uuid.UUID, driver: CurrentDriver, db: DbSession):
+    """K-97: alış havalimanının personel onaylı buluşma noktaları."""
+    leg = db.get(BookingLeg, leg_id)
+    if leg is None or leg.driver_id != driver.id:
+        raise NotFound("yolculuk bulunamadı")
+    return meeting.driver_points(db, leg)
 
 
 class TripEventIn(BaseModel):
@@ -610,7 +668,7 @@ def trip_event(leg_id: uuid.UUID, body: TripEventIn, driver: CurrentDriver, db: 
         live_location.clear(leg)
     elif at is not None and leg.status in live_location.TRACKABLE:
         live_location.store(leg, float(at.lat), float(at.lng), None, now)
-    return _trip_out(leg, with_route=True)
+    return _own_trip_out(leg, now, with_route=True)
 
 
 class DayReportIn(BaseModel):
@@ -625,7 +683,59 @@ def day_report(leg_id: uuid.UUID, body: DayReportIn, driver: CurrentDriver, db: 
         raise NotFound("yolculuk bulunamadı")
     daily_rental.report_day(db, driver, leg, body.km_used, now)
     db.commit()
-    return _trip_out(leg, with_route=True)
+    return _own_trip_out(leg, now, with_route=True)
+
+
+class IssueIn(BaseModel):
+    kind: Literal["breakdown", "accident", "delay", "other"]
+    note: str | None = Field(default=None, max_length=500)
+    lat: Decimal | None = Field(default=None, ge=-90, le=90)
+    lng: Decimal | None = Field(default=None, ge=-180, le=180)
+
+
+class IssueOut(BaseModel):
+    id: uuid.UUID
+    kind: str
+    created_at: datetime
+
+
+@router.post("/trips/{leg_id}/issues", response_model=IssueOut, status_code=201)
+def report_issue(leg_id: uuid.UUID, body: IssueIn, driver: CurrentDriver, db: DbSession):
+    """K-101: "Sorun yaşıyorum". Personele anında alarm gider; konum yeni şoförün gideceği yer için saklanır."""
+    issue, created = trip_issues.report(db, driver, leg_id, kind=body.kind, note=body.note, lat=body.lat, lng=body.lng)
+    db.commit()
+    if created:
+        trip_issues.alarm(issue)
+    return IssueOut(id=issue.id, kind=issue.kind, created_at=issue.created_at)
+
+
+class PassengerCountIn(BaseModel):
+    count: int = Field(ge=1, le=60)
+
+
+@router.post("/trips/{leg_id}/passenger-count")
+def report_passenger_count(leg_id: uuid.UUID, body: PassengerCountIn, driver: CurrentDriver, db: DbSession):
+    """K-103: alışta fazla yolcu. Sığıyorsa sayı güncellenir (kimlikleri müşteri girer), sığmıyorsa personele gider."""
+    fits, issue = trip_issues.report_passengers(db, driver, leg_id, body.count)
+    db.commit()
+    if issue is not None:
+        trip_issues.alarm(issue)
+    return {"fits": fits}
+
+
+class ReleaseIn(BaseModel):
+    reason: Literal["vehicle", "health", "schedule", "other"]
+    note: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/trips/{leg_id}/release")
+def release_trip(leg_id: uuid.UUID, body: ReleaseIn, driver: CurrentDriver, db: DbSession, now: Now, ip: ClientIp):
+    """K-101: işi bırak. Alışa süre varsa iş hemen havuza döner (`released: true`), azsa personele istek gider."""
+    issue = trip_issues.release(db, driver, leg_id, reason=body.reason, note=body.note, now=now, ip=ip)
+    db.commit()
+    if issue is not None:
+        trip_issues.alarm(issue)
+    return {"released": issue is None}
 
 
 class LocationIn(BaseModel):

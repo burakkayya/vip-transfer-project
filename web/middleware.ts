@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { countryFromHeaders, localeForCountry } from "./i18n/locales";
 import { routing } from "./i18n/routing";
 import { addRequestHeaders, buildCsp, createNonce } from "./lib/csp";
-import { DRIVER_PAGES, isInternalDriverPath, onDriverHost, toInternalDriverPath } from "./lib/hosts";
+import { DRIVER_PAGES, PANEL_PREFIX, PARTNER_PAGES, isInternalPath, siteOf, type Site } from "./lib/hosts";
 
 const intl = createMiddleware(routing);
 
@@ -13,8 +13,10 @@ export default function middleware(req: NextRequest) {
   const csp = buildCsp(createNonce());
   const pathname = req.nextUrl.pathname;
   // K-90: sürücü paneli kendi alan adında (driver.…) yayımlanır; ana sitede hiç sunulmaz.
-  if (onDriverHost(req.headers)) return driverSite(req, pathname, csp);
-  if (isInternalDriverPath(pathname)) return notFound(req, csp);
+  // K-96: otel paneli aynı biçimde partners.… adresinde.
+  const site = siteOf(req.headers);
+  if (site !== "main") return panelSite(req, site, pathname, csp);
+  if (Object.values(PANEL_PREFIX).some((prefix) => isInternalPath(pathname, prefix))) return notFound(req, site, csp);
   const res = intl(withCountryLanguage(req));
   // K-77: önekli olmayan yolda yönlendirme ülkeye ve tarayıcı diline göre değişir; ortak önbelleğe girmemeli.
   const first = pathname.split("/")[1] ?? "";
@@ -33,17 +35,19 @@ function withHeader(headers: Headers, name: string, value: string): Headers {
   return out;
 }
 
-/** Sürücü alan adı: yalnızca panel sayfaları, yalnızca Türkçe; dil yönlendirmesi yok, arama motorlarına kapalı. */
-function driverSite(req: NextRequest, pathname: string, csp: string): NextResponse {
-  // Eski `/surucu/...` bağlantıları görünür adrese çevrilir.
-  if (isInternalDriverPath(pathname)) {
+/** Panel alan adı (sürücü, otel): yalnızca panel sayfaları, yalnızca Türkçe; dil yönlendirmesi yok, arama motorlarına kapalı. */
+function panelSite(req: NextRequest, site: "driver" | "partner", pathname: string, csp: string): NextResponse {
+  const prefix = PANEL_PREFIX[site];
+  // İç klasör adıyla yazılan adres (`/surucu/...`, `/otel/...`) görünür adrese çevrilir.
+  if (isInternalPath(pathname, prefix)) {
     const url = req.nextUrl.clone();
-    url.pathname = pathname.slice("/surucu".length) || "/";
+    url.pathname = pathname.slice(prefix.length) || "/";
     return NextResponse.redirect(url, 308);
   }
-  if (!DRIVER_PAGES.includes(pathname.replace(/\/$/, "") || "/")) return notFound(req, csp);
+  const page = pathname.replace(/\/$/, "") || "/";
+  if (!(site === "driver" ? DRIVER_PAGES : PARTNER_PAGES).includes(page)) return notFound(req, site, csp);
   const url = req.nextUrl.clone();
-  url.pathname = toInternalDriverPath(pathname.replace(/\/$/, "") || "/");
+  url.pathname = page === "/" ? prefix : `${prefix}${page}`;
   const res = NextResponse.rewrite(url, { request: { headers: withHeader(req.headers, "content-security-policy", csp) } });
   res.headers.set("content-security-policy", csp);
   res.headers.set("cache-control", "private, no-store");
@@ -52,9 +56,9 @@ function driverSite(req: NextRequest, pathname: string, csp: string): NextRespon
 }
 
 /** Bu alan adında olmayan sayfa: yerelleştirilmiş 404 sayfasına yeniden yazılır (durum 404). */
-function notFound(req: NextRequest, csp: string): NextResponse {
+function notFound(req: NextRequest, site: Site, csp: string): NextResponse {
   const url = req.nextUrl.clone();
-  url.pathname = onDriverHost(req.headers) ? "/surucu/yok" : "/tr/yok";
+  url.pathname = site === "main" ? "/tr/yok" : `${PANEL_PREFIX[site]}/yok`;
   url.search = "";
   const res = NextResponse.rewrite(url, { request: { headers: withHeader(req.headers, "content-security-policy", csp) } });
   res.headers.set("content-security-policy", csp);

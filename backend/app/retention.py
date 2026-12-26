@@ -15,7 +15,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, text, update
+from sqlalchemy import delete, func, text, update
 from sqlalchemy.orm import Session
 
 from app.models import AuthSession, CallSession, Incident, IncidentOccurrence, OutboundMessage, TripEvent
@@ -44,7 +44,7 @@ POLICY: tuple[Rule, ...] = (
          "retention.purge"),
     Rule("Biten oturumlar (sessions, IP içerir)", 90, "silinir (bitişten)", "güvenlik incelemesi",
          "retention.purge"),
-    Rule("Uçuş bilgisi", None, "yolculuk bitince silinir", "K-31", "jobs.purge_flight_data"),
+    Rule("Uçuş bilgisi", None, "yolculuk bitince silinir; yolcu gelmediyse itiraz için 7 gün", "K-31", "jobs.purge_flight_data"),
     Rule("Yolcu kimlikleri (U-ETDS)", None, "yolculuktan 24 saat sonra silinir", "K-94; süre hukukçu teyidinde",
          "jobs.purge_passenger_identities"),
     Rule("U-ETDS bildirim hata iletisi (uetds_submissions.last_error)", None,
@@ -54,6 +54,13 @@ POLICY: tuple[Rule, ...] = (
          "sürücü kaydı süresince saklanır; kayıt silinince silinir", "U-ETDS personel bildirimi (K-94)",
          "sürücü kaydı"),
     Rule("Sohbet mesajları", 30, "silinir (yolculuktan)", "K-50", "jobs.purge_trip_messages"),
+    Rule("Şoförün sorun bildirimi (trip_issues: şifreli not, konum)", 30, "not ve konum boşaltılır",
+         "yolculuğun sürdürülmesi ve şikâyet incelemesi (K-101)", "jobs.purge_trip_messages"),
+    Rule("Yolda şoför değişiminin yeri (booking_legs.relay_lat/lng)", 30, "konum boşaltılır (yolculuktan)",
+         "yolculuğun sürdürülmesi (K-101)", "jobs.purge_trip_messages"),
+    Rule("Şoförün boş dönüş onayı (empty_leg_optins, yaşadığı ilçe)", 30,
+         "silinir (yolculuktan); onay geri çekilince hemen silinir, son seçilen ilçe de (drivers.home_region_id)",
+         "açık rıza (K-99)", "jobs.purge_trip_messages, empty_legs.withdraw"),
     Rule("SMS doğrulama kodları", 1, "silinir", "kimlik doğrulama", "jobs.purge_otp_challenges"),
     Rule("Müşteri WhatsApp/SMS bildirim kaydı (outbound_messages, şifreli metin)", 30, "silinir",
          "teslim takibi ve SMS yedeği (K-92)", "retention.purge"),
@@ -102,7 +109,7 @@ def purge(db: Session, now: datetime) -> int:
         "incidents": db.execute(delete(Incident).where(
             Incident.last_seen_at < now - timedelta(days=INCIDENT_DAYS))).rowcount,
         "sessions": db.execute(delete(AuthSession).where(
-            AuthSession.expires_at < now - timedelta(days=SESSION_DAYS))).rowcount,
+            func.coalesce(AuthSession.revoked_at, AuthSession.expires_at) < now - timedelta(days=SESSION_DAYS))).rowcount,
         "outbound_messages": db.execute(delete(OutboundMessage).where(
             OutboundMessage.created_at < now - timedelta(days=OUTBOUND_DAYS))).rowcount,
         "call_sessions": db.execute(delete(CallSession).where(

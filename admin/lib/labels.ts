@@ -138,6 +138,18 @@ export const DISCOUNT_TYPE: Record<string, string> = { yuzde: "Yüzde", sabit: "
 export const BOOKING_TYPE: Record<string, string> = { anlik: "Anlık", planli: "Planlı" };
 /** K-29 hizmet türü. */
 export const SERVICE_TYPE: Record<string, string> = { transfer: "Transfer", gunluk: "Günlük kiralama" };
+/** K-95, K-104: müşterinin aldığı ödeme paketi. */
+export const PAYMENT_PLAN: Record<string, string> = {
+  full: "Tek fiyat",
+  standard: "Standart (kapora + şoföre nakit)",
+  plus: "Plus (tamamı kartla)",
+};
+
+/** Senaryo 55: personel iptalinin kaynağı; müşteriye giden ileti ve iade buna göre değişir. */
+export const CANCEL_SOURCE: Record<string, string> = { customer: "Müşteri istedi", company: "Bizden kaynaklandı" };
+
+export const COUPON_KIND: Record<string, string> = { return: "Dönüş kuponu", apology: "Özür kuponu" };
+
 export const DAILY_PACKAGE: Record<string, string> = { tam: "Tam gün", yarim: "Yarım gün" };
 
 /** K-94: bacağın U-ETDS bildirim durumu (backend LegUetdsStatus) ve rozet tonu. */
@@ -173,7 +185,7 @@ export function tone(status: string): "ok" | "warn" | "danger" | "" {
 }
 
 // K-54: manuel rezervasyon (admin girişi).
-export const BOOKING_SOURCE: Record<string, string> = { musteri: "Müşteri (site/uygulama)", admin: "Admin girişi" };
+export const BOOKING_SOURCE: Record<string, string> = { musteri: "Müşteri (site/uygulama)", admin: "Admin girişi", partner: "Otel/villa" };
 export const BOOKING_CHANNEL: Record<string, string> = {
   whatsapp: "WhatsApp",
   telefon: "Telefon",
@@ -252,6 +264,7 @@ export const TIMELINE_EVENT: Record<string, string> = {
   "booking.cancel_day": "Gün iptal edildi",
   "booking.refund": "İade başlatıldı",
   "booking.resend_payment_sms": "Ödeme SMS'i yeniden gönderildi",
+  "booking.view": "Personel rezervasyonu açtı",
   "booking.chat_view": "Personel mesajları açtı",
   "booking.timeline_view": "Personel geçmişi açtı",
   "booking.accept_all_days": "Tüm günler kabul edildi",

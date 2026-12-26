@@ -132,7 +132,7 @@ export default function Login() {
         <LinearGradient colors={["rgba(0,0,0,0.55)", "rgba(0,0,0,0.05)", "rgba(0,0,0,0.75)"]} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
         <View style={{ flex: 1, paddingHorizontal: 24, paddingTop: insets.top + 22, paddingBottom: keyboard ? 48 : 64, justifyContent: "space-between" }}>
           <Animated.View entering={FadeInDown.duration(600)}>
-            <Logo inverted sub={DRIVER ? "SÜRÜCÜ" : "TRANSFERS"} />
+            <Logo inverted sub={DRIVER ? "SÜRÜCÜ" : undefined} />
           </Animated.View>
           <Animated.View entering={FadeInDown.duration(700).delay(150)} style={{ gap: 8, display: keyboard ? "none" : "flex" }}>
             <T style={{ color: "#fff", fontSize: 34, fontWeight: "800", letterSpacing: -1.2, lineHeight: 38 }}>

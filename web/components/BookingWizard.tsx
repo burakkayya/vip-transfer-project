@@ -4,13 +4,14 @@ import Image from "next/image";
 import { vehicleName } from "@/lib/vehicleNames";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, CREATE_TIMEOUT_MS, api, isAbort } from "@/lib/api";
+import { ApiError, CREATE_TIMEOUT_MS, api, isAbort, quoteApi } from "@/lib/api";
 import { dateTime, localInputToIso, money } from "@/lib/format";
+import { FLIGHT_RE } from "./FlightPanel";
 import { useApiError, useBookingRules, useSession } from "@/lib/hooks";
-import { MARKETING_CONSENT_VERSION, defaultCountry } from "@/lib/site";
+import { defaultCountry } from "@/lib/site";
 import type { Trip } from "@/lib/trip";
 import { loadTrip, saveTrip, toPlace } from "@/lib/trip";
-import type { Booking, BookingCreate, Endpoint, Quote, QuoteRequest, Region, VehicleType } from "@/lib/types";
+import type { Booking, BookingCreate, Endpoint, PlanCode, Quote, QuoteRequest, Region, VehicleType } from "@/lib/types";
 import { Link, useRouter } from "@/i18n/navigation";
 import CountrySelect from "./CountrySelect";
 import { ErrorState } from "./ErrorState";
@@ -18,13 +19,13 @@ import { LoadingState } from "./States";
 import { vehicleImage } from "@/lib/vehicles";
 import Icon, { vehicleIcon } from "./Icon";
 import OtpLogin from "./OtpLogin";
+import { CouponField, PackageChoice, PackageTotal, isCouponError, pickPackage } from "./Packages";
 import PassengerIdentityFields, { usePassengerIdentities } from "./PassengerIdentityFields";
 import RouteMap, { type MapPoint } from "./RouteMap";
 import TripForm, { useRegions } from "./TripForm";
 
 type Step = "vehicle" | "details" | "verify" | "confirm";
 const STEPS: Step[] = ["vehicle", "details", "verify", "confirm"];
-const FLIGHT_RE = /^[A-Za-z0-9]{2,3}\s?\d{1,5}[A-Za-z]?$/;
 
 /** Kullanıcıya olduğu gibi gösterilecek, zaten çevrilmiş mesaj. */
 class Shown extends Error {}
@@ -53,7 +54,6 @@ function quoteRequest(trip: Trip, vehicle: string, d: Details, withNotes: boolea
     return_pickup_at: trip.roundTrip ? localInputToIso(trip.returnAt) : null,
     passenger_count: trip.pax,
     luggage_count: trip.lug,
-    country_code: d.country,
     with_guarantee: withNotes && d.guarantee,
   };
 }
@@ -72,7 +72,7 @@ function described(id: string, error: string | undefined, hint = true) {
   return { "aria-invalid": error ? true : undefined, "aria-describedby": ids || undefined } as const;
 }
 
-export default function BookingWizard(props: { regions: Region[]; vehicleTypes: VehicleType[]; initial: Trip }) {
+export default function BookingWizard(props: { regions: Region[]; vehicleTypes: VehicleType[]; initial: Trip; editing?: boolean }) {
   const t = useTranslations("book");
   const tm = useTranslations("meet");
   const tTrip = useTranslations("trip");
@@ -113,6 +113,9 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
   // K-94: yolcu sayısı kadar yolcu kimliği (U-ETDS).
   const pax = usePassengerIdentities("p", trip.pax, details.country, details.passengerName);
   const [finalQuote, setFinalQuote] = useState<Quote | null>(null);
+  // K-104 paket ve K-98 kupon: son adımda seçilir.
+  const [plan, setPlan] = useState<PlanCode | null>(null);
+  const [coupon, setCoupon] = useState<string | null>(null);
   const [consents, setConsents] = useState({ disclosure: false, distanceSales: false, marketing: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,9 +167,9 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
     const stored = loadTrip();
     const initial = props.initial.from && props.initial.to ? props.initial : stored ?? props.initial;
     setTrip(initial);
-    setEditing(!initial.from || !initial.to);
+    setEditing(Boolean(props.editing) || !initial.from || !initial.to);
     setReady(true);
-  }, [props.initial]);
+  }, [props.initial, props.editing]);
 
   useEffect(() => {
     if (vehicleTypes.length > 0) return;
@@ -181,7 +184,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
     };
   }, [vehicleTypes.length, vehicleTypesTry]);
 
-  // Araç listesindeki fiyatlar: rota, tarih veya ülke (para birimi) değişince yeniden hesaplanır.
+  // Araç listesindeki fiyatlar: rota veya tarih değişince ve girişten sonra (para birimi, K-105) yeniden hesaplanır.
   useEffect(() => {
     if (!ready || editing || !trip.from || !trip.to || vehicleTypes.length === 0) return;
     let cancelled = false;
@@ -189,7 +192,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
     const base = { ...details, guarantee: false };
     Promise.all(
       vehicleTypes.map((vt) =>
-        api<Quote>("quotes", { body: quoteRequest(trip, vt.code, base, false) }).then(
+        quoteApi<Quote>("quotes", quoteRequest(trip, vt.code, base, false)).then(
           (q) => [vt.code, q] as const,
           (e) => [vt.code, e instanceof ApiError ? e : new ApiError(0, "network", "")] as const,
         ),
@@ -203,7 +206,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, trip, editing, vehicleTypes, details.country, quotesTry]);
+  }, [ready, trip, editing, vehicleTypes, quotesTry]);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -226,8 +229,28 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
     setFinalQuote(null);
   }
 
+  const finalRequest = (code: string | null) => ({ ...quoteRequest(trip, vehicle!, details, true), coupon_code: code });
+
+  /** Teklifi kuponla yeniler. Kupon artık geçmiyorsa kaldırılır ve hata çağırana iletilir. */
+  async function refreshQuote(code: string | null): Promise<Quote> {
+    try {
+      const q = await quoteApi<Quote>("quotes", finalRequest(code));
+      setFinalQuote(q);
+      setCoupon(code);
+      return q;
+    } catch (e) {
+      if (code !== null && code === coupon && isCouponError(e)) await refreshQuote(null);
+      throw e;
+    }
+  }
+
   async function confirmQuote() {
-    setFinalQuote(await api<Quote>("quotes", { body: quoteRequest(trip, vehicle!, details, true) }));
+    try {
+      await refreshQuote(coupon);
+    } catch (e) {
+      if (!isCouponError(e)) throw e;
+      setError(errorText(e)); // kupon kaldırıldı; adım kuponsuz fiyatla açılır
+    }
     setStep("confirm");
   }
 
@@ -265,11 +288,13 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
 
   function createBooking() {
     return run(async () => {
-      const req = quoteRequest(trip, vehicle!, details, true);
+      const option = pickPackage(finalQuote!.packages, plan)!;
       const body: BookingCreate = {
-        ...req,
+        ...finalRequest(coupon),
         booking_type: "planli", // K-91: anlık çağırma yoktur
-        expected_total: finalQuote!.total,
+        payment_plan: option.code,
+        expected_total: option.total,
+        accept_marketing: consents.marketing,
         passenger_name: details.passengerName.trim(),
         note: details.note.trim() || null,
         child_seat_count: Math.min(details.childSeats, trip.pax),
@@ -285,11 +310,6 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
       };
       try {
         const booking = await api<Booking>("me/bookings", { body, timeoutMs: CREATE_TIMEOUT_MS });
-        if (consents.marketing) {
-          await api("me/consents", {
-            body: { consent_type: "pazarlama", accepted: true, version: MARKETING_CONSENT_VERSION },
-          }).catch(() => undefined);
-        }
         router.push(`/bookings/${booking.booking_code}/pay`);
       } catch (e) {
         if (e instanceof ApiError && (e.code === "lead_time_too_short" || e.code === "instant_not_allowed")) {
@@ -300,10 +320,11 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
           return;
         }
         if (e instanceof ApiError && e.code === "price_changed") {
-          const q = await api<Quote>("quotes", { body: req });
-          setFinalQuote(q);
-          throw new Shown(t("priceChanged", { total: fmt(q.total, q.currency) }));
+          const next = pickPackage((await refreshQuote(coupon)).packages, option.code)!;
+          throw new Shown(t("priceChanged", { total: fmt(next.total, next.currency) }));
         }
+        if (isCouponError(e)) await refreshQuote(null);
+        if (e instanceof ApiError && (e.code === "package_unavailable" || e.code === "payment_plan_required")) await refreshQuote(coupon);
         const paxField = pax.applyApiError(e);
         if (paxField) {
           // K-94: yolcu kimliği hatası bilgiler adımındaki ilgili alanın altında gösterilir.
@@ -377,6 +398,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
   const stepIndex = visibleSteps.indexOf(step);
   const leadQuoteError = Object.values(quotes).find((q) => q instanceof ApiError && q.code === "lead_time_too_short") as ApiError | undefined;
   const transientQuoteError = Object.values(quotes).find((q) => q instanceof ApiError && isTransient(q)) as ApiError | undefined;
+  const finalOption = finalQuote ? pickPackage(finalQuote.packages, plan) : null;
   const canPay = consents.disclosure && consents.distanceSales;
   const errorBox = error && <p className="alert error" role="alert">{error}</p>;
   // Yeni sekmede açılan yasal bağlantılar bunu ekran okuyucuya söyler (detaydaki harita bağlantısıyla aynı metin).
@@ -465,7 +487,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
                       >
                         <span className="vehicle-media">
                           {img ? (
-                            <Image src={img} alt="" width={300} height={188} sizes="(max-width: 720px) 110px, 150px" />
+                            <Image src={img} alt="" width={300} height={188} quality={90} sizes="(max-width: 720px) 110px, 150px" />
                           ) : (
                             <Icon name={vehicleIcon(vt.code)} size={40} />
                           )}
@@ -554,6 +576,9 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
                 </div>
                 {fieldErrors.flight && <span className="field-error" id="flight-error">{fieldErrors.flight}</span>}
                 <span className="hint" id="flight-hint">{t("flightHint")}</span>
+                {trip.from?.region?.type === "havalimani" && !details.flightNo.trim() && (
+                  <p className="alert info">{tBk("flightWarn")}</p>
+                )}
               </div>
               {trip.roundTrip && (
                 <div className="field">
@@ -569,6 +594,9 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
                   </div>
                   {fieldErrors["flight-return"] && (
                     <span className="field-error" id="flight-return-error">{fieldErrors["flight-return"]}</span>
+                  )}
+                  {trip.to?.region?.type === "havalimani" && !details.flightNoReturn.trim() && (
+                    <p className="alert info">{tBk("flightWarn")}</p>
                   )}
                 </div>
               )}
@@ -627,9 +655,11 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
             <p className="muted">{t("verifyText")}</p>
             {errorBox}
             <OtpLogin
+              busy={busy}
               country={details.country}
               onDone={() => {
                 setLoggedIn(true);
+                setQuotesTry((n) => n + 1); // K-105: para birimini telefonun ülke kodu belirler
                 void goConfirm();
               }}
             />
@@ -655,10 +685,14 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
                 </>
               )}
             </dl>
-            <p className="cancel-tiers">
-              <Icon name="refund" size={18} />
-              <span>{t("cancelTiers")}</span>
-            </p>
+            {finalOption && <PackageChoice options={finalQuote.packages} selected={finalOption.code} onSelect={setPlan} />}
+            {finalQuote.packages.length < 2 && (
+              <p className="cancel-tiers">
+                <Icon name="refund" size={18} />
+                <span>{t("cancelTiers")}</span>
+              </p>
+            )}
+            <CouponField id="coupon" applied={coupon} onApply={async (code) => void (await refreshQuote(code))} />
             <fieldset className="consents">
               <legend className="sr-only">{t("consentsLegend")}</legend>
               <label className="check">
@@ -682,10 +716,7 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
                 <span>{t("acceptMarketing")}</span>
               </label>
             </fieldset>
-            <div className="confirm-total">
-              <span>{t("total")}</span>
-              <span className="price">{fmt(finalQuote.total, finalQuote.currency)}</span>
-            </div>
+            {finalOption && <div className="confirm-total"><PackageTotal option={finalOption} /></div>}
             {errorBox}
             {createUncertain && (
               <p className="alert error create-uncertain" role="alert">
@@ -735,12 +766,16 @@ export default function BookingWizard(props: { regions: Region[]; vehicleTypes: 
               {Number(shownQuote.guarantee_fee) > 0 && (
                 <div className="row spread"><span>{t("guaranteeFee")}</span><span className="amount">{fmt(shownQuote.guarantee_fee, shownQuote.currency)}</span></div>
               )}
-              <div className="row spread total-row"><span>{t("total")}</span><span className="price">{fmt(shownQuote.total, shownQuote.currency)}</span></div>
+              {finalOption ? (
+                <PackageTotal option={finalOption} />
+              ) : (
+                <div className="row spread total-row"><span>{t("total")}</span><span className="price">{fmt(shownQuote.total, shownQuote.currency)}</span></div>
+              )}
             </div>
           )}
           <ul className="trust-list">
             <li><Icon name="shield" size={16} /> {t("fixedPrice")}</li>
-            <li><Icon name="refund" size={16} /> {t("freeCancel")}</li>
+            <li><Icon name="refund" size={16} /> {t(finalOption?.code === "plus" ? "planPlusCancel" : "freeCancel")}</li>
             <li><Icon name="lock" size={16} /> {t("secure")}</li>
           </ul>
         </div>

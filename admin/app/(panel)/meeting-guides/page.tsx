@@ -9,6 +9,7 @@ interface Step {
   has_photo: boolean;
   admin_photo_path: string | null;
 }
+interface Point { lat: string; lng: string; label: Record<string, string> }
 interface Guide {
   id: number;
   region_id: number;
@@ -17,6 +18,9 @@ interface Guide {
   is_active: boolean;
   updated_at: string;
   steps: Step[];
+  point: Point | null;
+  driver_note: string;
+  point_checked_at: string | null;
 }
 interface Region { id: number; name: string; type: string; iata_code: string | null; is_active: boolean }
 
@@ -42,16 +46,26 @@ const MAX_TEXT = 400;
 
 /** Düzenlenen adım. `from`: kayıtlı rehberdeki sırası (fotoğraf onunla taşınır), yeni adımda null. `photo`: fotoğraf korunacak mı. */
 interface DraftStep { key: string; texts: Record<string, string>; from: number | null; photo: boolean }
-interface Draft { id?: number; region_id: string; terminal: string; is_active: boolean; steps: DraftStep[] }
+interface Draft { id?: number; region_id: string; terminal: string; is_active: boolean; steps: DraftStep[]; point: Point; driver_note: string; point_checked: boolean }
 
 let seq = 0;
 const newKey = () => `s${++seq}`;
+const noPoint = (): Point => ({ lat: "", lng: "", label: {} });
+const hasPoint = (p: Point) => Boolean(p.lat.trim() || p.lng.trim());
+const pointOk = (p: Point) => !hasPoint(p)
+  || (coord(p.lat, 90) && coord(p.lng, 180) && Object.values(p.label).some((x) => x.trim()));
+const coord = (v: string, max: number) => /^-?\d{1,3}([.,]\d{1,6})?$/.test(v.trim()) && Math.abs(Number(v.trim().replace(",", "."))) <= max;
+/** Panelden gönderilen nokta: boş kutular noktayı siler. */
+const pointBody = (p: Point) => (hasPoint(p)
+  ? { lat: p.lat.trim().replace(",", "."), lng: p.lng.trim().replace(",", "."), label: p.label } : null);
+const mapUrl = (p: Point) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.lat.trim().replace(",", ".")},${p.lng.trim().replace(",", ".")}`)}`;
 const emptyStep = (): DraftStep => ({ key: newKey(), texts: {}, from: null, photo: false });
 
 function toDraft(g: Guide): Draft {
   return {
     id: g.id, region_id: String(g.region_id), terminal: g.terminal, is_active: g.is_active,
     steps: g.steps.map((s, i) => ({ key: newKey(), texts: { ...s.texts }, from: i, photo: s.has_photo })),
+    point: g.point ? { ...g.point, label: { ...g.point.label } } : noPoint(), driver_note: g.driver_note, point_checked: Boolean(g.point_checked_at),
   };
 }
 
@@ -101,7 +115,7 @@ export default function MeetingGuidesPage() {
 
   function create(regionId = "") {
     setSaved(null);
-    setDraft({ region_id: regionId, terminal: "", is_active: true, steps: [emptyStep()] });
+    setDraft({ region_id: regionId, terminal: "", is_active: true, steps: [emptyStep()], point: noPoint(), driver_note: "", point_checked: false });
   }
 
   function patchStep(i: number, next: Partial<DraftStep>) {
@@ -128,11 +142,12 @@ export default function MeetingGuidesPage() {
     // Fotoğraf bayrağı da sayılır: "Fotoğrafı kaldır" kaydedilmeden yükleme açılmaz.
     return JSON.stringify(toDraft(saved).steps.map(({ texts, from, photo }) => ({ texts, from, photo })))
       !== JSON.stringify(draft.steps.map(({ texts, from, photo }) => ({ texts, from, photo })))
+      || JSON.stringify([draft.point, draft.driver_note, draft.point_checked]) !== JSON.stringify([toDraft(saved).point, saved.driver_note, Boolean(saved.point_checked_at)])
       || draft.terminal !== saved.terminal || draft.is_active !== saved.is_active || draft.region_id !== String(saved.region_id);
   })();
 
   const invalid = !draft || !draft.region_id || draft.steps.length === 0
-    || draft.steps.some((s) => !Object.values(s.texts).some((t) => t.trim()));
+    || draft.steps.some((s) => !Object.values(s.texts).some((t) => t.trim())) || !pointOk(draft.point);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -142,6 +157,7 @@ export default function MeetingGuidesPage() {
       terminal: draft.terminal.trim(),
       is_active: draft.is_active,
       steps: draft.steps.map((s) => ({ texts: s.texts, photo_from: s.photo ? s.from : null })),
+      point: pointBody(draft.point), driver_note: draft.driver_note.trim(), point_checked: draft.point_checked && hasPoint(draft.point),
     };
     let result: Guide | null = null;
     const ok = await action.run(async () => {
@@ -166,14 +182,15 @@ export default function MeetingGuidesPage() {
     }
   }
 
-  async function toggle(g: Guide) {
+  /** Listeden tek dokunuş: rehberi gizle/göster ya da buluşma noktasını onaylayıp göster. */
+  async function patch(g: Guide, change: { is_active: boolean; point_checked?: boolean }, done?: string) {
     const ok = await action.run(() => api(`admin/meeting-guides/${g.id}`, {
       method: "PUT",
       body: {
-        region_id: g.region_id, terminal: g.terminal, is_active: !g.is_active,
+        region_id: g.region_id, terminal: g.terminal, ...change,
         steps: g.steps.map((s, i) => ({ texts: s.texts, photo_from: s.has_photo ? i : null })),
       },
-    }));
+    }), done);
     if (ok) void reload();
   }
 
@@ -185,6 +202,7 @@ export default function MeetingGuidesPage() {
       <p className="muted">
         Müşteri havalimanı alışında, uçuşu inince ya da &quot;İndim&quot; deyince bu adımları kendi dilinde görür
         (yoksa İngilizce, o da yoksa Türkçe). Terminal boşsa rehber havalimanının tüm terminalleri içindir.
+        Buluşma noktaları açık harita verisinden hazırlandı; haritada kontrol edip onaylayana kadar müşteri ve sürücü görmez.
       </p>
       <Msg message={action.message} />
 
@@ -199,6 +217,49 @@ export default function MeetingGuidesPage() {
             </Field>
             <label className="row"><input type="checkbox" checked={draft.is_active} onChange={(e) => setDraft({ ...draft, is_active: e.target.checked })} /> Müşteriye göster</label>
           </div>
+
+          <section className="stack" aria-label="Buluşma noktası">
+            <h3>Buluşma noktası</h3>
+            <div className="row end">
+              <Field label="Enlem" hint="Örn. 36.915199">
+                <input inputMode="decimal" maxLength={11} value={draft.point.lat}
+                  onChange={(e) => setDraft({ ...draft, point: { ...draft.point, lat: e.target.value }, point_checked: false })} />
+              </Field>
+              <Field label="Boylam" hint="Örn. 30.803195">
+                <input inputMode="decimal" maxLength={11} value={draft.point.lng}
+                  onChange={(e) => setDraft({ ...draft, point: { ...draft.point, lng: e.target.value }, point_checked: false })} />
+              </Field>
+              {hasPoint(draft.point) && pointOk(draft.point) && (
+                <a className="btn small secondary" href={mapUrl(draft.point)} target="_blank" rel="noreferrer">Haritada aç</a>
+              )}
+            </div>
+            <div className="grid guide-texts">
+              {CORE.map((l) => (
+                <Field key={l.code} label={`Nokta adı (${l.label})`}>
+                  <input maxLength={120} lang={l.code} value={draft.point.label[l.code] ?? ""}
+                    onChange={(e) => setDraft({ ...draft, point: { ...draft.point, label: { ...draft.point.label, [l.code]: e.target.value } } })} />
+                </Field>
+              ))}
+            </div>
+            <details className="guide-more">
+              <summary>Nokta adı, diğer diller ({MORE.filter((l) => draft.point.label[l.code]?.trim()).length}/{MORE.length} dolu)</summary>
+              <div className="grid guide-texts">
+                {MORE.map((l) => (
+                  <Field key={l.code} label={l.label}>
+                    <input maxLength={120} lang={l.code} dir={l.code === "ar" ? "rtl" : undefined} value={draft.point.label[l.code] ?? ""}
+                      onChange={(e) => setDraft({ ...draft, point: { ...draft.point, label: { ...draft.point.label, [l.code]: e.target.value } } })} />
+                  </Field>
+                ))}
+              </div>
+            </details>
+            <Field label="Sürücüye not" hint="Yalnızca sürücü görür. Örn. bekleme yeri, park süresi.">
+              <input maxLength={300} value={draft.driver_note} onChange={(e) => setDraft({ ...draft, driver_note: e.target.value })} />
+            </Field>
+            <label className="row">
+              <input type="checkbox" checked={draft.point_checked} disabled={!hasPoint(draft.point) || !pointOk(draft.point)}
+                onChange={(e) => setDraft({ ...draft, point_checked: e.target.checked })} /> Noktanın yerini kontrol ettim, doğru
+            </label>
+          </section>
 
           <ol className="guide-steps">
             {draft.steps.map((s, i) => (
@@ -270,7 +331,7 @@ export default function MeetingGuidesPage() {
               <button className="btn link" type="button" onClick={() => { setDraft(null); setSaved(null); }}>Kapat</button>
             </div>
           </div>
-          {invalid && <span className="hint">Havalimanı seçin; her adıma en az bir dilde metin yazın.</span>}
+          {invalid && <span className="hint">Havalimanı seçin; her adıma en az bir dilde metin yazın. Buluşma noktası girdiyseniz enlem, boylam ve ad tam olmalı.</span>}
         </form>
       )}
 
@@ -282,6 +343,14 @@ export default function MeetingGuidesPage() {
         columns={[
           { key: "airport", title: "Havalimanı", render: (g) => g.region },
           { key: "terminal", title: "Terminal", render: (g) => g.terminal || <span className="muted">Tümü</span> },
+          {
+            key: "point", title: "Buluşma noktası", render: (g) => (g.point ? (
+              <div className="row">
+                <Badge value={g.point_checked_at ? "onayli" : "beklemede"} labels={{ onayli: "Onaylı", beklemede: "Kontrol edilmedi" }} />
+                <a href={mapUrl(g.point)} target="_blank" rel="noreferrer">Haritada aç</a>
+              </div>
+            ) : <span className="muted">Yok</span>),
+          },
           { key: "steps", title: "Adım", render: (g) => g.steps.length },
           { key: "photos", title: "Fotoğraf", render: (g) => `${g.steps.filter((s) => s.has_photo).length}/${g.steps.length}` },
           {
@@ -297,7 +366,10 @@ export default function MeetingGuidesPage() {
             key: "act", title: "", render: (g) => (
               <div className="row">
                 <button className="btn small secondary" onClick={() => edit(g)}>Düzenle</button>
-                <button className="btn small secondary" onClick={() => toggle(g)}>{g.is_active ? "Gizle" : "Göster"}</button>
+                <button className="btn small secondary" onClick={() => patch(g, { is_active: !g.is_active })}>{g.is_active ? "Gizle" : "Göster"}</button>
+                {g.point && !g.point_checked_at && (
+                  <button className="btn small secondary" onClick={() => patch(g, { is_active: true, point_checked: true }, "Buluşma noktası onaylandı; müşteri ve sürücü görür.")}>Noktayı onayla</button>
+                )}
               </div>
             ),
           },

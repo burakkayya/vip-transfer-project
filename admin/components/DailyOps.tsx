@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import LegCancel from "@/components/LegCancel";
 import { useCan } from "@/components/Shell";
 import { Badge, Field, Msg, Select, Table, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -29,12 +30,6 @@ interface Candidate {
   vehicle: string;
 }
 
-interface DayRefund {
-  refund_percent: number;
-  refund_amount: string;
-  currency: string;
-}
-
 const ACTIVE = ["onaylandi", "atandi", "yolculukta"];
 const OPEN = ["beklemede", "atandi"];
 
@@ -45,7 +40,7 @@ function hours(minutes: number | null): string {
 
 /**
  * K-79 günlük kiralama işlemleri (rezervasyon detayı): bütün açık günleri tek sürücüye atama, gün bazında kullanım
- * (saat olaylardan, km sürücü beyanından; aşım bilgi amaçlı) ve tek gün iptali.
+ * (saat olaylardan, km sürücü beyanından) ve tek gün iptali. Aşımın tahsili `Charges.tsx` listesindedir (K-103).
  */
 export default function DailyOps(props: {
   bookingId: string;
@@ -57,10 +52,6 @@ export default function DailyOps(props: {
   const action = useAction();
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [pick, setPick] = useState("");
-  const [day, setDay] = useState("");
-  const [reason, setReason] = useState("");
-  const [override, setOverride] = useState("");
-  const [preview, setPreview] = useState<DayRefund | null>(null);
 
   const active = ACTIVE.includes(props.status);
   const openDays = props.usage.filter((u) => OPEN.includes(u.status));
@@ -88,42 +79,12 @@ export default function DailyOps(props: {
     }
   }
 
-  async function previewDay(legId: string) {
-    setDay(legId);
-    setPreview(null);
-    if (!legId) return;
-    await action.run(async () => {
-      setPreview(await api<DayRefund>(`admin/bookings/${props.bookingId}/days/${legId}/cancellation`));
-    });
-  }
-
-  async function cancelDay() {
-    const u = props.usage.find((x) => x.leg_id === day);
-    if (!u || !confirm(`${u.day}. gün iptal edilsin mi? Atanmış sürücüye iptal bildirimi gider.`)) return;
-    const ok = await action.run(
-      () =>
-        api(`admin/bookings/${props.bookingId}/days/${day}/cancel`, {
-          body: { reason: reason.trim(), refund_percent: override === "" ? null : Number(override) },
-        }),
-      `${u.day}. gün iptal edildi.`,
-    );
-    if (ok) {
-      setDay("");
-      setReason("");
-      setOverride("");
-      setPreview(null);
-      props.onChanged();
-    }
-  }
-
   const candidateOptions = Object.fromEntries(
     (candidates ?? []).map((c) => [
       `${c.driver_id}|${c.vehicle_id}`,
       `${c.driver_name} · ${c.plate} · ${c.vehicle}${c.is_online ? " · çevrimiçi" : ""}`,
     ]),
   );
-  const badPercent = override !== "" && !(Number(override) >= 0 && Number(override) <= 100);
-  const dayOptions = Object.fromEntries(openDays.map((u) => [u.leg_id, `${u.day}. gün`]));
 
   return (
     <section className="card stack" aria-labelledby="daily-ops">
@@ -144,7 +105,7 @@ export default function DailyOps(props: {
           },
           {
             key: "extra",
-            title: "Aşım (bilgi)",
+            title: "Aşım",
             align: "right",
             render: (u) =>
               u.extra_hours || u.extra_km
@@ -154,8 +115,8 @@ export default function DailyOps(props: {
         ]}
       />
       <p className="hint">
-        Süre sürücünün &quot;Başladı&quot; ve &quot;Bitti&quot; kayıtlarından, km sürücünün gün sonu girişinden gelir. Aşım
-        tutarı yalnızca bilgidir; tahsil akışı yoktur.
+        Süre sürücünün &quot;Başladı&quot; ve &quot;Bitti&quot; kayıtlarından, km sürücünün gün sonu girişinden gelir. Aşımı
+        aşağıdaki &quot;Ek ödemeler&quot; listesinden onaylayınca müşteriye ödeme bağlantısı gider.
       </p>
 
       {ops && active && openDays.length > 0 && (
@@ -187,31 +148,8 @@ export default function DailyOps(props: {
       )}
 
       {ops && active && openDays.length > 1 && (
-        <div className="stack">
-          <h3>Tek gün iptali</h3>
-          <div className="row end">
-            <Field label="Gün">
-              <Select value={day} onChange={(v) => void previewDay(v)} options={dayOptions} empty="Seçin" />
-            </Field>
-            <div style={{ flex: 1, minWidth: 240 }}>
-              <Field label="Gerekçe (zorunlu, denetim kaydına yazılır)" hint="En az 3 karakter">
-                <input value={reason} maxLength={500} required onChange={(e) => setReason(e.target.value)} />
-              </Field>
-            </div>
-            <Field label="İade oranı (%)" hint={badPercent ? "0 ile 100 arasında olmalı" : "Boş: o günün başlangıcına göre politika"}>
-              <input type="number" min={0} max={100} value={override} onChange={(e) => setOverride(e.target.value)} />
-            </Field>
-            <button className="btn danger" type="button" disabled={action.busy || !day || reason.trim().length < 3 || badPercent}
-              onClick={() => void cancelDay()}>
-              Günü iptal et
-            </button>
-          </div>
-          {preview && (
-            <p className="hint" role="status">
-              Politika iadesi: {money(preview.refund_amount, preview.currency)} (%{preview.refund_percent})
-            </p>
-          )}
-        </div>
+        <LegCancel daily bookingId={props.bookingId} legs={openDays.map((u) => ({ id: u.leg_id, no: u.day }))}
+          onChanged={props.onChanged} />
       )}
     </section>
   );

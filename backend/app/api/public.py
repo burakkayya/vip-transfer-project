@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
@@ -9,8 +10,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import ClientIp, DbSession, Now
+from app.api.deps import ClientIp, DbSession, Now, QuoteCurrency
 from app.api.schemas import (
+    PackageOut,
     DailyDayOut,
     DailyQuoteIn,
     DailyQuoteOut,
@@ -29,9 +31,10 @@ from app.api.schemas import (
 from app.config import get_settings
 from app.errors import ServiceUnavailable
 from app.models import Region, VehicleType
+from app.models.enums import Currency
 from app.providers.places import get_places
 from app.providers.routing import get_routing
-from app.services import api_cache, booking_rules, daily_rental, places, popular_places, quotes, system_settings
+from app.services import api_cache, booking_rules, coupons, daily_rental, package_quotes, places, popular_places, quotes, system_settings
 
 router = APIRouter(tags=["public"])
 
@@ -78,7 +81,7 @@ def to_place(db: Session, p: PlaceIn) -> quotes.Place:
     return quotes.Place(region_id=p.region_id, lat=None, lng=None, address=p.address)
 
 
-def to_quote_input(db: Session, body: QuoteIn) -> quotes.QuoteInput:
+def to_quote_input(db: Session, body: QuoteIn, currency: Currency = Currency.EUR) -> quotes.QuoteInput:
     return quotes.QuoteInput(
         pickup=to_place(db, body.pickup),
         dropoff=to_place(db, body.dropoff),
@@ -87,12 +90,17 @@ def to_quote_input(db: Session, body: QuoteIn) -> quotes.QuoteInput:
         return_pickup_at=body.return_pickup_at,
         passenger_count=body.passenger_count,
         luggage_count=body.luggage_count,
-        country_code=body.country_code,
+        currency=currency,
         with_guarantee=body.with_guarantee,
     )
 
 
-def quote_out(q: quotes.Quote) -> QuoteOut:
+def _packages(db: Session, q: quotes.Quote, coupon_code: str | None, now: datetime) -> list[PackageOut]:
+    percent = coupons.percent(db, coupon_code, now)
+    return [PackageOut.of(p) for p in package_quotes.options(db, q, now, percent)]
+
+
+def quote_out(q: quotes.Quote, packages: list[PackageOut] | None = None) -> QuoteOut:
     return QuoteOut(
         vehicle_type_code=q.vehicle_type.code,
         is_round_trip=q.is_round_trip,
@@ -113,17 +121,19 @@ def quote_out(q: quotes.Quote) -> QuoteOut:
         total=q.total,
         currency=q.currency,
         guarantee_available=get_settings().guarantee_enabled,
+        packages=packages or [],
     )
 
 
 @router.post("/quotes", response_model=QuoteOut)
-def create_quote(body: QuoteIn, db: DbSession, now: Now, ip: ClientIp):
+def create_quote(body: QuoteIn, db: DbSession, now: Now, ip: ClientIp, currency: QuoteCurrency):
     quotes.check_rate_limit(ip)  # MON-03: ücretli Routes API, kimliksiz uç
-    q = quotes.build_quote(db, to_quote_input(db, body), router=get_routing(), now=now)
-    return quote_out(q)
+    q = quotes.build_quote(db, to_quote_input(db, body, currency), router=get_routing(), now=now)
+    return quote_out(q, _packages(db, q, body.coupon_code, now))
 
 
-def to_daily_input(db: Session, body: DailyQuoteIn) -> daily_rental.DailyQuoteInput:
+def to_daily_input(db: Session, body: DailyQuoteIn,
+                   currency: Currency = Currency.EUR) -> daily_rental.DailyQuoteInput:
     return daily_rental.DailyQuoteInput(
         pickup=to_place(db, body.pickup),
         vehicle_type_code=body.vehicle_type_code,
@@ -132,11 +142,11 @@ def to_daily_input(db: Session, body: DailyQuoteIn) -> daily_rental.DailyQuoteIn
         package=body.package,
         passenger_count=body.passenger_count,
         luggage_count=body.luggage_count,
-        country_code=body.country_code,
+        currency=currency,
     )
 
 
-def daily_quote_out(db: Session, q: quotes.Quote) -> DailyQuoteOut:
+def daily_quote_out(db: Session, q: quotes.Quote, packages: list[PackageOut] | None = None) -> DailyQuoteOut:
     t = daily_rental.terms(db, q.daily_rate, q.daily_package, q.currency, q.exchange_rate)
     return DailyQuoteOut(
         vehicle_type_code=q.vehicle_type.code,
@@ -151,16 +161,17 @@ def daily_quote_out(db: Session, q: quotes.Quote) -> DailyQuoteOut:
         extra_hour_price=t.extra_hour_price,
         extra_km_price=t.extra_km_price,
         schedule=[DailyDayOut(day=i, start_at=leg.pickup_at, price=leg.price) for i, leg in enumerate(q.legs, 1)],
+        packages=packages or [],
     )
 
 
 @router.post("/daily-quotes", response_model=DailyQuoteOut)
-def create_daily_quote(body: DailyQuoteIn, db: DbSession, now: Now, ip: ClientIp):
+def create_daily_quote(body: DailyQuoteIn, db: DbSession, now: Now, ip: ClientIp, currency: QuoteCurrency):
     """K-29 şoförlü günlük kiralama teklifi. Ücretli harita çağrısı yoktur (rota hesaplanmaz); teklif ucuyla aynı
     IP sınırı uygulanır."""
     quotes.check_rate_limit(ip)
-    q = daily_rental.build_daily_quote(db, to_daily_input(db, body), now=now)
-    return daily_quote_out(db, q)
+    q = daily_rental.build_daily_quote(db, to_daily_input(db, body, currency), now=now)
+    return daily_quote_out(db, q, _packages(db, q, body.coupon_code, now))
 
 
 @router.post("/routes/preview", response_model=RoutePreviewOut)

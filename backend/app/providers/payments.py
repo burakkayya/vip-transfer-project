@@ -71,7 +71,7 @@ class CheckoutRequest:
     user_ip: str
     description: str
     locale: str
-    # "tip": bahşiş ödemesi kendi dönüş sayfasına gider (rezervasyon ödeme sonucu değil).
+    # "tip" bahşiş, "charge" ek ödeme (K-103): bahşiş ödemesi kendi dönüş sayfasına gider (rezervasyon ödeme sonucu değil).
     purpose: str = "booking"
 
 
@@ -79,10 +79,13 @@ class CheckoutRequest:
 WEB_LOCALES = ("tr", "en", "de", "es", "ru", "fr", "ar", "zh", "ja", "it", "pt", "ko")
 
 
+PARTNER_RESULT = "/odeme-sonucu"
+
+
 def result_path(purpose: str, locale: str | None = None) -> str:
     """Ödeme sağlayıcısının iFrame içinde döndüğü web sayfası (sonuç sunucu bildirimiyle kesinleşir).
     K-81: rezervasyonun dili verilirse adres dil önekiyle başlar (sayfa ara katmanda dil tahmin etmez)."""
-    path = "/booking/tip-result" if purpose == "tip" else "/booking/payment-result"
+    path = {"tip": "/booking/tip-result", "charge": "/booking/charge-result"}.get(purpose, "/booking/payment-result")
     return f"/{locale}{path}" if locale in WEB_LOCALES else path
 
 
@@ -159,8 +162,12 @@ class PaytrProvider:
     code: PaymentProviderCode = PaymentProviderCode.PAYTR
     base_url: str = "https://www.paytr.com"
 
-    @staticmethod
-    def _return_url(url: str, purpose: str, locale: str | None = None) -> str:
+    # K-96: otel panelinin adresi (ödeme sonucu sayfası orada açılır).
+    partner_url: str = ""
+
+    def _return_url(self, url: str, purpose: str, locale: str | None = None) -> str:
+        if purpose == "partner":
+            return f"{self.partner_url}{PARTNER_RESULT}?{url.partition('?')[2]}"
         return url.replace("/booking/payment-result", result_path(purpose, locale), 1)
 
     def create_checkout(self, req: CheckoutRequest) -> Checkout:
@@ -308,6 +315,7 @@ def get_payment_provider() -> PaymentProvider:
             test_mode=s.paytr_test_mode,
             ok_url=f"{s.public_web_url}/booking/payment-result?status=ok",
             fail_url=f"{s.public_web_url}/booking/payment-result?status=fail",
+            partner_url=s.public_partner_url.rstrip("/"),
         )
     if s.payment_provider == "fake":
         return FakeProvider(secret=s.jwt_secret, public_api_url="http://localhost:8000")

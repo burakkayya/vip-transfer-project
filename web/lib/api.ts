@@ -25,6 +25,12 @@ export const CREATE_TIMEOUT_MS = 45_000;
 /** İstek iptal edildi veya süresi doldu (ağ hatası sayılır; hiçbir zaman 401 değildir). */
 export const isAbort = (e: unknown) => e instanceof DOMException && (e.name === "AbortError" || e.name === "TimeoutError");
 
+// Otel paneli (K-96) müşteri bileşenlerini (adres arama) kendi vekiliyle kullanır; diğer sitelerde `/bff/`.
+let base = "/bff/";
+export function setApiBase(value: string) {
+  base = value;
+}
+
 export async function api<T>(
   path: string,
   init: { method?: string; body?: unknown; signal?: AbortSignal; timeoutMs?: number } = {},
@@ -37,7 +43,7 @@ export async function api<T>(
   if (outer?.aborted) ctrl.abort();
   else outer?.addEventListener("abort", forward, { once: true });
   try {
-    const res = await fetch(`/bff/${path}`, {
+    const res = await fetch(base + path, {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
       headers: init.body === undefined ? undefined : { "content-type": "application/json" },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -73,5 +79,15 @@ export async function checkSession(): Promise<boolean> {
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return false;
     throw e;
+  }
+}
+
+/** Teklif isteği. Kapanmış oturumun çerezi 401 verir ve vekil çerezi siler; istek bir kez oturumsuz yinelenir (K-105). */
+export async function quoteApi<T>(path: "quotes" | "daily-quotes", body: unknown): Promise<T> {
+  try {
+    return await api<T>(path, { body });
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    return api<T>(path, { body });
   }
 }

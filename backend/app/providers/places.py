@@ -7,6 +7,7 @@ Google'a yalnızca kullanıcının yazdığı adres metni gider; kimlik bilgisi 
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
@@ -55,6 +56,9 @@ def normalize(text: str) -> str:
     return "".join(c for c in text if not unicodedata.combining(c)).casefold().strip()
 
 
+_PLACE_ID = re.compile(r"[A-Za-z0-9_-]{1,300}")
+
+
 @dataclass
 class GooglePlaces:
     api_key: str
@@ -89,6 +93,8 @@ class GooglePlaces:
         return out
 
     def details(self, place_id: str, session: str, language: str) -> PlaceDetails:
+        if not _PLACE_ID.fullmatch(place_id):  # istek yolu değiştirilemesin (`?`, `#`, `..`)
+            raise NotFound("adres bulunamadı", code="place_not_found")
         try:
             resp = httpx.get(f"{self.base_url}/places/{place_id}", timeout=8,
                              params={"sessionToken": session, "languageCode": language},

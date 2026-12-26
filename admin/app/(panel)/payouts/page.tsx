@@ -7,7 +7,7 @@ import { dt, money } from "@/lib/format";
 import { LEDGER_STATUS, PAYOUT_STATUS } from "@/lib/labels";
 
 // Hakediş türü: yolculuk, bahşiş (K-75), nakit işte yolcu gelmedi ödemesi (K-88).
-const LEDGER_KIND: Record<string, string> = { trip: "Yolculuk", tip: "Bahşiş", no_show: "Yolcu gelmedi" };
+const LEDGER_KIND: Record<string, string> = { trip: "Yolculuk", tip: "Bahşiş", no_show: "Yolcu gelmedi", relay: "Yarım kalan yolculuk payı", extra: "Ek ödeme" };
 
 interface Entry {
   id: string;
@@ -95,13 +95,14 @@ export default function PayoutsPage() {
     if (ok) void receivables.reload();
   }
 
-  // Nakit alınmadıysa (yolcu ödemeden ayrıldı vb.) alacak iptal edilir; ödeme kaydı iade sayılır, fatura iptal olur.
+  // Nakit alınmadıysa (yolcu ödemeden ayrıldı vb.) alacak iptal edilir; tamamı nakit işte ödeme kaydı iade sayılır ve
+  // fatura iptal olur. Standart pakette yalnızca alacak kapanır.
   async function cancelReceivable(r: Receivable) {
-    const reason = prompt(`${r.booking_code}: nakit alınmadı olarak iptal edilecek. Gerekçe:`);
+    const reason = prompt(`${r.booking_code}: alacak iptal edilecek (nakit alınmadı ya da müşteriye geri verildi). Gerekçe:`);
     if (!reason || reason.trim().length < 5) return;
     const ok = await action.run(
       () => api(`admin/receivables/${r.id}/cancel`, { body: { reason: reason.trim() } }),
-      "Kayıt iptal edildi; ödeme ve bekleyen fatura düzeltildi.",
+      "Kayıt iptal edildi.",
     );
     if (ok) void receivables.reload();
   }
@@ -206,7 +207,7 @@ export default function PayoutsPage() {
         empty="Kayıt yok."
         columns={[
           { key: "created", title: "Tarih", render: (e) => dt(e.created_at) },
-          { key: "kind", title: "Tür", render: (e) => LEDGER_KIND[e.kind] ?? e.kind },
+          { key: "kind", title: "Tür", render: (e) => LEDGER_KIND[e.kind.replace(/\d+$/, "")] ?? e.kind },
           { key: "driver", title: "Sürücü", render: (e) => <a href={`/drivers/${e.driver_id}`}>{short(e.driver_id)}</a> },
           {
             key: "booking",

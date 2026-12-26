@@ -29,6 +29,8 @@ export const NAV: NavItem[] = [
   { href: "/payouts", label: "Sürücü hakedişleri", roles: ["muhasebe"], group: "Finans" },
   { href: "/invoices", label: "Faturalar", roles: ["muhasebe"], group: "Finans" },
   { href: "/customers", label: "Müşteriler", roles: ["operasyon", "destek"], group: "Müşteri" },
+  // K-96: hesabı ve payı yalnızca admin değiştirir; operasyon ve muhasebe görür.
+  { href: "/partners", label: "Partner oteller", roles: ["operasyon", "muhasebe"], group: "Müşteri" },
   { href: "/data-requests", label: "KVKK veri talepleri", roles: ["operasyon", "destek"], group: "Müşteri" },
   { href: "/templates", label: "Bildirim şablonları", roles: ["operasyon"], group: "Sistem" },
   { href: "/users", label: "Kullanıcılar ve roller", roles: [], group: "Sistem" },

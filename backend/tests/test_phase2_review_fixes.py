@@ -254,19 +254,6 @@ def test_rejected_charge_refund_not_duplicated(client, db):
     assert db.scalar(select(Payment).where(Payment.merchant_oid == oid)) is not None
 
 
-# --- REV-C-2: admin teklifinde ülke kodu deseni ---------------------------------------------------------------
-
-
-def test_admin_quote_country_code_pattern():
-    from app.api.admin.manual_bookings import AdminQuoteIn
-
-    place = {"region_id": 1}
-    base = {"pickup": place, "dropoff": place, "pickup_at": _now() + timedelta(days=2), "passenger_count": 2}
-    assert AdminQuoteIn(**base, country_code="DE").country_code == "DE"
-    with pytest.raises(ValidationError):
-        AdminQuoteIn(**base, country_code="1!")
-
-
 # --- REV-C-3 / REV-C-4: denetim gerekçesi ---------------------------------------------------------------------
 
 

@@ -8,8 +8,12 @@
  *
  * `Host` yalnızca hangi sitenin sunulacağını seçer; kimlik ya da CSRF kararı vermez (köken denetimi sabit
  * `ALLOWED_ORIGINS` listesiyle yapılır, WEB-03). Caddy `Host` başlığını değiştirmeden iletir.
+ *
+ * K-96: otel/villa partner paneli aynı yöntemle üçüncü alan adında yayımlanır (`PARTNER_HOST`, geliştirmede
+ * `partners.localhost`; iç yolu `/otel`).
  */
 
+export type Site = "main" | "driver" | "partner";
 export type HostEnv = Record<string, string | undefined>;
 
 /** `Host` başlığından ana bilgisayar adı (port ve IPv6 köşeli ayraçlar olmadan, küçük harf). */
@@ -25,42 +29,44 @@ export function driverHostname(env: HostEnv = process.env): string | null {
   return env.NODE_ENV === "production" ? null : "driver.localhost";
 }
 
-export function isDriverHost(host: string | null | undefined, env: HostEnv = process.env): boolean {
-  const driver = driverHostname(env);
-  return driver !== null && hostnameOf(host) === driver;
+export function partnerHostname(env: HostEnv = process.env): string | null {
+  const configured = hostnameOf(env.PARTNER_HOST);
+  if (configured) return configured;
+  return env.NODE_ENV === "production" ? null : "partners.localhost";
 }
 
-/** İstek sürücü alan adına mı geldi? (`Host` yalnızca site seçimi içindir; kimlik/CSRF kararı vermez.) */
-export function onDriverHost(headers: Headers, env: HostEnv = process.env): boolean {
-  return isDriverHost(headers.get("host"), env);
+function siteOfHostname(name: string, env: HostEnv): Site {
+  if (name && name === driverHostname(env)) return "driver";
+  if (name && name === partnerHostname(env)) return "partner";
+  return "main";
 }
 
-/**
- * `Origin` başlığı sürücü alan adının kökeni mi? İki vekil tek `ALLOWED_ORIGINS` listesini paylaşır; liste doğru
- * kökeni kabul etse de sürücü vekili yalnızca sürücü kökenini, müşteri vekili sürücü kökenini hiç kabul etmez
- * (alan adları arası istek her iki yönde reddedilir). Karar yine sabit yapılandırmadan çıkar, `Host`'tan değil.
- */
-export function originOnDriverHost(origin: string | null | undefined, env: HostEnv = process.env): boolean {
-  if (!origin) return false;
+/** İstek hangi siteye geldi? (`Host` yalnızca site seçimi içindir; kimlik/CSRF kararı vermez.) */
+export function siteOf(headers: Headers, env: HostEnv = process.env): Site {
+  return siteOfHostname(hostnameOf(headers.get("host")), env);
+}
+
+/** `Origin` başlığının ait olduğu site; başlık yoksa ya da bozuksa null. Karar sabit yapılandırmadan çıkar. */
+export function siteOfOrigin(origin: string | null | undefined, env: HostEnv = process.env): Site | null {
+  if (!origin) return null;
   try {
-    const driver = driverHostname(env);
-    return driver !== null && new URL(origin).hostname.toLowerCase() === driver;
+    return siteOfHostname(new URL(origin).hostname.toLowerCase(), env);
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Otel panelinin sayfa yolları (içeride `/otel` altına yeniden yazılır). */
+export const PARTNER_PAGES: readonly string[] = [
+  "/", "/yeni", "/rezervasyonlar", "/rezervasyon", "/dokum", "/personel", "/hesap", "/odeme-sonucu",
+];
+
+/** Panel sitelerinin uygulama içindeki klasör öneki. */
+export const PANEL_PREFIX = { driver: "/surucu", partner: "/otel" } as const;
+
+export function isInternalPath(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
 /** Sürücü panelinin ana bilgisayardaki sayfa yolları (içeride `/surucu` altına yeniden yazılır). */
 export const DRIVER_PAGES: readonly string[] = ["/", "/basvuru", "/panel", "/hakedis", "/belgeler", "/hesap"];
-
-/** Uygulama içindeki gerçek klasör öneki; kullanıcıya görünen adreste yer almaz. */
-export const DRIVER_INTERNAL_PREFIX = "/surucu";
-
-export function isInternalDriverPath(pathname: string): boolean {
-  return pathname === DRIVER_INTERNAL_PREFIX || pathname.startsWith(`${DRIVER_INTERNAL_PREFIX}/`);
-}
-
-/** Sürücü ana bilgisayarında görünen yoldan iç yola: `/panel` → `/surucu/panel`, `/` → `/surucu`. */
-export function toInternalDriverPath(pathname: string): string {
-  return pathname === "/" ? DRIVER_INTERNAL_PREFIX : `${DRIVER_INTERNAL_PREFIX}${pathname}`;
-}

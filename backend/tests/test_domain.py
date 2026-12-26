@@ -4,7 +4,7 @@ from decimal import Decimal as D
 
 from app.cancellation import DEFAULT_TIERS, Tier, quote_refund, refund_percent
 from app.commission import CommissionCandidate, select_rule, split
-from app.currency import convert_eur_price, currency_for_country
+from app.currency import convert_eur_price, currency_for_phone
 from app.models.enums import CommissionScope, Currency
 from app.pricing import DiscountType, PricingRule, RoundTripDiscount, quote_legs
 
@@ -94,11 +94,10 @@ class CommissionTests(unittest.TestCase):
 
 
 class CurrencyTests(unittest.TestCase):
-    def test_country_mapping(self):
-        self.assertIs(currency_for_country("TR"), Currency.TRY)
-        self.assertIs(currency_for_country("de"), Currency.EUR)
-        self.assertIs(currency_for_country("US"), Currency.EUR)
-        self.assertIs(currency_for_country(None), Currency.EUR)
+    def test_only_the_turkish_phone_code_pays_try(self):
+        self.assertIs(currency_for_phone("+905321234567"), Currency.TRY)
+        for phone in ("+4915112345678", "+447700900101", "+9715012345", None, ""):
+            self.assertIs(currency_for_phone(phone), Currency.EUR)
 
     def test_try_conversion_rounds_up(self):
         # 170 x 38.4567 = 6537.639 -> 6540

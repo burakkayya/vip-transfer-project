@@ -54,6 +54,8 @@ def _ms_key(leg_id: uuid.UUID) -> str:
 
 
 def pickup_point(leg: BookingLeg) -> Point:
+    if leg.relay_lat is not None and leg.relay_lng is not None:
+        return Point(leg.relay_lat, leg.relay_lng)  # K-101: yolda kalan araçtan alınacak yolcu
     if leg.pickup_lat is not None and leg.pickup_lng is not None:
         return Point(leg.pickup_lat, leg.pickup_lng)
     return Point(leg.pickup_region.latitude, leg.pickup_region.longitude)

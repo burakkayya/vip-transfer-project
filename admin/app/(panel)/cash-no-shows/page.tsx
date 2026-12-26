@@ -17,9 +17,12 @@ interface Row {
   no_show_at: string;
   driver_name: string | null;
   total_amount: string;
+  /** K-95: Standart pakette şirkette kalan kapora; şoföre en çok bu kadar ödenir. */
+  deposit?: string | null;
   currency: string;
   driver_share: string;
-  resolution: "paid" | "rejected" | null;
+  /** "prepaid": günlük kiralamada nakit ilk gün verilmişti, karar gerekmedi. */
+  resolution: "paid" | "rejected" | "prepaid" | null;
   resolved_at: string | null;
   paid_amount: string | null;
 }
@@ -54,7 +57,7 @@ export default function CashNoShowsPage() {
       <p className="muted">
         Yolcu sürücüye nakit ödeyecekti ama gelmedi; para alınmadığı için sürücüye hakediş oluşmadı. Rezervasyon
         detayından varış ve bekleme kayıtlarına bakın, sürücüye ödeme yapılıp yapılmayacağına karar verin. Ödeme en çok
-        sürücünün bu işteki payı kadar olur ve bir sonraki hakediş ödemesine eklenir.
+        sürücünün bu işteki payı kadar (Standart pakette yanan kapora kadar) olur ve bir sonraki hakediş ödemesine eklenir.
       </p>
       <div className="card row">
         <button className={`btn small${resolved ? " secondary" : ""}`} type="button" onClick={() => { setResolved(false); setOffset(0); }}>Karar bekleyenler</button>
@@ -76,7 +79,7 @@ export default function CashNoShowsPage() {
             key: "share",
             title: "Tutar / sürücü payı",
             align: "right",
-            render: (r) => <span className="mono">{r.total_amount} / {r.driver_share} {SYMBOL[r.currency] ?? r.currency}</span>,
+            render: (r) => <span className="mono">{r.total_amount} / {r.driver_share} {SYMBOL[r.currency] ?? r.currency}{r.deposit && <span className="hint"><br />Yanan kapora: {r.deposit}</span>}</span>,
           },
           {
             key: "act",
@@ -84,7 +87,7 @@ export default function CashNoShowsPage() {
             render: (r) =>
               r.resolution ? (
                 <span className={`badge${r.resolution === "paid" ? " ok" : ""}`}>
-                  {r.resolution === "paid" ? `Ödendi: ${r.paid_amount} ${SYMBOL[r.currency] ?? r.currency}` : "Ödeme yok"}
+                  {r.resolution === "paid" ? `Ödendi: ${r.paid_amount} ${SYMBOL[r.currency] ?? r.currency}` : r.resolution === "prepaid" ? "Nakit önceden verilmişti" : "Ödeme yok"}
                 </span>
               ) : (
                 <div className="row">

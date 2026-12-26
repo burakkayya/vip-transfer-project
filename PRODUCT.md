@@ -44,7 +44,7 @@ getawaytransfers.com, İstanbul, Ankara, İzmir, Antalya, Muğla ve Kapadokya'da
 
 ## Brand Commitments
 
-- Ad: **Getaway Transfers** (getawaytransfers.com). Logo `web/components/Logo.tsx`.
+- Ad: **Getaway Transfers** (getawaytransfers.com). Logo: papyon + `getawaytransfers` yazısı (K-100), `web/components/Logo.tsx`; ana dosyalar `docs/logo/`.
 - Ton: sade ve premium "VIP"; kısa, somut, abartısız. Fiyat, iptal ve ödeme metinleri net ve kural metinleriyle aynı.
 - Görsel yön (2026-10-31 yenilemesi) korunur ve güçlendirilir; ayrıntısı `DESIGN.md`.
 

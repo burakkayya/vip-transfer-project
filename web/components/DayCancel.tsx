@@ -10,16 +10,17 @@ import type { Booking, BookingLeg, RefundQuote } from "@/lib/types";
 import { Link } from "@/i18n/navigation";
 import { useSessionExpired } from "./RequireLogin";
 
-/** Ödenmiş günlük kiralamada gün iptal edilebilir: rezervasyon etkin, gün başlamamış ve başka açık gün var. */
+/** Ödenmiş günlük kiralamada bir gün, gidiş-dönüşte bir yön (K-103) iptal edilebilir: başlamamış ve başka açık yolculuk var. */
 const DAY_BOOKING = new Set(["onaylandi", "atandi", "yolculukta"]);
 const DAY_OPEN = new Set(["beklemede", "atandi"]);
 
 export function canCancelDay(booking: Booking, leg: BookingLeg): boolean {
-  if (!booking.daily || !DAY_BOOKING.has(booking.status) || !DAY_OPEN.has(leg.status)) return false;
+  if (booking.partner_name) return false; // K-96: iptal otelden yapılır
+  if (!(booking.daily || booking.is_round_trip) || !DAY_BOOKING.has(booking.status) || !DAY_OPEN.has(leg.status)) return false;
   return booking.legs.some((x) => x.id !== leg.id && x.status !== "iptal");
 }
 
-/** K-79: günlük kiralamada tek günün iptali. Önce iade önizlemesi (o günün başlangıcına göre), sonra onay. */
+/** K-79, K-103: tek günün ya da gidiş-dönüşte tek yönün iptali. Önce iade önizlemesi (kendi saatine göre), sonra onay. */
 export function DayCancel(props: {
   code: string;
   booking: Booking;
@@ -46,7 +47,10 @@ export function DayCancel(props: {
   const focusNext = useRef<"head" | "open" | "error" | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const n = props.leg.leg_order;
-  const base = `me/bookings/${props.code}/days/${props.leg.id}`;
+  const base = `me/bookings/${props.code}/legs/${props.leg.id}`;
+  const texts = props.booking.daily
+    ? { open: t("cancelDay"), title: t("cancelDayTitle", { n }), text: t("cancelDayText"), confirm: t("cancelDayConfirm"), done: t("dayCancelled", { n }) }
+    : { open: tb("cancelTrip"), title: tb("cancelTripTitle", { n }), text: tb("cancelTripText"), confirm: tb("cancelTripConfirm"), done: tb("tripCancelled", { n }) };
   const titleId = `day-cancel-${props.leg.id}`;
 
   useEffect(() => {
@@ -86,7 +90,7 @@ export function DayCancel(props: {
     try {
       const b = await api<Booking>(`${base}/cancel`, { body: {} });
       // Kesin iade tutarı backend'de belirlenir (önceki elle iadeler, kademe sınırı); mesajda tutar verilmez.
-      props.onDone(b, t("dayCancelled", { n }));
+      props.onDone(b, texts.done);
     } catch (e) {
       if (isUnauthorized(e)) {
         sessionExpired();
@@ -94,7 +98,7 @@ export function DayCancel(props: {
       }
       setError(errorText(e));
       focusNext.current = "error";
-      if (e instanceof ApiError && (e.code === "day_not_cancellable" || e.code === "not_cancellable")) setQuote(null);
+      if (e instanceof ApiError && ["day_not_cancellable", "leg_not_cancellable", "not_cancellable"].includes(e.code)) setQuote(null);
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -112,7 +116,7 @@ export function DayCancel(props: {
           aria-disabled={loading || undefined}
           onClick={() => void open()}
         >
-          {loading ? tb("cancelLoading") : t("cancelDay")}
+          {loading ? tb("cancelLoading") : texts.open}
         </button>
       </div>
     );
@@ -120,8 +124,8 @@ export function DayCancel(props: {
 
   return (
     <div className="day-cancel cancel-panel stack" role="group" aria-labelledby={titleId}>
-      <h3 id={titleId} tabIndex={-1} ref={headRef}>{t("cancelDayTitle", { n })}</h3>
-      <p className="cancel-text">{t("cancelDayText")}</p>
+      <h3 id={titleId} tabIndex={-1} ref={headRef}>{texts.title}</h3>
+      <p className="cancel-text">{texts.text}</p>
       <div className="cancel-summary">
         <span className="cancel-refund-label">{tb("refundAmount")}</span>
         <p className="price cancel-refund">{money(quote.refund_amount, props.booking.currency, locale)}</p>
@@ -130,14 +134,19 @@ export function DayCancel(props: {
         {tb("cancelPreview", { percent: quote.refund_percent })}
         {quote.guarantee_applied && <> {tb("cancelGuarantee")}</>}
       </p>
+      {Number(quote.discount_removed ?? 0) > 0 && (
+        <p className="cancel-text">
+          {tb("cancelTripDiscount", { amount: money(quote.discount_removed ?? "0", props.booking.currency, locale) })}
+        </p>
+      )}
       <p className="cancel-policy">
         {tbook("cancelTiers")} <Link href="/legal/cancellation">{tf("cancellation")}</Link>
       </p>
       {error && <p className="alert error cancel-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</p>}
       <div className="cancel-actions">
         <button className="btn danger" type="button" aria-disabled={busy || undefined} onClick={() => void confirm()}
-          aria-label={t("cancelDayTitle", { n })}>
-          {busy ? tb("cancelling") : t("cancelDayConfirm")}
+          aria-label={texts.title}>
+          {busy ? tb("cancelling") : texts.confirm}
         </button>
         <button
           className="btn outline"

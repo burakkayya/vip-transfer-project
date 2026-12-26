@@ -4,12 +4,28 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 
 ## Sonra konuşulacaklar (öncelikli)
 
+- [ ] **Logo marka araştırması (K-100, 2026-12-22).** Papyon logosu uygulandı; tescil veya mağaza yayını öncesinde Türk Patent (ve hedef ülkelerde EUIPO) benzerlik araştırması yapılmalı.
 - [ ] **Geçiş ücretleri (köprü, tünel, otoyol, havalimanı girişi, otopark), 2026-12-05 kullanıcı kararıyla ertelendi.** Araştırma: sektörde fiyat sabit ve her şey dahil (Blacklane, Trip.com). Google Routes API'nin geçiş ücreti desteklediği ülkeler arasında Türkiye yok, en fazla "ücretli yol var, tutar bilinmiyor" döner. Öneri: kendi ücret tablomuz (`toll_points`), fiyata gömülü, şoföre komisyonsuz aktarım. Açık sorular: müşteriye gömülü mü ayrı satır mı, komisyon uygulanır mı, havalimanı otoparkı eklenir mi.
+
+## Gerçek hayat senaryolarından kalanlar (2026-12-25)
+
+İlk listedeki 22 boşluğun hepsi geliştirildi (K-101, K-102, K-103; `gercek_hayat_senaryolari.md`). Kalanlar:
+
+- [ ] **iPhone telefon bildirimi.** `mobile/lib/notify.ts` iOS'ta uzaktan bildirim kaydı yapmıyor. Apple Developer hesabı, APNs anahtarı ve Firebase iOS kurulumundan sonra yazılım adımı gerekir. O zamana kadar iPhone müşterisi WhatsApp/SMS alır; iPhone kullanan **şoföre** yeni iş ve gecikme bildirimi gitmez.
+- [ ] **Buluşma noktaları (K-97).** 10 havalimanı noktası kamu bilgisinden girildi, hepsi "kontrol edilmedi". Kayseri (ASR) koordinatı yaklaşıktır. Personel admin'de onaylamadan müşteriye görünmez.
+- [ ] **WhatsApp şablonları.** Yeni kodlar Meta onayına gönderilecek: `driver_late`, `driver_replaced`, `flight_cancelled_customer`, `flight_diverted_customer`, `flight_no_missing`, `booking_changed`, `booking_cancelled`, `booking_cancelled_norefund`, `booking_cancelled_partner`, `booking_cancelled_by_us`, `booking_cancelled_by_us_plain`, `return_coupon` (pazarlama sınıfı), `overage_charge`, `change_charge`, `extra_passengers_form` (`python -m app.cli whatsapp-templates --create`).
+- [ ] Alış saatinden sonra eklenen yolcu U-ETDS'ye yeniden bildirilmez; kuralın bunu isteyip istemediği hukukçuya soruldu.
+- [ ] Standart günlük kiralamada personel iptalinden sonra nakdin müşteriye geri verilmesi elle yapılır (admin rezervasyon sayfası tutarı ve şoförü gösterir); havale kaydı tutulmaz.
 
 ## B2B/B2C modülleri (K-94 ... K-99)
 
-- [ ] Tasarım onayı: `docs/superpowers/specs/2026-12-05-b2b-b2c-moduller-design.md`.
-- [ ] (K-95) Kart fiyatı / nakitte %10 indirim kurgusunun 5464 s. Kanun m.17'ye uygunluğu (`hukukcu_sorulari.md` 18). Teyide kadar özellik ayarla kapatılabilir.
+- [x] Altı modül de geliştirildi (2026-12-25). Tasarım: `docs/superpowers/specs/2026-12-05-b2b-b2c-moduller-design.md`.
+- [ ] (K-96, canlı) DNS `partners` kaydı, `PARTNER_HOST`, `ALLOWED_ORIGINS` ve zorunlu `GETAWAY_PUBLIC_PARTNER_URL` (`deploy/README.md`).
+- [ ] (K-106) Yasal metinler 1.2: şirket unvanı, adres, **telefon**, MERSİS ve TÜRSAB no (`web/lib/site.ts`) doldurulmalı; bahşiş metni gerçeği tam söylemiyor (%25'i şirkette kalıyor, metin "sürücünüze iletilir" diyor; `hukukcu_sorulari.md` 13).
+- [ ] (K-106) Yayından önce admin **Ayarlar**'da metin sürümü alanları 1.2 mi bakılmalı (daha önce kaydedilmişse eski değer kalır). S3 belge deposu kullanılırsa eski sürümler 14 günde silinmeli (metin 14 gün diyor, `deploy/README.md` 30).
+- [ ] (K-106) Şoför "bitir"e basmazsa yolculuk açık kalır ve yolcu bilgisi gizlenmez; personel uyarısı var, otomatik kapatma yok.
+- [ ] (K-105) Para birimi kuralı (telefonu +90 olan TL, diğer herkes euro) hukukçuya sorulacak: giriş öncesi euro fiyat, yabancı numaralı yerleşikler ve **otellerin euro ödemesi** (`hukukcu_sorulari.md` 18a).
+- [ ] (K-95) Standart ve Plus paketi kurgusunun (K-104) 5464 s. Kanun m.17'ye uygunluğu (`hukukcu_sorulari.md` 18). Teyide kadar özellik ayarla kapatılabilir.
 - [ ] (K-95) Platformun yalnızca %25'i faturalaması, şoförün %75'i belgelemesi (`muhasebeci_sorulari.md` 15).
 - [ ] (K-94) U-ETDS: şirket kullanıcı bilgileri, yolcu bildirimi teknik dokümanı (tarifesiz yolcu), kimlik verisi saklama süresi, 2 saat / 1 saat kuralının güncel durumu, ayrı TÜRSAB bildirimi var mı (`hukukcu_sorulari.md` 19).
   - [ ] (K-94) SOAP sağlayıcısının (`backend/app/providers/uetds.py`) ad alanı, işlem ve alan adları resmi arızi yolcu teknik dokümanıyla doğrulanmadı (uetds.uab.gov.tr erişilemedi, 2026-12-05). Doğrulanacaklar: WSDL adresi (test/canlı), ad alanı, `seferEkle`/`personelEkle`/`yolcuEkle`/`seferGuncelle`/`seferIptal` adları ve girdi alanları, tarih/saat biçimi, yolcuların tek tek mi toplu mu eklendiği, kalkış/varış yerinin ayrı alan (grup/il/ilçe) isteyip istemediği, sürücü değişince personel güncelleme yolu. Uyuşmazlıkta yalnızca SOAP sınıfı uyarlanır.
@@ -33,7 +49,8 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 
 ## Hukuki
 
-- [ ] (K-92) WhatsApp bildirimi (Meta, yurt dışı aktarım) ve maskeli aramanın (santral, arama kaydı) aydınlatma metnine eklenmesi; WhatsApp utility iletisinin ticari elektronik ileti sayılmadığının (İYS gerekmez) teyidi (`docs/hukukcu_sorulari.md` madde 17).
+- [ ] (2026-12-25) Yasal metinlerin 1.1 sürümü 12 dilde projenin son haline göre yeniden yazıldı (paketler, iptal, yolcu kimliği ve U-ETDS, WhatsApp ve maskeli arama, otel kanalı, saklama süreleri, sürücü bölümü). Metinler taslaktır, hukukçu onayı bekler.
+- [ ] (K-92) WhatsApp ve maskeli arama aydınlatma metnine eklendi (2026-12-25, taslak); WhatsApp utility iletisinin ticari elektronik ileti sayılmadığının (İYS gerekmez) teyidi (`docs/hukukcu_sorulari.md` madde 17).
 
 - [ ] (K-91) Mevzuattaki 1 saatlik alt sınırın dayanağı (hangi düzenleme, hangi hizmet türleri, havalimanı karşılamasında istisna var mı) hukukçuyla teyit edilecek; süre `scheduled_min_lead_hours` ayarıyla ve yasal alt sınır olarak `services/booking_rules.py` içinde tutulur (`docs/hukukcu_sorulari.md` madde 16).
 
@@ -42,7 +59,7 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 - [ ] Tam iade garantisinin sigorta mevzuatı kapsamında değerlendirilmesi.
 - [ ] Cayma hakkı istisnası ile iptal kademelerinin uyumu.
 - [ ] Uçuş verisinin yolculuk tamamlanınca silinmesinin (K-31) KVKK açısından teyidi ve kuruma bildirim gerekip gerekmediği.
-- [ ] Pasaport bilgisinin hangi kurumlara, hangi durumda iletileceği.
+- [ ] Yolcu kimlik/pasaport bilgisi U-ETDS ile bakanlığa bildirilir (K-94); başka kuruma bildirim gerekip gerekmediği.
 - [ ] Veri saklama süreleri (bkz. yasal_ve_guvenlik.md).
 
 ## Ürün
@@ -79,7 +96,7 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 
 - [ ] Sohbet çevirisi Google Cloud Translation'a (yurt dışı) mesaj metni gönderir. Telefon ve e-posta maskeleniyor ama serbest metinde ad, otel, oda numarası olabilir: KVKK m.9 yurt dışı aktarım için aydınlatma metni ve gerekirse açık rıza hukukçuyla teyit edilecek. Teyit gelene kadar `GETAWAY_TRANSLATION_PROVIDER=off` (varsayılan) kalır; anahtar `GETAWAY_TRANSLATION_API_KEY` ile verilir.
 - [ ] K-75 yeni iller: ilçe merkez koordinatları yaklaşıktır (seed), admin Bölgeler sayfasından düzeltilebilir. İstanbul'da köprü/tünel geçiş ücretleri ve trafik süresi km fiyatına yansımaz; operasyonla teyit edilecek. Uzun şehirlerarası yolculuklar (ör. İstanbul-Kapadokya ~730 km) için sürücü dinlenmesi ve dönüş boş km'si kuralı yok.
-- [ ] K-75 bahşiş komisyonu: bahşişin %20'si şirkette kalır; müşteri metni "toplamınıza eklenir ve sürücünüze iletilir" der. Tüketici mevzuatı ve e-Arşiv açısından muhasebeci/hukuk teyidi gerekir (önceki "tamamı sürücüye" metni kaldırıldı).
+- [ ] K-75 bahşiş komisyonu: bahşişin %25'i (K-95; önce %20) şirkette kalır; müşteri metni "toplamınıza eklenir ve sürücünüze iletilir" der. Tüketici mevzuatı ve e-Arşiv açısından muhasebeci/hukuk teyidi gerekir (önceki "tamamı sürücüye" metni kaldırıldı).
 - [ ] Bahşiş şirketin ödeme hesabına gelir olarak düşer, sürücüye hakedişle ödenir: e-Arşiv fatura ve muhasebe kaydı muhasebeciyle teyit edilecek. Bahşişin elle iadesi admin panelinde yok (yalnızca mükerrer ödeme otomatik iade edilir).
 - [x] Sürücü fotoğrafı onaydan geçmeden müşteriye görünüyordu. 2026-11-21 (K-81): yüklenen fotoğraf admin onayına düşer (Sürücü detayı > Profil fotoğrafı; listede "Fotoğrafı onay bekleyenler" süzgeci), onaylanana kadar sürücü kartında ve takip bağlantısında görünmez; ret gerekçesi sürücü uygulamasında görünür. Sürücü uygulamasındaki kart metni "onaylandıktan sonra yolcuya ve takip bağlantısını açan kişilere gösterilir" der. Kalan: sürücü aydınlatma metnine aynı madde hukukçu onaylı metinle eklenecek.
 - [ ] Buluşma rehberi seed metni geneldir ("isminizin yazılı tabelayla bekler"); her havalimanı ve terminal için gerçek fotoğraflı adımlar admin'den girilecek. Admin sayfası 2026-11-15'te eklendi (Katalog > Buluşma rehberi); yeni altı havalimanı (IST, SAW, ESB, ADB, NAV, ASR) için de seed genel adımları ekler.
@@ -161,7 +178,6 @@ Kodda geçici varsayımla çözüldü. Teyit sonrası güncellenmeli.
 
 ## Arayüz taraması (2026-11-02)
 
-- [ ] Logo alt yazısı "TRANSFERS" 9,28 px (`.brand-sub` 0.58rem); Impeccable detector `undersized-ui-text` olarak işaretliyor. Logotip olduğu için (bağlantının adı `aria-label`) değiştirilmedi; büyütmek kimlik kararıdır.
 - [ ] Üretim derlemesinde `notFound()` çağıran dinamik rotalar (`/tr/yok`, `/tr/bookings/XX`) sunucuda `__next_error__` kabuğu döndürür, 404 içeriği istemcide çizilir (durum kodu 404, tarayıcıda `html[lang]` ve başlık doğru). JavaScript'siz istemci yalnızca kabuğu görür; Next 15 davranışı, B-W0'dan önce de vardı.
 - [ ] Rezervasyon sihirbazı (B-W2'den açık P2): 2026-11-21 (K-81) telefonda onay adımının başında güzergâh, tarih ve araç özeti gösteriliyor (özet kartı formun altına düştüğü 960 px altında). Kalan: rezervasyon oluşturma hatalarından yalnızca `price_changed` ve oturum düşmesi (401) özel ele alınıyor, diğerleri genel "Bir hata oluştu" metni.
 - [ ] SMS doğrulama (B-W3'ten açık): 2026-11-20: 429 yanıtı `Retry-After` başlığı ve `error.retry_after` (saniye) döndürür; web ve mobil "… dakika sonra tekrar deneyin" der (telefon ve IPv4 sınırında kesin süre, IPv6 önekinde en kötü durum bir saat). Kalan (P3): kodun geçerlilik süresi (API `expires_in`, 5 dk) ve "SMS gelmedi" yardımı arayüzde yok; tekrar gönder beklemesi (45 sn) yalnızca görseldir.
@@ -244,11 +260,11 @@ Migration ya da altyapı gerektiren, yapılmayanlar:
 Hukukçu ve muhasebeciye sorulacaklar ayrı dosyalarda toplanır: `docs/hukukcu_sorulari.md`, `docs/muhasebeci_sorulari.md` (K-86).
 
 - [ ] Pillow'un CVE-2026-137940 düzeltmesi yayımlanınca sürüm yükseltilmeli ve `.github/workflows/security.yml` içindeki `--ignore-vuln` istisnası kaldırılmalı (2026-12-22; o zamana kadar backend'de `ImageMath` kullanılmaz).
-- [ ] `docs/security/` açık depoda (SEC-INF-9): açık bulgu ayrıntıları özel depoya ya da GitHub Private Security Advisories'e taşınmalı; depo sahibi kararı. `docs/test_senaryolari.md`'de admin e-postası rol adresiyle değiştirilmeli.
+- [ ] `docs/security/` açık depoda (SEC-INF-9): açık bulgu ayrıntıları özel depoya ya da GitHub Private Security Advisories'e taşınmalı; depo sahibi kararı. (2026-12-26: `docs/test_senaryolari.md`'deki kişisel e-posta kaldırıldı; git geçmişinde duruyor.)
 - [x] Erişim talebi (SEC-DATA-5): 2026-11-30 (K-87) admin Müşteriler ve KVKK veri talepleri ekranında "Veri dökümü" düğmesi müşterinin verilerini JSON olarak indirir (yalnızca admin, denetim kaydı). Kalan: dosyanın müşteriye iletim kanalı ve kimlik doğrulaması hukukçuya sorulacak (`docs/hukukcu_sorulari.md` madde 4).
 - [x] Sürücü verisi silme (SEC-DATA-6): 2026-11-30 kullanıcı kararı (K-86): silinmez, saklama süresi hukukçuyla belirlenince ele alınır (`docs/hukukcu_sorulari.md` madde 2).
 - [x] Personelin ilk parolası (SEC-WEB-1): 2026-11-30 (K-86) admin panelinden açılan hesap ilk girişte parolasını değiştirmeden panele geçemez (migration 0026).
-- [ ] Geçici parolanın süresi yok (SEC-WEB-1 kalanı): hiç kullanılmayan hesap açık kalır; geçici parola ele geçerse ilk giren 2FA'yı kendi kurar. Çözüm: 72 saatlik süre ve admin'de "geçici parolayı yenile" (parola sıfırlama ucu henüz yok) ya da tek kullanımlık davet bağlantısı. O zamana kadar geçici parola ayrı kanaldan iletilir ve personel aynı gün giriş yapar.
+- [x] Geçici parolanın süresi (SEC-WEB-1 kalanı): 2026-12-26 (K-106) 7 gün geçerli; personel ve otel için admin'de **Parola ver** (migration 0038).
 - [ ] Parola değişikliğinde TOTP şartı (SEC-AUTH-8 kalanı).
 - [ ] Admin BFF'de Cloudflare Access JWT doğrulaması ve alan adı başına AOP istemci sertifikası (SEC-INF-2); `dev-api` tüneline Access (SEC-INF-3).
 - [x] Yedek otomasyonu (SEC-DATA-3): 2026-11-30 (K-86) systemd zamanlayıcısı (her gün 03:15), sağlama değeri, çakışma kilidi, izleme adresine başarı/hata bildirimi (`deploy/systemd/`, `deploy/backup.env.example`). Sunucuda kurulum `deploy/README.md` "Yedekleme".

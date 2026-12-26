@@ -54,6 +54,8 @@ class User(Base):
     # SEC-WEB-1: admin panelinden açılan personel geçici parolayla girer; parolasını değiştirene kadar
     # personel uçları 403 password_change_required döner.
     must_change_password: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Geçici parolanın son geçerlilik anı (K-106); kendi parolasını belirleyince boşalır.
+    temp_password_expires_at: Mapped[datetime | None]
 
     roles: Mapped[list[Role]] = relationship(secondary=user_roles, lazy="selectin")
 

@@ -156,6 +156,14 @@ def sms_outbox():
     return sender.outbox
 
 
+@pytest.fixture(autouse=True)
+def packages_off(monkeypatch):
+    """K-104 paketleri (Standart/Plus) kendi testlerinde açılır; diğer testler tek fiyatlı akışı sınar."""
+    from app.services import system_settings
+
+    monkeypatch.setitem(system_settings.DEFAULTS, "payment_packages_enabled", False)
+
+
 @pytest.fixture
 def instant_enabled(monkeypatch):
     """K-91: anlık çağırma mevzuat gereği kapalıdır; eski anlık iş akışını (teklif, push) sınayan testler açar."""
@@ -164,8 +172,9 @@ def instant_enabled(monkeypatch):
     monkeypatch.setattr(get_settings(), "allow_instant_bookings", True)
 
 
-def random_phone() -> str:
-    return "+90532" + str(uuid.uuid4().int)[:7]
+def random_phone(prefix: str = "+491512") -> str:
+    """K-105: para birimini telefonun ülke kodu belirler; TL isteyen test `prefix="+90532"` verir."""
+    return prefix + str(uuid.uuid4().int)[:7]
 
 
 def otp_login(client, phone: str, purpose: str = "customer", country_code: str | None = "DE") -> dict:
@@ -216,7 +225,7 @@ def passenger_list(count: int, *, nationality: str = "DE") -> list[dict]:
 
 
 def booking_body(client, *, hours_ahead: float = 72, round_trip: bool = False, booking_type: str = "planli",
-                 vehicle: str = "minivan", country: str | None = None, **extra) -> dict:
+                 vehicle: str = "minivan", headers: dict | None = None, **extra) -> dict:
     body = {
         "pickup": {"region_id": region_id(client, "ayt")},
         "dropoff": {"region_id": region_id(client, "kemer"), "address": "Otel Örnek, Kemer"},
@@ -227,9 +236,7 @@ def booking_body(client, *, hours_ahead: float = 72, round_trip: bool = False, b
     }
     if round_trip:
         body["return_pickup_at"] = future(hours_ahead + 24 * 5)
-    if country:
-        body["country_code"] = country
-    quote = client.post("/api/v1/quotes", json=body)
+    quote = client.post("/api/v1/quotes", json=body, headers=headers)
     assert quote.status_code == 200, quote.text
     body.update(
         booking_type=booking_type,

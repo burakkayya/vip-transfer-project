@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { fetchSiteAllowed, isAllowedOrigin, originConfig } from "../lib/bffGuard";
 import { bffCookieNames, cookieSecure } from "../lib/bffCookies";
+import { shareRefresh } from "../lib/bffRefresh";
 import { parseBookingCode, parseUuid } from "../lib/routeParams";
 
 // F2-16 güvenlik regresyonları: WEB-03 (sabit köken listesi), WEB-06 (dinamik rota parametresi doğrulaması),
@@ -11,6 +12,28 @@ import { parseBookingCode, parseUuid } from "../lib/routeParams";
 // sunucusu ister (WEB_URL, varsayılan http://localhost:3000); backend gerekmez: reddedilen istekler backend'e gitmez.
 
 const pure = (info: { project: { name: string } }) => test.skip(info.project.name !== "desktop", "Saf testler tek projede koşar");
+
+test.describe("bffRefresh: ortak yenileme (K-105, saf)", () => {
+  test.beforeEach(({}, info) => pure(info));
+
+  test("parallel requests with one refresh token renew once and share the result", async () => {
+    let calls = 0;
+    const run = async () => ({ n: ++calls });
+    const all = await Promise.all([1, 2, 3, 4, 5].map(() => shareRefresh("rt-a", run, 30)));
+    expect(all.map((r) => r?.n)).toEqual([1, 1, 1, 1, 1]);
+    // Az sonra gelen istek (eski çerezle) aynı sonucu alır; başka oturum kendi yenilemesini yapar.
+    expect((await shareRefresh("rt-a", run, 30))?.n).toBe(1);
+    expect((await shareRefresh("rt-b", run, 30))?.n).toBe(2);
+    await new Promise((r) => setTimeout(r, 60));
+    expect((await shareRefresh("rt-a", run, 30))?.n).toBe(3);
+  });
+
+  test("a refused or failed renewal is not remembered", async () => {
+    expect(await shareRefresh("rt-c", async () => null)).toBeNull();
+    await expect(shareRefresh("rt-c", async () => Promise.reject(new Error("down")))).rejects.toThrow("down");
+    expect(await shareRefresh("rt-c", async () => "ok", 1)).toBe("ok");
+  });
+});
 
 test.describe("bffGuard: köken (WEB-03, saf)", () => {
   test.beforeEach(({}, info) => pure(info));
@@ -195,6 +218,14 @@ test.describe("BFF HTTP sertleştirme (web sunucusu gerekli)", () => {
       "content-type": "application/json",
     }, "{}");
     expect(res.status, res.body).toBe(403);
+  });
+
+  // K-102: uçuş numarası PUT ile kaydedilir; vekil yöntemi tanımazsa Next 405 döner ve istek backend'e hiç gitmez.
+  test("flight number PUT is forwarded, not rejected as unknown method", async ({ baseURL, request }) => {
+    const res = await request.put(`${baseURL}/bff/me/bookings/GATEST01/legs/00000000-0000-0000-0000-000000000000/flight`, {
+      headers: { origin: new URL(baseURL!).origin }, data: { flight_no: "TK1" },
+    });
+    expect(res.status()).not.toBe(405);
   });
 
   test("cross-site GET with side effects is rejected before upstream", async ({ baseURL }) => {

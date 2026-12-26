@@ -16,7 +16,7 @@ export interface StaffCustomer {
   verified: boolean;
 }
 
-/** Sık gelen ülkeler; liste dışı ülke iki harfli kodla yazılır. Para birimi ülkeden çıkar (TR: TRY, diğer: EUR). */
+/** Sık gelen ülkeler; liste dışı ülke iki harfli kodla yazılır. Para birimini telefon belirler (K-105: +90 TRY, diğer EUR). */
 const COUNTRIES: Record<string, string> = {
   TR: "Türkiye", DE: "Almanya", GB: "Birleşik Krallık", RU: "Rusya", NL: "Hollanda", UA: "Ukrayna",
   PL: "Polonya", AT: "Avusturya", CH: "İsviçre", FR: "Fransa", "": "Diğer (kodu yazın)",
@@ -79,7 +79,7 @@ export default function CustomerForm(props: {
         </Field>
       </div>
       <div className="row end">
-        <Field label="Ülke" hint="Para birimini belirler: Türkiye TRY, diğerleri EUR">
+        <Field label="Ülke" hint="Yolcu uyruğu için öneri. Para birimini telefon belirler: +90 ise ₺, diğerleri €">
           <Select value={form.country} onChange={(v) => set("country", v)} options={COUNTRIES} />
         </Field>
         {form.country === "" && (

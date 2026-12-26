@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./a11y";
 import { hasCredentials, SKIP_MESSAGE } from "./session";
 
-// K-62, K-75: Katalog > Buluşma rehberi. Rehber listesi ve bölgeler taklit edilir; kaydetme gövdesi denetlenir.
+// K-62, K-75, K-97: Katalog > Buluşma rehberi. Rehber listesi ve bölgeler taklit edilir; kaydetme gövdesi denetlenir.
 
 const REGIONS = [
   { id: 1, name: "Antalya Havalimanı", type: "havalimani", iata_code: "AYT", is_active: true },
@@ -19,6 +19,8 @@ function guide(over: Record<string, unknown> = {}) {
   return {
     id: 7, region_id: 1, region: "Antalya Havalimanı", terminal: "Dış Hatlar", is_active: true,
     updated_at: "2026-11-15T10:00:00Z",
+    point: { lat: "36.915199", lng: "30.803195", label: { tr: "Dış Hatlar çıkışı", en: "International exit" } },
+    driver_note: "", point_checked_at: null,
     steps: [
       { texts: { tr: "Pasaport kontrolünden geçin", en: "Pass passport control" }, has_photo: true,
         photo_path: "/api/v1/meeting-guides/7/photos/0", admin_photo_path: "admin/meeting-guides/7/steps/0/photo" },
@@ -31,7 +33,7 @@ function guide(over: Record<string, unknown> = {}) {
 
 test("buluşma rehberi: liste, eksik dil, düzenleme ve sıralama", async ({ page }) => {
   test.skip(!hasCredentials(), SKIP_MESSAGE);
-  let sent: { steps: { texts: Record<string, string>; photo_from: number | null }[]; terminal: string } | null = null;
+  let sent: { steps: { texts: Record<string, string>; photo_from: number | null }[]; terminal: string; point: unknown; point_checked: boolean } | null = null;
   await page.route("**/bff/admin/regions", (route) => route.fulfill({ json: REGIONS }));
   await page.route("**/bff/admin/meeting-guides", (route) => route.fulfill({ json: [guide()] }));
   await page.route("**/bff/admin/meeting-guides/7/steps/0/photo", (route) =>
@@ -47,6 +49,7 @@ test("buluşma rehberi: liste, eksik dil, düzenleme ve sıralama", async ({ pag
   const row = page.getByRole("row", { name: /Antalya Havalimanı/ });
   await expect(row).toContainText("Dış Hatlar");
   await expect(row).toContainText("1/2");
+  await expect(row).toContainText("Kontrol edilmedi");
   // K-77: on iki dil; ilk dört eksik dil ve kalan sayısı gösterilir.
   await expect(row).toContainText("DE, ES, RU, FR +6");
   // Rehberi olmayan havalimanı için kısa yol (ilçe listelenmez).
@@ -65,6 +68,9 @@ test("buluşma rehberi: liste, eksik dil, düzenleme ve sıralama", async ({ pag
   // Fotoğraf adımıyla birlikte taşınır: yeni ilk adımın fotoğrafı yok, ikincisi eski 0. adımın fotoğrafı.
   expect(sent!.steps.map((s) => s.photo_from)).toEqual([null, 0]);
   expect(sent!.steps[1].texts.tr).toBe("Pasaport kontrolünden geçin");
+  // K-97: adım düzenlemek noktayı silmez ve kendiliğinden onaylamaz.
+  expect(sent!.point).toEqual(guide().point);
+  expect(sent!.point_checked).toBe(false);
   await expectNoAxeViolations(page);
 });
 
@@ -84,8 +90,8 @@ test("buluşma rehberi: yeni rehber metinsiz kaydedilemez", async ({ page }) => 
   await expect(page.getByLabel("Havalimanı")).toHaveValue("2");
   await expect(page.getByRole("button", { name: "Kaydet" })).toBeDisabled();
   await expect(page.getByText("Fotoğraf, rehber eklendikten sonra yüklenir.")).toBeVisible();
-  await page.getByLabel("Türkçe").fill("Gelen yolcu çıkışında bekleyin");
+  await page.getByLabel("Türkçe", { exact: true }).fill("Gelen yolcu çıkışında bekleyin");
   await page.getByRole("button", { name: "Kaydet" }).click();
   await expect(page.getByText(/Rehber eklendi/)).toBeVisible();
-  expect(created).toMatchObject({ region_id: 2, steps: [{ texts: { tr: "Gelen yolcu çıkışında bekleyin" }, photo_from: null }] });
+  expect(created).toMatchObject({ region_id: 2, steps: [{ texts: { tr: "Gelen yolcu çıkışında bekleyin" }, photo_from: null }], point: null });
 });

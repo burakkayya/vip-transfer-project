@@ -20,7 +20,7 @@ from app.models import BookingLeg, Driver, DriverLedger, DriverPayout, DriverRec
 from app.models.enums import LedgerStatus
 
 MAX_DAYS = 366
-KIND_LABEL = {"trip": "Yolculuk", "tip": "Bahşiş", "no_show": "Yolcu gelmedi"}
+KIND_LABEL = {"trip": "Yolculuk", "tip": "Bahşiş", "no_show": "Yolcu gelmedi", "relay": "Yarım kalan yolculuk payı", "extra": "Ek ödeme"}
 LEDGER_STATUS_LABEL = {"beklemede": "Ödeme bekliyor", "odendi": "Ödendi", "iptal": "İptal"}
 PAYOUT_STATUS_LABEL = {"beklemede": "Hazırlanıyor", "odendi": "Ödendi", "basarisiz": "Başarısız"}
 RECEIVABLE_STATUS_LABEL = {"acik": "Açık", "kapandi": "Ödendi", "iptal": "İptal"}
@@ -180,7 +180,7 @@ def to_xlsx(data: dict) -> bytes:
                 "Net (TL)", "Durum", "Ödeme tarihi"]]
     for e in data["entries"]:
         entries.append([_dt(e["created_at"]), e["booking_code"], _dt(e["pickup_at"]), e["route"],
-                        KIND_LABEL.get(e["kind"], e["kind"]), _num(e["gross"]), _num(e["commission"]), _num(e["net"]),
+                        KIND_LABEL.get(e["kind"].rstrip("0123456789"), e["kind"]), _num(e["gross"]), _num(e["commission"]), _num(e["net"]),
                         e["currency"], _num(e["net_try"]), LEDGER_STATUS_LABEL.get(e["status"], e["status"]),
                         _dt(e["paid_at"])])
     payouts = [["Ödeme tarihi", "Tutar (TL)", "İş sayısı", "Durum", "Dekont / referans"]]

@@ -8,6 +8,7 @@ yalnızca SHA-256 özeti tutulur ve her kullanımda yenilenir (rotation).
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -65,8 +66,31 @@ def decode_token(token: str, expected_type: str) -> dict[str, Any]:
     return payload
 
 
-def new_refresh_token() -> str:
-    return secrets.token_urlsafe(48)
+_SID_LEN = 32  # uuid.hex
+_MAC_LEN = 32  # 128 bit
+
+
+def _refresh_mac(body: str) -> str:
+    key = get_settings().jwt_secret.encode()
+    return hmac.new(key, b"refresh-token:" + body.encode(), hashlib.sha256).hexdigest()[:_MAC_LEN]
+
+
+def new_refresh_token(session_id: uuid.UUID) -> str:
+    """Oturum kimliği + 256 bit rastgele + imza. İmza, veritabanında özeti kalmamış eski bir jetonun bizim
+    ürettiğimiz jeton olduğunu kanıtlar (SEC-AUTH-9)."""
+    body = session_id.hex + secrets.token_urlsafe(32)
+    return body + _refresh_mac(body)
+
+
+def refresh_token_session(token: str) -> uuid.UUID | None:
+    """İmzası doğru jetonun oturumu; eski biçimdeki, uydurma ya da bozuk jetonda None. Yetki vermez."""
+    body, mac = token[:-_MAC_LEN], token[-_MAC_LEN:]
+    if len(body) <= _SID_LEN or not token.isascii() or not hmac.compare_digest(mac, _refresh_mac(body)):
+        return None
+    try:
+        return uuid.UUID(hex=body[:_SID_LEN])
+    except ValueError:
+        return None
 
 
 def hash_refresh_token(token: str) -> str:

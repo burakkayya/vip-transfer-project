@@ -1,7 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { adminHostAllowed, hostnameOf as adminHostnameOf } from "../../admin/lib/hosts";
 import { originConfig, isAllowedOrigin } from "../lib/bffGuard";
-import { DRIVER_PAGES, driverHostname, hostnameOf, isDriverHost, isInternalDriverPath, originOnDriverHost, toInternalDriverPath } from "../lib/hosts";
+import {
+  DRIVER_PAGES, PANEL_PREFIX, PARTNER_PAGES, driverHostname, hostnameOf, isInternalPath, partnerHostname, siteOf, siteOfOrigin, type HostEnv,
+} from "../lib/hosts";
+
+const siteOfHost = (host: string | null, env: HostEnv) => siteOf(new Headers(host ? { host } : {}), env);
 
 // K-90: alan adı ayrımının saf kuralları (sunucu gerekmez). Sürücü paneli ve admin paneli kendi alan adlarında yanıt verir;
 // üretimde alan adı tanımsızsa kapalı başarısızlık.
@@ -20,37 +24,36 @@ test.describe("alan adı ayrımı (saf)", () => {
   test("sürücü alan adı: ortamdan okunur, üretimde tanımsızsa hiçbir adres sürücü paneli değildir", () => {
     const env = { DRIVER_HOST: "driver.getawaytransfers.com", NODE_ENV: "production" };
     expect(driverHostname(env)).toBe("driver.getawaytransfers.com");
-    expect(isDriverHost("driver.getawaytransfers.com", env)).toBe(true);
-    expect(isDriverHost("driver.getawaytransfers.com:443", env)).toBe(true);
+    expect(siteOfHost("driver.getawaytransfers.com", env)).toBe("driver");
+    expect(siteOfHost("driver.getawaytransfers.com:443", env)).toBe("driver");
     for (const host of ["getawaytransfers.com", "evil.example", "driver.getawaytransfers.com.evil.example", "xdriver.getawaytransfers.com", "", null]) {
-      expect(isDriverHost(host, env), String(host)).toBe(false);
+      expect(siteOfHost(host, env), String(host)).toBe("main");
     }
     // Üretimde tanımsız: kapalı başarısızlık.
     expect(driverHostname({ NODE_ENV: "production" })).toBeNull();
-    expect(isDriverHost("driver.localhost", { NODE_ENV: "production" })).toBe(false);
+    expect(siteOfHost("driver.localhost", { NODE_ENV: "production" })).toBe("main");
     // Geliştirmede varsayılan driver.localhost.
     expect(driverHostname({ NODE_ENV: "development" })).toBe("driver.localhost");
-    expect(isDriverHost("driver.localhost:3000", { NODE_ENV: "development" })).toBe(true);
+    expect(siteOfHost("driver.localhost:3000", { NODE_ENV: "development" })).toBe("driver");
   });
 
   test("sürücü yolları: yalnızca panel sayfaları, iç önek görünür adresten ayrı", () => {
     expect([...DRIVER_PAGES].sort()).toEqual(["/", "/basvuru", "/belgeler", "/hakedis", "/hesap", "/panel"]);
-    expect(toInternalDriverPath("/")).toBe("/surucu");
-    expect(toInternalDriverPath("/panel")).toBe("/surucu/panel");
-    expect(isInternalDriverPath("/surucu")).toBe(true);
-    expect(isInternalDriverPath("/surucu/panel")).toBe(true);
-    expect(isInternalDriverPath("/surucuevil")).toBe(false);
-    expect(isInternalDriverPath("/tr/surucu")).toBe(false);
+    expect(PANEL_PREFIX).toEqual({ driver: "/surucu", partner: "/otel" });
+    expect(isInternalPath("/surucu", "/surucu")).toBe(true);
+    expect(isInternalPath("/surucu/panel", "/surucu")).toBe(true);
+    expect(isInternalPath("/surucuevil", "/surucu")).toBe(false);
+    expect(isInternalPath("/tr/surucu", "/surucu")).toBe(false);
   });
 
   test("köken sürücü alan adına mı: yalnızca tam ana bilgisayar eşleşmesi", () => {
     const env = { DRIVER_HOST: "driver.getawaytransfers.com", NODE_ENV: "production" };
-    expect(originOnDriverHost("https://driver.getawaytransfers.com", env)).toBe(true);
-    expect(originOnDriverHost("https://DRIVER.getawaytransfers.com:443", env)).toBe(true);
+    expect(siteOfOrigin("https://driver.getawaytransfers.com", env)).toBe("driver");
+    expect(siteOfOrigin("https://DRIVER.getawaytransfers.com:443", env)).toBe("driver");
     for (const o of ["https://getawaytransfers.com", "https://driver.getawaytransfers.com.evil.example", "https://evil.example", "null", "", null, undefined, "not a url"]) {
-      expect(originOnDriverHost(o, env), String(o)).toBe(false);
+      expect(siteOfOrigin(o, env), String(o)).not.toBe("driver");
     }
-    expect(originOnDriverHost("https://driver.getawaytransfers.com", { NODE_ENV: "production" })).toBe(false); // DRIVER_HOST yok: kapalı
+    expect(siteOfOrigin("https://driver.getawaytransfers.com", { NODE_ENV: "production" })).toBe("main"); // DRIVER_HOST yok: kapalı
   });
 
   test("admin yalnızca ADMIN_HOST'ta yanıt verir; üretimde tanımsızsa hiçbir adreste", () => {

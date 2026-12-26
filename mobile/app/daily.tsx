@@ -8,6 +8,7 @@ import { AddressSearch } from "@/components/AddressField";
 import DateTimeField from "@/components/DateTimeField";
 import MapCanvas from "@/components/MapCanvas";
 import MapSheet from "@/components/MapSheet";
+import { CouponField, PackageChoice, PackageTotal, isCouponError, isPackageError, pickPackage } from "@/components/Packages";
 import PassengerIdentityFields, { usePassengerIdentities } from "@/components/PassengerIdentityFields";
 import {
   Alert, Badge, Button, Card, CheckCard, H2, IconButton, IconName, Input, P, Row, Segmented, Skeleton, Steps, T,
@@ -20,13 +21,12 @@ import { defaultCountry } from "@/lib/countries";
 import { money, wallClockIso, wallClockLabel } from "@/lib/format";
 import { LOCALE, errorText, t } from "@/lib/i18n";
 import { requestAutoPay } from "@/lib/routeParams";
-import type { Booking, DailyPackage, DailyQuote, Endpoint, Profile, Region, VehicleType } from "@/lib/types";
+import type { Booking, DailyPackage, DailyQuote, Endpoint, PlanCode, Profile, Region, VehicleType } from "@/lib/types";
 import { VEHICLE_ICON, VEHICLE_IMAGE, vehicleName } from "@/lib/vehicles";
 
 type Step = "plan" | "vehicle" | "details";
 const FLOW: Step[] = ["plan", "vehicle", "details"];
 const MAX_DAYS = 14;
-const MARKETING_CONSENT_VERSION = "1.0";
 
 /** Varsayılan başlangıç: iki gün sonra saat 09:00 (en az 24 saat önceden, K-29). */
 function defaultStart() {
@@ -95,6 +95,9 @@ export default function Daily() {
   const [nameError, setNameError] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [childSeats, setChildSeats] = useState(0);
+  // K-104 ödeme paketi ve K-98 kupon.
+  const [plan, setPlan] = useState<PlanCode | null>(null);
+  const [coupon, setCoupon] = useState<string | null>(null);
   const [consent, setConsent] = useState({ disclosure: false, distance: false, marketing: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,7 +128,6 @@ export default function Daily() {
     package: pkg,
     passenger_count: pax,
     luggage_count: lug,
-    country_code: profile?.country_code ?? null,
   });
 
   async function loadQuotes() {
@@ -148,6 +150,33 @@ export default function Daily() {
     setBusy(false);
   }
 
+  /** Seçili aracın teklifini yeniler. Kupon artık geçmiyorsa kaldırılır ve hata çağırana iletilir. */
+  async function requote(code: string | null): Promise<DailyQuote> {
+    try {
+      const q = await api<DailyQuote>("daily-quotes", { body: { ...request(vehicle!), coupon_code: code } });
+      setQuotes((m) => ({ ...m, [vehicle!]: q }));
+      setCoupon(code);
+      return q;
+    } catch (e) {
+      if (code !== null && code === coupon && isCouponError(e)) await requote(null);
+      throw e;
+    }
+  }
+
+  async function openDetails() {
+    setBusy(true);
+    setError(null);
+    try {
+      await requote(coupon);
+    } catch (e) {
+      setError(errorText(e));
+      if (!isCouponError(e)) return;
+    } finally {
+      setBusy(false);
+    }
+    setStep("details");
+  }
+
   async function create() {
     const nameOk = name.trim().length >= 2;
     if (!nameOk) setNameError(t("daily.nameRequired"));
@@ -159,14 +188,16 @@ export default function Daily() {
     setBusy(true);
     setError(null);
     try {
-      const req = request(vehicle!);
       // Müşterinin ekranda gördüğü tutar gönderilir; fiyat değiştiyse sunucu price_changed döner.
-      const q = quote!;
+      const chosen = option!;
       try {
         const booking = await api<Booking>("me/daily-bookings", {
           body: {
-            ...req,
-            expected_total: q.total,
+            ...request(vehicle!),
+            coupon_code: coupon,
+            payment_plan: chosen.code,
+            expected_total: chosen.total,
+            accept_marketing: consent.marketing,
             passenger_name: name.trim(),
             note: note.trim() || null,
             child_seat_count: Math.min(childSeats, pax),
@@ -176,18 +207,16 @@ export default function Daily() {
             passengers: ids.body(),
           },
         });
-        if (consent.marketing) {
-          await api("me/consents", { body: { consent_type: "pazarlama", accepted: true, version: MARKETING_CONSENT_VERSION } }).catch(() => undefined);
-        }
         requestAutoPay(booking.booking_code);
         router.replace({ pathname: "/booking/[code]", params: { code: booking.booking_code } });
       } catch (e) {
         if (e instanceof ApiError && e.code === "price_changed") {
-          const fresh = await api<DailyQuote>("daily-quotes", { body: req });
-          setQuotes((m) => ({ ...m, [vehicle!]: fresh }));
-          setError(t("book.priceChanged", { total: money(fresh.total, fresh.currency, LOCALE) }));
+          const next = pickPackage((await requote(coupon)).packages, chosen.code)!;
+          setError(t("book.priceChanged", { total: money(next.total, next.currency, LOCALE) }));
           return;
         }
+        if (isCouponError(e)) await requote(null);
+        if (isPackageError(e)) await requote(coupon);
         ids.applyApiError(e); // K-94: yolcu kimliği hatası ilgili yolcunun alanında da gösterilir
         throw e;
       }
@@ -200,6 +229,7 @@ export default function Daily() {
 
   const selected = vehicle ? quotes[vehicle] : undefined;
   const quote = selected && !(selected instanceof ApiError) ? selected : null;
+  const option = pickPackage(quote?.packages, plan);
   // K-82: fiyata dahil günlük km (seçilen paketin sınırı; bütün araç tiplerinde aynı).
   const includedKm = Object.values(quotes).find((q): q is DailyQuote => !(q instanceof ApiError))?.km_per_day ?? null;
   const selectedType = types.find((x) => x.code === vehicle);
@@ -271,7 +301,7 @@ export default function Daily() {
         bottom={
           <Button
             title={selectedType && quote ? `${t("book.select", { name: vehicleName(selectedType, LOCALE) })} · ${money(quote.total, quote.currency, LOCALE)}` : t("daily.chooseVehicle")}
-            onPress={() => setStep("details")} disabled={!quote} busy={busy} />
+            onPress={() => void openDetails()} disabled={!quote} busy={busy} />
         }>
         {stepper}
         <Row spread style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
@@ -333,10 +363,7 @@ export default function Daily() {
     <MapSheet map={map} mapRatio={0.18} overlay={overlay}
       bottom={
         <>
-          <Row spread>
-            <T style={s.hint}>{t("book.total")}</T>
-            <T style={{ fontWeight: "800", fontSize: 20, letterSpacing: -0.4 }}>{quote ? money(quote.total, quote.currency, LOCALE) : "—"}</T>
-          </Row>
+          <PackageTotal option={option} />
           <Button title={t("book.create")} icon="lock-closed" onPress={create} busy={busy}
             disabled={!consent.disclosure || !consent.distance || !quote} />
         </>
@@ -364,6 +391,8 @@ export default function Daily() {
       <PassengerIdentityFields rows={ids.rows} errors={ids.errors} listError={ids.listError} onChange={ids.onChange} />
       <Input label={t("daily.plan")} hint={t("daily.planHint")} icon="map-outline" value={note} onChangeText={setNote} multiline maxLength={500} />
       <Stepper label={t("meet.childSeats")} icon="happy-outline" value={childSeats} min={0} max={Math.min(4, pax)} onChange={setChildSeats} />
+      {quote && option ? <PackageChoice daily options={quote.packages} selected={option.code} onSelect={setPlan} /> : null}
+      <CouponField applied={coupon} onApply={async (code) => void (await requote(code))} />
       <H2>{t("book.consentTitle")}</H2>
       <CheckCard label={t("book.acceptDisclosure")} checked={consent.disclosure} onChange={(v) => setConsent({ ...consent, disclosure: v })}
         link={{ title: t("book.read"), onPress: () => legal("privacy") }} />

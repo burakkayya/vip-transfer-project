@@ -1,3 +1,6 @@
+/** Uçuş numarası biçimi (backend FLIGHT_NO ile aynı). */
+export const FLIGHT_RE = /^[A-Za-z0-9]{2,3}\s?\d{1,5}[A-Za-z]?$/;
+
 // Saatler Türkiye saatiyle gösterilir ve gönderilir (UTC+3, yaz saati yok).
 export const TZ = "Europe/Istanbul";
 
@@ -33,6 +36,12 @@ const pad = (n: number) => String(n).padStart(2, "0");
  */
 export function wallClockIso(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00+03:00`;
+}
+
+/** ISO anını, seçicide Türkiye duvar saatini gösterecek Date'e çevirir (`wallClockIso`'nun tersi). */
+export function isoToWallClock(iso: string): Date {
+  const d = new Date(new Date(iso).getTime() + 3 * 3600_000);
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes());
 }
 
 /** Seçicideki duvar saati, uygulama dilinde (K-77; ör. en "16 Nov 2026, 10:45", tr "16 Kas 2026 10:45"). */
