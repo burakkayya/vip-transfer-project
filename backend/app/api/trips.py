@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from app import commission
 from app.api.deps import CurrentCustomer, CurrentDriver, DbSession, Now
-from app.api.driver import TripOut, _trip_out, approach_route
+from app.api.driver import TripOut, _trip_out, approach_route, masked_name, passenger_hidden
 from app.api.customer import _own_booking
 from app.api.schemas import BookingOut, MoneyStr
 from app.errors import NotFound
@@ -274,8 +274,10 @@ def _msg_out(m: TripMessage) -> MessageOut:
 
 
 @driver_router.get("/trips/{leg_id}/messages", response_model=ChatOut)
-def driver_chat(leg_id: uuid.UUID, driver: CurrentDriver, db: DbSession):
+def driver_chat(leg_id: uuid.UUID, driver: CurrentDriver, db: DbSession, now: Now):
     leg = _own_leg(db, driver, leg_id)
+    if passenger_hidden(leg, now):  # K-106: yazışmada oda, adres ve ad geçebilir
+        return ChatOut(open=False, unread=0, other_name=masked_name(leg.booking.passenger_name), messages=[])
     return _chat(db, leg, "driver", leg.booking.passenger_name.split()[0])
 
 

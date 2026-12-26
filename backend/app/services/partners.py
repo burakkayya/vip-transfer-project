@@ -57,7 +57,7 @@ def add_user(db: Session, partner: Partner, *, full_name: str, email: str, passw
     if db.scalar(select(exists().where(User.email_hash == blind_index(email)))):
         raise Conflict("bu e-posta ile kullanıcı var", code="email_taken")
     user = User(kind=UserKind.PARTNER, email=email, email_hash=blind_index(email), password_hash=hash_password(password),
-                must_change_password=True)
+                must_change_password=True, temp_password_expires_at=auth.temp_password_expiry())
     db.add(user)
     db.flush()
     member = PartnerUser(partner=partner, user=user, role=role, full_name=full_name.strip())
@@ -97,10 +97,7 @@ def set_active(db: Session, member: PartnerUser, active: bool, *, actor_id: uuid
 def reset_password(db: Session, member: PartnerUser, password: str, *, actor_id: uuid.UUID, ip: str | None) -> None:
     """Yeni geçici parola; açık oturumlar kapanır, ilk girişte kendi parolasını belirler."""
     user = member.user
-    user.password_hash = hash_password(password)
-    user.must_change_password = True
-    user.failed_login_count, user.failed_login_started_at, user.locked_until = 0, None, None
-    auth.revoke_all_sessions(db, user.id)
+    auth.set_temp_password(db, user, password)
     audit.record(db, actor_id=actor_id, action="partner_user.reset_password", entity_type="partner",
                  entity_id=member.partner_id, changes={"user_id": user.id}, ip=ip)
 

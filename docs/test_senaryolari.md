@@ -80,7 +80,7 @@ Not: İnternette önerilen `npx expo export:snack` diye bir Expo komutu yoktur. 
 | Müşteri | Herhangi bir telefon numarası. SMS kodu ekranda sarı kutuda görünür (yalnızca geliştirme), tıklayınca alana dolar. |
 | Demo sürücü 1 | +90 530 000 00 01, Mehmet Demir, Minivan (Vito), 07GA001 |
 | Demo sürücü 2 | +90 530 000 00 02, Ayşe Kaya, VIP Van (V-Class), 48GA002 |
-| Admin | ebkaya.0637@gmail.com. Parola repoya yazılmaz, sohbette iletilen geçici parola kullanılır (2026-10-31'de sıfırlandı, 2FA yeniden kuruldu). İlk girişte doğrulama uygulamasıyla (Google/Microsoft Authenticator) QR okutulur, sonra **Parolamı değiştir**. |
+| Admin | Proje sahibinin e-postası (repoya yazılmaz). Parola repoya yazılmaz, sohbette iletilen geçici parola kullanılır (2026-10-31'de sıfırlandı, 2FA yeniden kuruldu). İlk girişte doğrulama uygulamasıyla (Google/Microsoft Authenticator) QR okutulur, sonra **Parolamı değiştir**. |
 | Admin (yerel yedek hesap) | admin@getawaytransfers.com (yerel; `.local` uzantısı e-posta doğrulamasında reddedilir). Yalnızca yerel veritabanında; parola repoya yazılmaz, proje ayağa kaldırıldığında sohbette verilir. İlk girişte 2FA QR'ı okutulur. Yeni makinede: `cd backend` → `.venv\Scripts\python -c "..."` ile `auth.create_staff_user` (ya da `python -m app.cli create-admin --email ...`, parolayı sorar). |
 
 **Giriş bilgileri sunumu:** Proje her ayağa kaldırıldığında (Claude oturumunda) müşteri, sürücü ve admin giriş bilgileri, adresleriyle birlikte, sohbette özet tablo olarak verilir. Parolalar bu dosyaya ve repoya yazılmaz.
@@ -246,6 +246,7 @@ Hazırlık: backend `.env` içinde `GETAWAY_UETDS_PROVIDER=fake` (sahte sağlay�
 1. Admin → **Kullanıcılar ve roller** → yalnızca "Muhasebe" rolüyle kullanıcı oluşturun (geçici parola).
 2. Gizli pencerede http://localhost:3001 → yeni kullanıcıyla giriş, QR kurulumu → **Parolamı değiştir** ekranı "Hesabınız geçici bir parolayla açıldı" notuyla açılır; menü boştur, başka sayfaya gidilemez (K-86).
 3. Geçici parola ve yeni parolayı (en az 12 karakter) girin → panel yeniden yüklenir, menüde yalnızca finans ekranları görünür.
+   - Geçici parola 7 gün geçerlidir. Süresi dolunca giriş "Geçici parolanın süresi doldu" der; admin aynı sayfada **Parola ver** ile yenisini belirler, açık oturumlar kapanır (K-106).
 4. Admin → **Denetim kayıtları**: giriş, oluşturma, parola değişikliği ve belge görüntüleme kayıtları.
 
 ### 11. Fiyat kuralı sürümleme
@@ -548,3 +549,9 @@ Admin ve operasyon rolüyle (destek ve muhasebe bu ekranları görmez).
 1. Uygulamada yaklaşan rezervasyon varken uçak modunu açıp uygulamayı yeniden başlatın: plaka, adres ve buluşma tarifi "Çevrimdışı, son güncelleme" notuyla görünür. Çıkış yapınca kayıt silinir.
 2. Şoför internetsizken **Vardım** der: basış saklanır, bağlantı gelince gönderilir ve bekleme o andan sayılır.
 3. Uygulaması olan müşterinin telefonu kapalıyken "sürücünüz geldi" olayı oluşturun: 5 dakika sonra aynı metin WhatsApp/SMS konsoluna düşer.
+
+## Biten yolculukta yolcu bilgisi (K-106)
+
+1. Şoför uygulamasında yolculuğu bitirin: yolcu adı ve adres görünmeye devam eder (unutulan eşya için).
+2. Planlanan bitişten 24 saat sonra ya da iptalden hemen sonra aynı yolculukta ad "A***" olur; adres, not, uçuş no ve yazışma kalkar, kazanç kalır.
+3. Admin'de bir rezervasyonu açın; **Denetim kayıtları**nda `booking.view` satırı görünür (aynı kişi için saatte bir).

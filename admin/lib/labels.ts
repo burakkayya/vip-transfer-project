@@ -264,6 +264,7 @@ export const TIMELINE_EVENT: Record<string, string> = {
   "booking.cancel_day": "Gün iptal edildi",
   "booking.refund": "İade başlatıldı",
   "booking.resend_payment_sms": "Ödeme SMS'i yeniden gönderildi",
+  "booking.view": "Personel rezervasyonu açtı",
   "booking.chat_view": "Personel mesajları açtı",
   "booking.timeline_view": "Personel geçmişi açtı",
   "booking.accept_all_days": "Tüm günler kabul edildi",

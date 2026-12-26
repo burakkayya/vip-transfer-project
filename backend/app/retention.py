@@ -15,7 +15,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, text, update
+from sqlalchemy import delete, func, text, update
 from sqlalchemy.orm import Session
 
 from app.models import AuthSession, CallSession, Incident, IncidentOccurrence, OutboundMessage, TripEvent
@@ -44,7 +44,7 @@ POLICY: tuple[Rule, ...] = (
          "retention.purge"),
     Rule("Biten oturumlar (sessions, IP içerir)", 90, "silinir (bitişten)", "güvenlik incelemesi",
          "retention.purge"),
-    Rule("Uçuş bilgisi", None, "yolculuk bitince silinir", "K-31", "jobs.purge_flight_data"),
+    Rule("Uçuş bilgisi", None, "yolculuk bitince silinir; yolcu gelmediyse itiraz için 7 gün", "K-31", "jobs.purge_flight_data"),
     Rule("Yolcu kimlikleri (U-ETDS)", None, "yolculuktan 24 saat sonra silinir", "K-94; süre hukukçu teyidinde",
          "jobs.purge_passenger_identities"),
     Rule("U-ETDS bildirim hata iletisi (uetds_submissions.last_error)", None,
@@ -109,7 +109,7 @@ def purge(db: Session, now: datetime) -> int:
         "incidents": db.execute(delete(Incident).where(
             Incident.last_seen_at < now - timedelta(days=INCIDENT_DAYS))).rowcount,
         "sessions": db.execute(delete(AuthSession).where(
-            AuthSession.expires_at < now - timedelta(days=SESSION_DAYS))).rowcount,
+            func.coalesce(AuthSession.revoked_at, AuthSession.expires_at) < now - timedelta(days=SESSION_DAYS))).rowcount,
         "outbound_messages": db.execute(delete(OutboundMessage).where(
             OutboundMessage.created_at < now - timedelta(days=OUTBOUND_DAYS))).rowcount,
         "call_sessions": db.execute(delete(CallSession).where(

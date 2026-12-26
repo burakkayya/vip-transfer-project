@@ -23,6 +23,7 @@ const ALLOWED: RegExp[] = [
 const handle = createBffHandler({
   cookieBase: "gap",
   cookiePath: "/bff/partner",
+  sessionDays: 0.5, // staff_session_hours: 12
   allowed: ALLOWED,
   clientApp: "web-partner",
   site: "partner",

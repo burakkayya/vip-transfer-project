@@ -31,6 +31,7 @@ const ALLOWED: RegExp[] = [
 const handle = createBffHandler({
   cookieBase: "gad",
   cookiePath: "/bff/driver",
+  sessionDays: 14, // driver_web_session_days
   allowed: ALLOWED,
   clientApp: "web-driver",
   site: "driver",

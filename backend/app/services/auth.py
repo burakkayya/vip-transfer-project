@@ -88,12 +88,13 @@ def issue_session(
     db: Session, user: User, *, device_info: str | None, ip: str | None, lifetime_days: int | None = None
 ) -> TokenPair:
     s = get_settings()
-    refresh = tokens.new_refresh_token()
+    session_id = uuid.uuid4()
+    refresh = tokens.new_refresh_token(session_id)
     # AUTH-08: personel oturumu mutlak 12 saat (yenileme uzatmaz); müşteri ve sürücü jwt_refresh_days.
     lifetime = (timedelta(hours=s.staff_session_hours) if user.kind in (UserKind.STAFF, UserKind.PARTNER)
                 else timedelta(days=lifetime_days or s.jwt_refresh_days))
     session = AuthSession(
-        id=uuid.uuid4(),
+        id=session_id,
         user_id=user.id,
         refresh_token_hash=tokens.hash_refresh_token(refresh),
         device_info=clean_header_value(device_info, _DEVICE_INFO_MAX),
@@ -109,13 +110,19 @@ def issue_session(
     )
 
 
-def _handle_refresh_reuse(db: Session, token_hash: str, ip: str | None) -> None:
+def _handle_refresh_reuse(db: Session, refresh_token: str, ip: str | None) -> None:
     """AUTH-08: döndürülmüş (eski) jeton tekrar geldi. Tolerans penceresi dışındaysa jeton çalınmış
     sayılır: oturum ailesi (aynı oturum satırı, tüm rotasyonları) iptal edilir ve denetim kaydı yazılır.
-    Çağıran, Unauthorized yükseltmeden önce commit etmelidir."""
+    Çağıran, Unauthorized yükseltmeden önce commit etmelidir.
+
+    SEC-AUTH-9: jeton bir önceki nesilden de eskiyse oturumu imzasından bulunur (hırsız birkaç kez yenilemiş olsa
+    da asıl cihazın eski jetonu gelince oturum kapanır)."""
     session = db.scalar(
-        select(AuthSession).where(AuthSession.previous_refresh_hash == token_hash).with_for_update(of=AuthSession)
+        select(AuthSession).where(AuthSession.previous_refresh_hash == tokens.hash_refresh_token(refresh_token))
+        .with_for_update(of=AuthSession)
     )
+    if session is None and (session_id := tokens.refresh_token_session(refresh_token)) is not None:
+        session = db.scalar(select(AuthSession).where(AuthSession.id == session_id).with_for_update(of=AuthSession))
     if session is None or session.revoked_at is not None:
         return
     now = _now()
@@ -138,13 +145,13 @@ def refresh_session(db: Session, refresh_token: str, *, ip: str | None = None) -
         .with_for_update(of=AuthSession)
     )
     if session is None:
-        _handle_refresh_reuse(db, token_hash, ip)
+        _handle_refresh_reuse(db, refresh_token, ip)
         raise Unauthorized("oturum geçersiz")
     if session.revoked_at or session.expires_at <= _now():
         raise Unauthorized("oturum geçersiz")
     if session.user.status is not UserStatus.ACTIVE:
         raise Unauthorized("hesap pasif")
-    new_refresh = tokens.new_refresh_token()
+    new_refresh = tokens.new_refresh_token(session.id)
     session.previous_refresh_hash = token_hash
     session.rotated_at = _now()
     session.refresh_token_hash = tokens.hash_refresh_token(new_refresh)
@@ -312,6 +319,7 @@ def create_staff_user(
         password_hash=hash_password(password),
         roles=role_rows,
         must_change_password=must_change_password,
+        temp_password_expires_at=temp_password_expiry() if must_change_password else None,
     )
     db.add(user)
     db.flush()
@@ -325,6 +333,28 @@ def create_staff_user(
         ip=ip,
     )
     return user
+
+
+def temp_password_expiry() -> datetime:
+    """SEC-WEB-1: başkasının belirlediği geçici parola bu andan sonra girişte kabul edilmez."""
+    return _now() + timedelta(days=get_settings().temp_password_days)
+
+
+def set_temp_password(db: Session, user: User, password: str) -> None:
+    """Yeni geçici parola (personel ve otel hesabı): kilit kalkar, açık oturumlar kapanır, ilk girişte değiştirilir."""
+    user.password_hash = hash_password(password)
+    user.must_change_password = True
+    user.temp_password_expires_at = temp_password_expiry()
+    user.failed_login_count, user.failed_login_started_at, user.locked_until = 0, None, None
+    user.mfa_jti = None  # eski parolayla başlatılmış 2FA adımı tamamlanamaz
+    revoke_all_sessions(db, user.id)
+    try:  # IP kilidi: eski parolayı deneyip kilitlenen kişi yeni parolayla 15 dakika beklemesin
+        r = _login_redis()
+        for kind in ("fail", "lock"):
+            for key in r.scan_iter(f"staff_login:{kind}:{user.id}:*", count=1000):
+                r.delete(key)
+    except redis.RedisError:
+        logger.warning("staff login lock could not be cleared")
 
 
 def change_staff_password(db: Session, user: User, current: str, new: str, ip: str | None) -> None:
@@ -342,6 +372,7 @@ def change_staff_password(db: Session, user: User, current: str, new: str, ip: s
         raise Forbidden("yeni parola eskisiyle aynı olamaz", code="same_password")
     user.password_hash = hash_password(new)
     user.must_change_password = False
+    user.temp_password_expires_at = None
     audit.record(db, actor_id=user.id, action=f"{user.kind.value}_user.change_password", entity_type="user",
                  entity_id=user.id, ip=ip)
 
@@ -505,6 +536,12 @@ def password_step(db: Session, kind: UserKind, email: str, password: str, ip: st
     if not ok or user.status is not UserStatus.ACTIVE:
         _register_failure(db, user, now, ip, stage="password")
         raise Unauthorized(LOGIN_FAILED)
+    if user.must_change_password and user.temp_password_expires_at and user.temp_password_expires_at <= now:
+        # Parola doğru olduğu için durum açıkça söylenir (hesap yoklamaya yaramaz).
+        audit.record(db, actor_id=user.id, action=f"{prefix}.login_blocked", entity_type="user", entity_id=user.id,
+                     changes={"reason": "temp_password_expired"}, ip=ip)
+        raise Unauthorized("geçici parolanın süresi doldu, yöneticinizden yeni parola isteyin",
+                           code="temp_password_expired")
     return user
 
 

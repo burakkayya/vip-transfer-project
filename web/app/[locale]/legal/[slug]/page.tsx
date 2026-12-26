@@ -12,15 +12,15 @@ const PAGES = {
   },
   privacy: {
     key: "privacy",
-    version: "1.1",
-    paragraphs: ["controller", "dataTitle", "data", "identity", "location", "purposeTitle", "purpose", "transferTitle", "transfer", "ministry", "hotel", "abroad", "retentionTitle", "retention", "device", "driversTitle", "drivers", "rightsTitle", "rights"],
+    version: "1.2",
+    paragraphs: ["controller", "dataTitle", "data", "method", "identity", "location", "purposeTitle", "purpose", "transferTitle", "transfer", "ministry", "hotel", "abroad", "retentionTitle", "retention", "device", "driversTitle", "drivers", "partners", "rightsTitle", "rights"],
   },
   "distance-sales": {
     key: "distanceSales",
-    version: "1.1",
+    version: "1.2",
     paragraphs: ["seller", "service", "price", "extra", "documents", "performance", "withdrawal", "complaints"],
   },
-  cookies: { key: "cookies", version: "1.1", paragraphs: ["text", "list"] },
+  cookies: { key: "cookies", version: "1.2", paragraphs: ["text", "list"] },
 } as const;
 
 type Slug = keyof typeof PAGES;
@@ -63,6 +63,8 @@ export default async function LegalPage({ params }: Props) {
     address: company.address,
     email: slug === "privacy" ? company.kvkkEmail : company.email,
     tursab: company.tursabNo,
+    phone: company.phone,
+    mersis: company.mersis,
   };
   const sections = page.paragraphs.filter((p) => p.endsWith("Title"));
 

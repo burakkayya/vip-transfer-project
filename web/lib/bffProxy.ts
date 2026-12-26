@@ -21,6 +21,9 @@ export type BffConfig = {
   cookieBase: string;
   /** Çerez yolu: `/bff` ya da `/bff/driver`. */
   cookiePath: string;
+  /** Yenileme çerezinin ömrü (gün) = sunucudaki oturum ömrü. Her yenilemede baştan başlar; süresi dolan oturumu
+   *  sunucu reddeder. Varsayılan 30. */
+  sessionDays?: number;
   allowed: RegExp[];
   /** İstemci uygulama başlığı (`x-client-app`, K-83). */
   clientApp: string;
@@ -134,7 +137,7 @@ export function createBffHandler(cfg: BffConfig) {
 
   function setTokens(req: NextRequest, res: NextResponse, t: Tokens) {
     res.cookies.set(AT, t.access_token, cookieOptions(t.expires_in));
-    res.cookies.set(RT, t.refresh_token, cookieOptions(REFRESH_DAYS * 86400));
+    res.cookies.set(RT, t.refresh_token, cookieOptions((cfg.sessionDays ?? REFRESH_DAYS) * 86400));
     clearLegacy(req, res);
   }
 

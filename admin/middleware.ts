@@ -16,11 +16,12 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   // bff (backend vekili), Next iç dosyaları ve uzantılı dosyalar next.config.ts'teki nonce'suz politikayı alır.
+  // SEC-WEB-5: yalnızca bilinen statik uzantılar dışlanır; noktalı başka yollar da Host denetiminden geçer.
   // REV-B-9: önekler yalnızca tam yol parçası olarak dışlanır (`/bffx` middleware'e girer). Desen ve `missing`
   // koşulları next.config.ts'teki yedek kuralların tam tersidir; değiştirirken birlikte değişmeli.
   matcher: [
     {
-      source: "/((?!(?:bff|_next)(?:/|$)|.*\\..*).*)",
+      source: "/((?!(?:bff|_next)(?:/|$)|.*\\.(?:svg|png|jpe?g|gif|webp|avif|ico|txt|xml|webmanifest|json|js|mjs|css|map|woff2?|ttf|otf)$).*)",
       // Önceden getirme istekleri sayfa çizmez; nonce gerekmez.
       missing: [
         { type: "header", key: "next-router-prefetch" },

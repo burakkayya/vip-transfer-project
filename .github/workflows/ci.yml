@@ -53,7 +53,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.lock
       - name: Bağımlılıklar
-        run: pip install --require-hashes -r requirements.lock
+        run: pip install --require-hashes -r requirements.lock -r requirements-dev.lock
       - name: Testler
         run: python -m pytest -q
 

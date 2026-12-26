@@ -21,7 +21,7 @@ from app.api.schemas import BookingOut, MoneyStr, PassengerIn
 from app.errors import Conflict, NotFound
 from app.localtime import LOCAL_TZ
 from app.models import (
-    Booking, BookingLeg, Coupon, DispatchOffer, Driver, DriverLedger, DriverReceivable, Payment, TripEvent, TripIssue,
+    AuditLog, Booking, BookingLeg, Coupon, DispatchOffer, Driver, DriverLedger, DriverReceivable, Payment, TripEvent, TripIssue,
     UetdsSubmission,
 )
 from app.models.enums import BookingSource, BookingStatus, LegStatus, PaymentStatus, RoleCode, ServiceType, TripEventType
@@ -215,9 +215,21 @@ def _cash_to_return(db, leg_ids: list[uuid.UUID]) -> list[dict]:
              "currency": r.currency.value, "status": r.status.value} for r, name in rows]
 
 
+def _record_view(db: DbSession, b: Booking, staff_id: uuid.UUID, ip: str | None, now: datetime) -> None:
+    """PRIV-07: detay yolcu adı ve adres içerir; kimin baktığı yazılır. Sayfa yenilemeleri kaydı şişirmesin diye
+    aynı kişi aynı rezervasyon için saatte bir kez."""
+    seen = db.scalar(select(AuditLog.id).where(
+        AuditLog.entity_type == "booking", AuditLog.entity_id == str(b.id), AuditLog.action == "booking.view",
+        AuditLog.actor_id == staff_id, AuditLog.created_at > now - timedelta(hours=1)).limit(1))
+    if seen is None:
+        audit.record(db, actor_id=staff_id, action="booking.view", entity_type="booking", entity_id=b.id, ip=ip)
+        db.commit()
+
+
 @router.get("/bookings/{booking_id}")
-def booking_detail(booking_id: uuid.UUID, staff: OpsOrSupport, db: DbSession):
+def booking_detail(booking_id: uuid.UUID, staff: OpsOrSupport, db: DbSession, ip: ClientIp, now: Now):
     b = _booking(db, booking_id)
+    _record_view(db, b, staff.id, ip, now)
     leg_ids = [leg.id for leg in b.legs]
     legs_by_id = {leg.id: leg for leg in b.legs}
     see_coords = bool(staff.user.role_codes & {RoleCode.OPERATIONS.value, RoleCode.ADMIN.value})

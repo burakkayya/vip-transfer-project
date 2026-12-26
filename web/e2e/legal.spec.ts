@@ -25,7 +25,7 @@ const PAGES = [
     slug: "privacy",
     name: "legal privacy",
     key: "privacy",
-    keys: ["controller", "dataTitle", "data", "identity", "location", "purposeTitle", "purpose", "transferTitle", "transfer", "ministry", "hotel", "abroad", "retentionTitle", "retention", "device", "driversTitle", "drivers", "rightsTitle", "rights"],
+    keys: ["controller", "dataTitle", "data", "method", "identity", "location", "purposeTitle", "purpose", "transferTitle", "transfer", "ministry", "hotel", "abroad", "retentionTitle", "retention", "device", "driversTitle", "drivers", "partners", "rightsTitle", "rights"],
   },
   { slug: "distance-sales", name: "legal distance sales", key: "distanceSales", keys: ["seller", "service", "price", "extra", "documents", "performance", "withdrawal", "complaints"] },
   { slug: "cookies", name: "legal cookies", key: "cookies", keys: ["text", "list"] },
@@ -38,6 +38,8 @@ function expected(slug: string, key: keyof Legal, k: string): string {
     address: company.address,
     email: slug === "privacy" ? company.kvkkEmail : company.email,
     tursab: company.tursabNo,
+    phone: company.phone,
+    mersis: company.mersis,
   };
   const raw = (tr.legal[key] as Record<string, string>)[k];
   return raw.replace(/\{(\w+)\}/g, (_, v: string) => values[v]);

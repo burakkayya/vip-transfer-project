@@ -24,9 +24,9 @@ Bu dosya hukuki danışmanlık değildir. Maddeler bir hukukçuyla doğrulanmal�
 - Kart verisi tutulmaz, ödeme sağlayıcının sayfası kullanılır.
 - Hassas alanlar (telefon, e-posta, belge yolu, 2FA sırrı) alan düzeyinde şifrelenir. Anahtarlar şu an ortam değişkeninden okunur; KMS ile yönetim hedeftir, henüz kurulmadı (`docs/security/findings.md` MON-10, DB-08, DB-09). Kesin alış ve bırakış koordinatları şifresizdir (DB-04).
 - K-83: hatalar ve alarmlar `incidents` tablosunda (ayrıntı maskelenmiş ve şifreli), rezervasyon adımları `booking_activities` tablosunda (yalnızca eklenebilir, konum yalnızca önemli anda ve şifreli) tutulur. Admin'de yalnızca admin ve operasyon görür; yolculuk geçmişi gerekçeyle açılır ve denetime düşer. Olay e-postası kişisel veri içermez; istemci hata raporları e-posta göndermez ve başlıkları sabittir. Silme talebinde olay anı konumları da boşaltılır. Konum admin'de koordinat olarak gösterilir, harita servisine gönderilmez. Loglarda telefon, e-posta ve gerçek yol yazılmaz; istek kimliği ve yol şablonu yazılır.
-- Yazma işlemleri, girişler, belge ve sohbet görüntüleme ile güvenlik olayları `audit_logs` tablosuna yazılır. Admin rezervasyon detayı gibi okuma işlemlerinin tamamı kayda girmez (PRIV-07). Kayıtlar veritabanı tetikleyicisiyle değiştirilemez; veritabanı sahibi rolü tetikleyiciyi atlatabilir (DB-02).
+- Yazma işlemleri, girişler, belge ve sohbet görüntüleme ile güvenlik olayları `audit_logs` tablosuna yazılır. Rezervasyon detayını açan personel de yazılır (`booking.view`, kişi başına saatte bir; K-106). Kayıtlar veritabanı tetikleyicisiyle değiştirilemez; veritabanı sahibi rolü tetikleyiciyi atlatabilir (DB-02).
 - Admin girişi 2FA ile korunur. Paylaşımlı admin hesabı yoktur.
-- Sürücüye yalnızca karşılama için gereken bilgiler gösterilir.
+- Sürücüye yalnızca karşılama için gereken bilgiler gösterilir. Yolcu adı, adres, kesin konum, not ve yazışma iptalde hemen, biten yolculukta 24 saat sonra gizlenir (K-106).
 - Google Routes ve FCM gibi servislere yalnızca koordinat ve rota veya bildirim tokenı gönderilir, kimlik bilgisi gönderilmez.
 - İstisna (K-62, hukuki teyit bekliyor, varsayılan kapalı): sohbet çevirisi açıksa mesaj metni Google Cloud Translation'a gider; telefon ve e-posta gönderilmeden maskelenir.
 - Yedekleme hedefi: şifreli ve Türkiye'de. Yedekleme yapılandırması ve felaket kurtarma senaryosu henüz yok (DB-12, `acik_konular.md`).
@@ -67,7 +67,7 @@ geçmez (KVKK m.4, GDPR m.5).
 ## Aktarılan taraflar
 
 Erişim talebi dökümündeki liste (`data_export.RECIPIENTS`) ile aynı tutulur; yeni bir dış servis eklenince ikisi
-birlikte güncellenir. Aydınlatma metninin 1.1 sürümü (2026-12-25, 12 dil) bu listeyi içerir; hukukçu onayı bekler.
+birlikte güncellenir. Aydınlatma metninin 1.2 sürümü (2026-12-26, 12 dil) bu listeyi içerir; hukukçu onayı bekler.
 
 | Alıcı | Aktarılan veri |
 |---|---|
@@ -78,5 +78,6 @@ birlikte güncellenir. Aydınlatma metninin 1.1 sürümü (2026-12-25, 12 dil) b
 | Netgsm Netsantral | Maskeli aramada müşteri ve sürücünün telefon numarası (iki taraf birbirinin numarasını görmez, K-92) |
 | Google | Yazılan adres metni, rota koordinatları |
 | AeroDataBox | Uçuş numarası ve tarih |
+| Cloudflare (yurt dışı) | IP adresi ve bağlantı bilgisi; site ve uygulama trafiği üzerinden geçer (K-106 ile metne eklendi) |
 | Ulaştırma ve Altyapı Bakanlığı (U-ETDS) | Yolcunun adı, soyadı, uyruğu, cinsiyeti, T.C. kimlik veya pasaport no; sürücünün adı ve T.C. kimlik no; araç plakası; güzergâh ve alış zamanı. Şirketin kurum hesabıyla, yasal yükümlülük gereği, alıştan önce otomatik (K-94) |
 | Rezervasyonu yapan otel ya da villa (yalnızca otelin yaptığı rezervasyonda) | Rezervasyonun durumu, sürücünün adı ve aracı (K-96) |

@@ -62,6 +62,7 @@ RECIPIENTS = [
      "birbirinin numarasını görmez)"),
     "Google (adres arama ve harita): yazılan adres metni ve rota koordinatları",
     "AeroDataBox (uçuş durumu): uçuş numarası ve tarih",
+    "Cloudflare (saldırı koruması, yurt dışı): IP adresi ve bağlantı bilgisi; site ve uygulama trafiği üzerinden geçer",
     ("Ulaştırma ve Altyapı Bakanlığı (U-ETDS, yasal bildirim): yolcu adı, soyadı, uyruğu, cinsiyeti, kimlik ya da "
      "pasaport numarası ve sefer bilgisi"),
     ("Rezervasyonu yapan otel ya da villa (yalnızca otelin yaptığı rezervasyonda): rezervasyonun durumu, sürücünün "

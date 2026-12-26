@@ -97,7 +97,7 @@ jobs:
       # backend ImageMath kullanmaz. Yamalı Pillow çıkınca yükseltilip istisna kaldırılır (docs/acik_konular.md).
       - name: pip-audit
         run: >-
-          pip-audit -r backend/requirements.lock --require-hashes --disable-pip --desc on --progress-spinner off
+          pip-audit -r backend/requirements.lock -r backend/requirements-dev.lock --require-hashes --disable-pip --desc on --progress-spinner off
           --ignore-vuln CVE-2026-137940
 
   npm-audit:

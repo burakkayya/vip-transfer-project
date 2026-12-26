@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     # yeniden açabilmek için ortam değişkeni (GETAWAY_ALLOW_INSTANT_BOOKINGS); arayüzden değiştirilemez.
     allow_instant_bookings: bool = False
     jwt_mfa_minutes: int = 5
+    # SEC-WEB-1: yöneticinin verdiği geçici parola (personel, otel) bu süre içinde kullanılmazsa geçersiz olur.
+    temp_password_days: int = 7
     # AUTH-08: personel oturumunun mutlak ömrü (yenileme uzatmaz). Müşteri ve sürücüde jwt_refresh_days.
     staff_session_hours: int = 12
     # AUTH-08: döndürülmüş refresh jetonu bu süreden sonra tekrar gelirse oturum ailesi iptal edilir.

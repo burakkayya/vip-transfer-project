@@ -62,7 +62,7 @@ function UserFields({ user, set }: { user: { full_name: string; email: string; p
     <div className="row end">
       <Field label="Yetkilinin adı"><input required minLength={2} maxLength={120} value={user.full_name} onChange={(e) => set({ ...user, full_name: e.target.value })} /></Field>
       <Field label="Giriş e-postası"><input required type="email" value={user.email} onChange={(e) => set({ ...user, email: e.target.value })} /></Field>
-      <Field label="Geçici parola" hint="En az 12 karakter. Güvenli kanaldan iletin; ilk girişte değiştirilir.">
+      <Field label="Geçici parola" hint="En az 12 karakter, 7 gün geçerli. Güvenli kanaldan iletin; ilk girişte değiştirilir.">
         <input required type="password" minLength={12} autoComplete="new-password" value={user.password} onChange={(e) => set({ ...user, password: e.target.value })} />
       </Field>
     </div>

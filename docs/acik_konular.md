@@ -21,6 +21,9 @@ Bu liste doğrulanmadan ilgili geliştirme veya satış başlatılmamalıdır.
 
 - [x] Altı modül de geliştirildi (2026-12-25). Tasarım: `docs/superpowers/specs/2026-12-05-b2b-b2c-moduller-design.md`.
 - [ ] (K-96, canlı) DNS `partners` kaydı, `PARTNER_HOST`, `ALLOWED_ORIGINS` ve zorunlu `GETAWAY_PUBLIC_PARTNER_URL` (`deploy/README.md`).
+- [ ] (K-106) Yasal metinler 1.2: şirket unvanı, adres, **telefon**, MERSİS ve TÜRSAB no (`web/lib/site.ts`) doldurulmalı; bahşiş metni gerçeği tam söylemiyor (%25'i şirkette kalıyor, metin "sürücünüze iletilir" diyor; `hukukcu_sorulari.md` 13).
+- [ ] (K-106) Yayından önce admin **Ayarlar**'da metin sürümü alanları 1.2 mi bakılmalı (daha önce kaydedilmişse eski değer kalır). S3 belge deposu kullanılırsa eski sürümler 14 günde silinmeli (metin 14 gün diyor, `deploy/README.md` 30).
+- [ ] (K-106) Şoför "bitir"e basmazsa yolculuk açık kalır ve yolcu bilgisi gizlenmez; personel uyarısı var, otomatik kapatma yok.
 - [ ] (K-105) Para birimi kuralı (telefonu +90 olan TL, diğer herkes euro) hukukçuya sorulacak: giriş öncesi euro fiyat, yabancı numaralı yerleşikler ve **otellerin euro ödemesi** (`hukukcu_sorulari.md` 18a).
 - [ ] (K-95) Standart ve Plus paketi kurgusunun (K-104) 5464 s. Kanun m.17'ye uygunluğu (`hukukcu_sorulari.md` 18). Teyide kadar özellik ayarla kapatılabilir.
 - [ ] (K-95) Platformun yalnızca %25'i faturalaması, şoförün %75'i belgelemesi (`muhasebeci_sorulari.md` 15).
@@ -257,11 +260,11 @@ Migration ya da altyapı gerektiren, yapılmayanlar:
 Hukukçu ve muhasebeciye sorulacaklar ayrı dosyalarda toplanır: `docs/hukukcu_sorulari.md`, `docs/muhasebeci_sorulari.md` (K-86).
 
 - [ ] Pillow'un CVE-2026-137940 düzeltmesi yayımlanınca sürüm yükseltilmeli ve `.github/workflows/security.yml` içindeki `--ignore-vuln` istisnası kaldırılmalı (2026-12-22; o zamana kadar backend'de `ImageMath` kullanılmaz).
-- [ ] `docs/security/` açık depoda (SEC-INF-9): açık bulgu ayrıntıları özel depoya ya da GitHub Private Security Advisories'e taşınmalı; depo sahibi kararı. `docs/test_senaryolari.md`'de admin e-postası rol adresiyle değiştirilmeli.
+- [ ] `docs/security/` açık depoda (SEC-INF-9): açık bulgu ayrıntıları özel depoya ya da GitHub Private Security Advisories'e taşınmalı; depo sahibi kararı. (2026-12-26: `docs/test_senaryolari.md`'deki kişisel e-posta kaldırıldı; git geçmişinde duruyor.)
 - [x] Erişim talebi (SEC-DATA-5): 2026-11-30 (K-87) admin Müşteriler ve KVKK veri talepleri ekranında "Veri dökümü" düğmesi müşterinin verilerini JSON olarak indirir (yalnızca admin, denetim kaydı). Kalan: dosyanın müşteriye iletim kanalı ve kimlik doğrulaması hukukçuya sorulacak (`docs/hukukcu_sorulari.md` madde 4).
 - [x] Sürücü verisi silme (SEC-DATA-6): 2026-11-30 kullanıcı kararı (K-86): silinmez, saklama süresi hukukçuyla belirlenince ele alınır (`docs/hukukcu_sorulari.md` madde 2).
 - [x] Personelin ilk parolası (SEC-WEB-1): 2026-11-30 (K-86) admin panelinden açılan hesap ilk girişte parolasını değiştirmeden panele geçemez (migration 0026).
-- [ ] Geçici parolanın süresi yok (SEC-WEB-1 kalanı): hiç kullanılmayan hesap açık kalır; geçici parola ele geçerse ilk giren 2FA'yı kendi kurar. Çözüm: 72 saatlik süre ve admin'de "geçici parolayı yenile" (parola sıfırlama ucu henüz yok) ya da tek kullanımlık davet bağlantısı. O zamana kadar geçici parola ayrı kanaldan iletilir ve personel aynı gün giriş yapar.
+- [x] Geçici parolanın süresi (SEC-WEB-1 kalanı): 2026-12-26 (K-106) 7 gün geçerli; personel ve otel için admin'de **Parola ver** (migration 0038).
 - [ ] Parola değişikliğinde TOTP şartı (SEC-AUTH-8 kalanı).
 - [ ] Admin BFF'de Cloudflare Access JWT doğrulaması ve alan adı başına AOP istemci sertifikası (SEC-INF-2); `dev-api` tüneline Access (SEC-INF-3).
 - [x] Yedek otomasyonu (SEC-DATA-3): 2026-11-30 (K-86) systemd zamanlayıcısı (her gün 03:15), sağlama değeri, çakışma kilidi, izleme adresine başarı/hata bildirimi (`deploy/systemd/`, `deploy/backup.env.example`). Sunucuda kurulum `deploy/README.md` "Yedekleme".

@@ -57,8 +57,8 @@ DEFAULTS: dict[str, Any] = {
     # Ödenmeyen rezervasyon kaç dakika sonra iptal edilir.
     "pending_payment_minutes": 30,
     "try_rounding_step": 5,
-    "kvkk_disclosure_version": "1.1",
-    "distance_sales_version": "1.1",
+    "kvkk_disclosure_version": "1.2",
+    "distance_sales_version": "1.2",
     # K-78: sürücü detayları ve araç detayları (admin ayarlardan değiştirebilir).
     "required_driver_documents": [
         DocumentType.PERSONAL_ID.value,

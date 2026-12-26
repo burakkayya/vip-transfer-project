@@ -8,7 +8,7 @@ Python 3.10+, PostgreSQL 16 + PostGIS, Redis.
 docker compose up -d                 # kök dizinde: PostgreSQL+PostGIS ve Redis
 cd backend
 python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt     # Linux/macOS: .venv/bin/pip
+.venv\Scripts\pip install -r requirements-dev.txt # Linux/macOS: .venv/bin/pip
 copy .env.example .env                            # gerekirse düzenleyin
 .venv\Scripts\alembic upgrade head
 .venv\Scripts\python -m app.cli seed

@@ -27,9 +27,16 @@ yazılır ve buradan "Yanıtlandı" bölümüne taşınır. Kaynak madde parante
 
 ## Yasal metinler ve şirket bilgileri
 
-8. Web yasal metinlerinin 1.1 sürümü (2026-12-25; KVKK aydınlatma, mesafeli satış ön bilgilendirme, iptal politikası,
+8. Web yasal metinlerinin 1.2 sürümü (2026-12-26; KVKK aydınlatma, mesafeli satış ön bilgilendirme, iptal politikası,
    çerez politikası; projenin son haline göre yeniden yazıldı, 12 dil).
-   Şirket unvanı, adres, TÜRSAB ve MERSİS numarası (`web/lib/site.ts` yer tutucuları).
+   Şirket unvanı, adres, telefon, TÜRSAB ve MERSİS numarası (`web/lib/site.ts` yer tutucuları).
+   - **Cayma hakkı:** metin artık yolcu taşımayı Mesafeli Sözleşmeler Yönetmeliği m.2/2 kapsam dışı hükmüne, şoförlü
+     günlük kiralamayı m.15'teki belirli tarihte ifa istisnasına dayandırıyor (1.1'de ikisi için de m.15 yazıyordu). Doğru mu?
+   - **Hukuki sebepler:** her amaç KVKK m.5/2'nin bir bendine bağlandı (c, ç, e, f). Eşleştirme doğru mu?
+   - **Sürücünün adli sicil belgesi** özel nitelikli veridir (KVKK m.6). Hangi işleme şartına dayanır, açık rıza gerekir
+     mi, belge değerlendirmeden sonra silinmeli mi (şu an silinmiyor)?
+   - **Yurt dışı aktarım (m.9):** Google, Meta ve Cloudflare'e düzenli aktarım var. Standart sözleşme ve Kurum'a bildirim
+     gerekir mi? Metin aktarımı söylüyor, dayanağını söylemiyor.
 9. Yeni dillerdeki (fr, es, it, zh, ja, ar) yasal metin çevirilerinin kontrolü; "çeviri doğrulanmadı" notu yeterli mi?
 10. Veri talebi formunda hakların kısa açıklaması (her talep türü için bir cümle).
 11. İptal metninde 3. kademe "iade yapılmaz" ifadesi (K-14) uygun mu?

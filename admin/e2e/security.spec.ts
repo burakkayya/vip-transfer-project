@@ -84,7 +84,7 @@ test.describe("admin [id] doğrulaması (tarayıcı)", () => {
         // Dağıtım sayfası sabit uçları her açılışta çağırır (bekleyen liste ve sayısı, çevrimiçi sürücüler; menüdeki
         // açık olay sayısı, K-83); `leg` değeri hiçbir isteğe taşınmamalı.
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-        expect(calls.filter((c) => !/^\/bff\/admin\/(dispatch\/pending(\/count)?|drivers\/online|incidents\/count)$/.test(c)), p)
+        expect(calls.filter((c) => !/^\/bff\/admin\/(dispatch\/pending(\/count)?|drivers\/online|incidents\/count|trip-issues|charges\/pending)$/.test(c)), p)
           .toEqual([]);
       } else {
         await expect(page.getByRole("heading", { name: "Sayfa bulunamadı" })).toBeVisible();
@@ -127,4 +127,13 @@ test("admin pages carry isolation headers", async () => {
   expect(res["x-frame-options"]).toBe("DENY");
   expect(res["referrer-policy"]).toBe("no-referrer");
   expect(res["x-robots-tag"]).toBe("noindex, nofollow");
+});
+
+// SEC-WEB-5: noktalı sayfa yolu middleware'e girer (Host denetimi ve nonce'lı CSP uygulanır).
+test("dotted page path goes through the middleware", async () => {
+  const base = new URL(process.env.ADMIN_URL ?? "http://localhost:3001");
+  const res = await fetch(new URL("/bookings/a.b", base), { redirect: "manual" });
+  expect(res.headers.get("content-security-policy") ?? "").toContain("'nonce-");
+  const file = await fetch(new URL("/yok.svg", base), { redirect: "manual" });
+  expect(file.headers.get("content-security-policy") ?? "").not.toContain("'nonce-");
 });

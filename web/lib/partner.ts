@@ -107,6 +107,7 @@ export function errorText(e: unknown): string {
       same_place: "Alış ve bırakış yeri aynı olamaz.",
       invalid_return_time: "Dönüş saati gidişten sonra olmalı.",
       wrong_password: "Mevcut parola hatalı.",
+      temp_password_expired: "Geçici parolanın süresi doldu. Yöneticinizden yeni parola isteyin.",
       lead_time_too_short: "Alış saati çok yakın. Daha ileri bir saat seçin.",
       consent_required: "Aydınlatma metnini misafire ilettiğinizi onaylayın.",
       email_unavailable: "Bu e-posta kullanılamıyor. Başka bir adres yazın ya da bize ulaşın.",

@@ -23,7 +23,7 @@ _PURPOSES = {"customer": OtpPurpose.CUSTOMER_LOGIN, "driver": OtpPurpose.DRIVER_
 
 
 # API-09: kimliksiz uçlardaki jeton alanları biçim ve uzunlukla sınırlı. Yenileme jetonu
-# secrets.token_urlsafe(48) (64 karakter); MFA jetonu kısa bir HS256 JWT (~250 karakter).
+# oturum kimliği + rastgele + imzadır (107 karakter, eski biçim 64; tokens.new_refresh_token); MFA jetonu kısa bir HS256 JWT (~250 karakter).
 _REFRESH_TOKEN_PATTERN = r"^[A-Za-z0-9_-]{16,128}$"
 _JWT_PATTERN = r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$"
 _JWT_MAX = 1024

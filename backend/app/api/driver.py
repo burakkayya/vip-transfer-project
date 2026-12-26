@@ -5,7 +5,7 @@ from __future__ import annotations
 from starlette.concurrency import run_in_threadpool
 import json
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -536,6 +536,40 @@ def _trip_out(leg: BookingLeg, *, with_route: bool = False) -> TripOut:
     )
 
 
+def _hide_passenger(trip: TripOut, leg: BookingLeg) -> TripOut:
+    """Yolcuyu tanıtan alanları çıkarır; nokta olarak yalnızca bölge merkezi (herkese açık) kalır."""
+    trip.passenger_name = masked_name(trip.passenger_name)
+    trip.pickup_address = trip.dropoff_address = trip.customer_note = None
+    trip.pickup_lat, trip.pickup_lng = leg.pickup_region.latitude, leg.pickup_region.longitude
+    trip.dropoff_lat, trip.dropoff_lng = leg.dropoff_region.latitude, leg.dropoff_region.longitude
+    return trip
+
+
+# PRIV-06: biten işte unutulan eşya gibi durumlar için kısa süre; sonrası için destek aranır.
+PASSENGER_DETAILS_AFTER = timedelta(hours=24)
+
+
+def passenger_hidden(leg: BookingLeg, now: datetime) -> bool:
+    """Şoför yolcu bilgisini artık göremez mi: iptalde hemen, biten işte planlanan bitişten 24 saat sonra (K-106)."""
+    ends = leg.pickup_at + timedelta(minutes=leg.duration_minutes or 0)
+    return leg.status is LegStatus.CANCELLED or (
+        leg.status is LegStatus.COMPLETED and now > ends + PASSENGER_DETAILS_AFTER)
+
+
+def masked_name(name: str) -> str:
+    return name.split()[0][:1] + "***"
+
+
+def _own_trip_out(leg: BookingLeg, now: datetime, *, with_route: bool = False) -> TripOut:
+    """Şoförün kendi yolculuğu; ele geçirilen ya da ayrılan bir şoför hesabı eski müşterilerin ad ve adres
+    listesini vermez (K-106)."""
+    if not passenger_hidden(leg, now):
+        return _trip_out(leg, with_route=with_route)
+    trip = _hide_passenger(_trip_out(leg), leg)
+    trip.flight_no = None
+    return trip
+
+
 class OfferOut(BaseModel):
     offer_id: uuid.UUID
     expires_at: datetime
@@ -554,16 +588,9 @@ def list_offers(driver: CurrentDriver, db: DbSession, now: Now):
     # Teklif aşamasında yolcu adı gösterilmez; kabul sonrası görünür.
     result = []
     for o in rows:
-        trip = _trip_out(o.leg)
-        trip.passenger_name = trip.passenger_name.split()[0][:1] + "***"
-        trip.pickup_address = None
-        trip.dropoff_address = None
-        trip.customer_note = None
-        # PRIV-03: kabul öncesi kesin nokta verilmez; iş havuzundaki gibi yalnızca bölge düzeyi
-        # (ilçe / havalimanı merkezi, herkese açık). Kesin koordinat kabul yanıtında gelir.
-        leg = o.leg
-        trip.pickup_lat, trip.pickup_lng = leg.pickup_region.latitude, leg.pickup_region.longitude
-        trip.dropoff_lat, trip.dropoff_lng = leg.dropoff_region.latitude, leg.dropoff_region.longitude
+        # PRIV-03: kabul öncesi kesin nokta verilmez; iş havuzundaki gibi yalnızca bölge düzeyi. Kesin koordinat
+        # kabul yanıtında gelir.
+        trip = _hide_passenger(_trip_out(o.leg), o.leg)
         result.append(OfferOut(offer_id=o.id, expires_at=o.expires_at, trip=trip))
     return result
 
@@ -586,19 +613,19 @@ def reject_offer(offer_id: uuid.UUID, driver: CurrentDriver, db: DbSession, now:
 
 
 @router.get("/trips", response_model=list[TripOut])
-def list_trips(driver: CurrentDriver, db: DbSession, include_past: bool = False):
+def list_trips(driver: CurrentDriver, db: DbSession, now: Now, include_past: bool = False):
     q = select(BookingLeg).where(BookingLeg.driver_id == driver.id)
     if not include_past:
         q = q.where(BookingLeg.status.in_(dispatch.ACTIVE_LEG_STATUSES))
-    return [_trip_out(leg) for leg in db.scalars(q.order_by(BookingLeg.pickup_at).limit(200))]
+    return [_own_trip_out(leg, now) for leg in db.scalars(q.order_by(BookingLeg.pickup_at).limit(200))]
 
 
 @router.get("/trips/{leg_id}", response_model=TripOut)
-def get_trip(leg_id: uuid.UUID, driver: CurrentDriver, db: DbSession):
+def get_trip(leg_id: uuid.UUID, driver: CurrentDriver, db: DbSession, now: Now):
     leg = db.get(BookingLeg, leg_id)
     if leg is None or leg.driver_id != driver.id:
         raise NotFound("yolculuk bulunamadı")
-    return _trip_out(leg, with_route=True)
+    return _own_trip_out(leg, now, with_route=True)
 
 
 class DriverMeetingPointOut(BaseModel):
@@ -641,7 +668,7 @@ def trip_event(leg_id: uuid.UUID, body: TripEventIn, driver: CurrentDriver, db: 
         live_location.clear(leg)
     elif at is not None and leg.status in live_location.TRACKABLE:
         live_location.store(leg, float(at.lat), float(at.lng), None, now)
-    return _trip_out(leg, with_route=True)
+    return _own_trip_out(leg, now, with_route=True)
 
 
 class DayReportIn(BaseModel):
@@ -656,7 +683,7 @@ def day_report(leg_id: uuid.UUID, body: DayReportIn, driver: CurrentDriver, db: 
         raise NotFound("yolculuk bulunamadı")
     daily_rental.report_day(db, driver, leg, body.km_used, now)
     db.commit()
-    return _trip_out(leg, with_route=True)
+    return _own_trip_out(leg, now, with_route=True)
 
 
 class IssueIn(BaseModel):

@@ -31,7 +31,8 @@ Bu klasör sunucuya kurulum için gereken her şeyi içerir. Gizli değerler hi�
 4. **İç TLS:** `sudo sh gen-internal-certs.sh` (veritabanı ve Redis sertifikaları).
 5. **Cloudflare Origin sertifikası ve Authenticated Origin Pulls:** Cloudflare > SSL/TLS > Origin Server > Create
    Certificate (`getawaytransfers.com`, `*.getawaytransfers.com`, `getawaytransfer.com`, `*.getawaytransfer.com`).
-   Sertifika `certs/origin/origin.pem`, anahtar `certs/origin/origin.key`. SSL/TLS modu **Full (strict)**.
+   Sertifika `certs/origin/origin.pem`, anahtar `certs/origin/origin.key` (`sudo chown root:root` ve
+   `sudo chmod 600`; Caddy ek yetkisiz çalıştığı için başka kullanıcıya ait 0600 dosyayı okuyamaz). SSL/TLS modu **Full (strict)**.
    SSL/TLS > Origin Server > **Authenticated Origin Pulls: Açık** ve **alan adı başına (per-hostname) kendi istemci
    sertifikamızla** (SEC-INF-2): Cloudflare'in ortak sertifikası her Cloudflare hesabında aynıdır, başka bir zone
    üzerinden gelen bağlantıyı ayırt etmez. Kendi CA'mızla bir istemci sertifikası üretilir, Cloudflare'e yüklenip

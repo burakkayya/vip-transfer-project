@@ -10,7 +10,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 from app.api.deps import CurrentDriver, DbSession, Now
-from app.api.driver import TripOut, _trip_out
+from app.api.driver import TripOut, _own_trip_out, _trip_out
 from app.api.schemas import MoneyStr
 from app.api.trips import JobOut, _job_out
 from app.errors import NotFound
@@ -137,7 +137,7 @@ def plan(driver: CurrentDriver, db: DbSession, now: Now, day: date | None = None
     suggestions = driver_tools.return_suggestions(db, driver, upcoming, now)
     return PlanOut(
         day=day,
-        trips=[_trip_out(leg) for leg in legs],
+        trips=[_own_trip_out(leg, now) for leg in legs],
         earnings=by_currency,
         earnings_try=total_try,
         return_jobs=[_job_out(db, job, driver, at=None, detail=False, now=now) for job in suggestions],

@@ -5,6 +5,7 @@ export const company = {
   address: "[Adres], Antalya, Türkiye",
   email: "info@getawaytransfers.com",
   kvkkEmail: "kvkk@getawaytransfers.com",
+  phone: "[Telefon]",
   tursabNo: "[TÜRSAB belge no]",
   mersis: "[MERSİS no]",
 };
